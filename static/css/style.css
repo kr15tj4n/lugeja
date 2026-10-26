@@ -1,0 +1,2918 @@
+/* ==========================================================================
+   Lugeja - Google Material Design 3 (M3 / Material You) Dark Theme
+   Seed Color: Emerald (#358D4D)
+   ========================================================================== */
+
+:root {
+  /* M3 Tonal Surface Hierarchy (Dark Scheme) */
+  --md-sys-color-background: #0F1511;
+  --md-sys-color-on-background: #DEE4DE;
+  --md-sys-color-surface: #0F1511;
+  --md-sys-color-surface-dim: #0F1511;
+  --md-sys-color-surface-bright: #353B36;
+  --md-sys-color-surface-container-lowest: #0A0F0C;
+  --md-sys-color-surface-container-low: #171D19;
+  --md-sys-color-surface-container: #1B211D;
+  --md-sys-color-surface-container-high: #252B27;
+  --md-sys-color-surface-container-highest: #303632;
+  --md-sys-color-on-surface: #DEE4DE;
+  --md-sys-color-on-surface-variant: #BFC9C0;
+  --md-sys-color-outline: #89938B;
+  --md-sys-color-outline-variant: #404942;
+
+  /* M3 Primary Tones (Emerald) */
+  --md-sys-color-primary: #8BD69E;
+  --md-sys-color-primary-hover: #A0E3B1;
+  --md-sys-color-on-primary: #003919;
+  --md-sys-color-primary-container: #155229;
+  --md-sys-color-on-primary-container: #A6F2B8;
+  --md-sys-color-primary-seed: #358D4D;
+
+  /* M3 Secondary Tones (Sage) */
+  --md-sys-color-secondary: #B6CCB8;
+  --md-sys-color-on-secondary: #223526;
+  --md-sys-color-secondary-container: #384B3C;
+  --md-sys-color-on-secondary-container: #D2E8D3;
+
+  /* M3 Tertiary Tones (Warm Amber - "Loe hiljem" & Admin) */
+  --md-sys-color-tertiary: #FFB951;
+  --md-sys-color-on-tertiary: #452B00;
+  --md-sys-color-tertiary-container: #633F00;
+  --md-sys-color-on-tertiary-container: #FFDDB3;
+
+  /* M3 Error Tones */
+  --md-sys-color-error: #FFB4AB;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000A;
+  --md-sys-color-on-error-container: #FFDAD6;
+
+  /* M3 State Layers */
+  --md-sys-state-hover: rgba(222, 228, 222, 0.08);
+  --md-sys-state-focus: rgba(222, 228, 222, 0.12);
+  --md-sys-state-pressed: rgba(222, 228, 222, 0.14);
+  --md-sys-state-primary-hover: rgba(139, 214, 158, 0.10);
+
+  /* M3 Shape Scale */
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  /* M3 Elevation Shadows */
+  --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.28), 0 1px 2px 0 rgba(0, 0, 0, 0.40);
+  --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.32), 0 1px 2px 0 rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-3: 0 4px 12px 3px rgba(0, 0, 0, 0.38), 0 1px 3px 0 rgba(0, 0, 0, 0.50);
+  --md-sys-elevation-4: 0 8px 24px 4px rgba(0, 0, 0, 0.45), 0 2px 6px 0 rgba(0, 0, 0, 0.55);
+
+  /* M3 Motion Easing */
+  --md-sys-motion-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Backward-compatible semantic aliases */
+  --va-bg: var(--md-sys-color-background);
+  --va-surface: var(--md-sys-color-surface-container-low);
+  --va-chrome: var(--md-sys-color-surface-container);
+  --va-surface-glass: rgba(23, 29, 25, 0.92);
+  --va-chrome-glass: rgba(27, 33, 29, 0.94);
+  --va-modal-glass: rgba(37, 43, 39, 0.98);
+  --va-t1: var(--md-sys-color-on-surface);
+  --va-t2: var(--md-sys-color-on-surface-variant);
+  --va-t3: var(--md-sys-color-outline);
+  --va-line: rgba(64, 73, 66, 0.55);
+  --va-line-highlight: var(--md-sys-color-outline);
+  --va-acc: var(--md-sys-color-primary);
+  --va-acc-hover: var(--md-sys-color-primary-hover);
+  --va-acc-soft: var(--md-sys-color-primary-container);
+  --va-on-acc: var(--md-sys-color-on-primary);
+  --va-down: var(--md-sys-color-error);
+  --va-down-soft: rgba(147, 0, 10, 0.45);
+  --va-hover: var(--md-sys-state-hover);
+  --va-teal: #287440;
+  --va-mint: var(--md-sys-color-on-primary-container);
+  --va-blue: #A8C7FA;
+  --va-blue-soft: rgba(168, 199, 250, 0.16);
+  --va-amber: var(--md-sys-color-tertiary);
+  --va-amber-soft: rgba(99, 63, 0, 0.55);
+  --va-mono: 'Roboto Mono', 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  --va-sans: 'Roboto', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --va-shadow: var(--md-sys-elevation-3);
+  --va-shadow-sm: var(--md-sys-elevation-1);
+  --sidebar-width: 290px;
+  --header-height: 64px;
+  --radius-sm: var(--md-sys-shape-corner-small);
+  --radius-md: var(--md-sys-shape-corner-medium);
+  --radius-lg: var(--md-sys-shape-corner-large);
+  --radius-xl: var(--md-sys-shape-corner-extra-large);
+  --radius-full: var(--md-sys-shape-corner-full);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+  scrollbar-gutter: stable;
+  color-scheme: dark;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+body {
+  font-family: var(--va-sans);
+  background-color: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-surface);
+  min-height: 100vh;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+}
+
+/* ==========================================================================
+   Paigutus (M3 Layout)
+   ========================================================================== */
+
+.app-container {
+  display: flex;
+  min-height: 100vh;
+  padding-top: var(--header-height);
+  position: relative;
+  z-index: 1;
+}
+
+/* M3 Navigation Drawer (Külgriba) */
+.sidebar {
+  width: var(--sidebar-width);
+  background: var(--md-sys-color-surface-container-low);
+  border-right: 1px solid var(--va-line);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: var(--header-height);
+  bottom: 0;
+  left: 0;
+  z-index: 95;
+  transition: width 0.3s var(--md-sys-motion-standard), transform 0.3s var(--md-sys-motion-standard);
+}
+
+.sidebar-header {
+  height: var(--header-height);
+  padding: 0 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--va-line);
+  box-sizing: border-box;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--md-sys-shape-corner-small);
+  padding: 0.2rem 0.35rem 0.2rem 0.15rem;
+  transition: background-color 0.18s var(--md-sys-motion-standard);
+}
+
+.app-brand:hover {
+  background: var(--md-sys-state-hover);
+}
+
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 0;
+  display: block;
+  object-fit: contain;
+}
+
+.brand-title {
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.2;
+}
+
+.brand-badge {
+  font-family: var(--va-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  letter-spacing: 0.04em;
+}
+
+/* Mobiilivaate taustakate (M3 Scrim) külgriba sulgemiseks */
+.sidebar-overlay {
+  display: none;
+}
+
+/* Külgriba päis ja M3 Extended Tonal FAB ("+ Lisa") */
+.sidebar-section-title {
+  font-family: var(--va-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  letter-spacing: 0.04em;
+  padding: 1rem 1rem 0.5rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.btn-add-source {
+  padding: 0.42rem 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  line-height: 1;
+  box-shadow: var(--md-sys-elevation-1);
+  transition: background-color 0.2s var(--md-sys-motion-standard), box-shadow 0.2s var(--md-sys-motion-standard), transform 0.1s var(--md-sys-motion-standard);
+  border: none;
+}
+
+.btn-add-source:hover {
+  background: #1D6635;
+  color: #FFFFFF;
+  box-shadow: var(--md-sys-elevation-2);
+}
+
+.dropdown-add-wrap {
+  position: relative;
+}
+
+.dropdown-arrow-icon {
+  transition: transform 0.2s var(--md-sys-motion-standard);
+  flex-shrink: 0;
+}
+
+.dropdown-add-wrap.open .dropdown-arrow-icon {
+  transform: rotate(180deg);
+}
+
+/* M3 Menu */
+.dropdown-add-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 200px;
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(138, 147, 139, 0.2);
+  border-radius: var(--md-sys-shape-corner-large);
+  box-shadow: var(--md-sys-elevation-3);
+  padding: 0.4rem;
+  display: none;
+  flex-direction: column;
+  gap: 0.15rem;
+  z-index: 120;
+}
+
+.dropdown-add-wrap.open .dropdown-add-menu {
+  display: flex;
+}
+
+.dropdown-add-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--va-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s var(--md-sys-motion-standard), color 0.15s var(--md-sys-motion-standard);
+  width: 100%;
+}
+
+.dropdown-add-item:hover {
+  background: var(--md-sys-state-hover);
+  color: #FFFFFF;
+}
+
+.dropdown-add-item svg {
+  color: var(--md-sys-color-primary);
+  flex-shrink: 0;
+}
+
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.35rem 0.75rem 0.75rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.sidebar-nav::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+/* M3 Navigation Drawer Destination Item (Full Pill Active Indicator) */
+.nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  min-height: 44px;
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-on-surface-variant);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background-color 0.18s var(--md-sys-motion-standard), color 0.18s var(--md-sys-motion-standard);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+
+.nav-item:hover {
+  background: var(--md-sys-state-hover);
+  color: var(--md-sys-color-on-surface);
+}
+
+.nav-item.active {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 600;
+  border-color: transparent;
+}
+
+.nav-item.active:hover {
+  background: #1B5E31;
+}
+
+.nav-item-content {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.nav-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface-variant);
+  transition: color 0.15s var(--md-sys-motion-standard);
+}
+
+.nav-icon svg {
+  stroke: currentColor;
+  transition: stroke 0.15s var(--md-sys-motion-standard);
+}
+
+.nav-item:hover .nav-icon {
+  color: var(--md-sys-color-on-surface);
+  background: transparent;
+  border: none;
+}
+
+.nav-item.active .nav-icon {
+  background: transparent;
+  color: var(--md-sys-color-on-primary-container);
+  border: none;
+}
+
+.nav-item.active .nav-icon svg {
+  stroke: var(--md-sys-color-on-primary-container);
+}
+
+.source-logo-container {
+  width: auto;
+  height: auto;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--md-sys-color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.source-logo-container svg {
+  stroke: var(--md-sys-color-primary);
+}
+
+.nav-label-wrap {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.nav-label-wrap.is-scrolling {
+  mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black calc(100% - 10px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black calc(100% - 10px),
+    transparent 100%
+  );
+}
+
+.nav-label-wrap.is-scrolling .nav-label {
+  display: inline-block;
+  overflow: visible;
+  text-overflow: clip;
+  width: max-content;
+  max-width: none;
+  animation: navSourceMarquee var(--marquee-duration, 6s) ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.nav-item:hover .nav-label-wrap.is-scrolling .nav-label {
+  animation-play-state: paused;
+}
+
+@keyframes navSourceMarquee {
+  0%, 25% {
+    transform: translateX(0);
+  }
+  75%, 100% {
+    transform: translateX(var(--marquee-distance, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-label-wrap.is-scrolling .nav-label {
+    animation: none;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 100%;
+    display: block;
+  }
+}
+
+/* M3 Badge */
+.nav-badge {
+  font-family: var(--va-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  min-width: 1.5rem;
+  height: 1.3rem;
+  padding: 0 0.42rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container-highest);
+  border: 1px solid transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: background-color 0.18s var(--md-sys-motion-standard), color 0.18s var(--md-sys-motion-standard);
+}
+
+.nav-badge.has-unread {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+}
+
+.nav-item.active .nav-badge.has-unread {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-color: transparent;
+}
+
+.nav-item.active .nav-badge:not(.has-unread) {
+  background: rgba(255, 255, 255, 0.10);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+}
+
+.category-header.active .nav-badge.has-unread {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-color: transparent;
+}
+
+.category-header.active .nav-badge:not(.has-unread) {
+  background: rgba(255, 255, 255, 0.10);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+}
+
+/* "Loe hiljem" M3 Tertiary Amber Tonal Palette */
+#readLaterBadge.has-unread {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+  border-color: transparent;
+}
+
+#navItemReadLater.active {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+#navItemReadLater.active:hover {
+  background: #784D00;
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+#navItemReadLater.active .nav-icon {
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+#navItemReadLater.active .nav-icon svg {
+  stroke: var(--md-sys-color-on-tertiary-container);
+}
+
+#navItemReadLater.active:hover .nav-icon {
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+#navItemReadLater.active:hover .nav-icon svg {
+  stroke: var(--md-sys-color-on-tertiary-container);
+}
+
+#navItemReadLater.active .nav-badge.has-unread {
+  background: var(--md-sys-color-tertiary);
+  color: var(--md-sys-color-on-tertiary);
+  border-color: transparent;
+}
+
+#navItemReadLater.active .nav-badge:not(.has-unread) {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--md-sys-color-on-tertiary-container);
+  border-color: transparent;
+}
+
+/* Allikate ja kategooriate grupeerimine (M3 Navigation Drawer Section) */
+.category-group {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0.2rem;
+}
+
+.category-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.45rem 0.75rem 0.45rem 0.5rem;
+  min-height: 42px;
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: background-color 0.18s var(--md-sys-motion-standard), color 0.18s var(--md-sys-motion-standard);
+  background: transparent;
+  border: 1px solid transparent;
+  user-select: none;
+  position: relative;
+}
+
+.category-header:hover {
+  background: var(--md-sys-state-hover);
+}
+
+.category-header.active {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+.category-left {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.category-chevron-btn {
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface-variant);
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: var(--md-sys-shape-corner-full);
+  transition: all 0.18s var(--md-sys-motion-standard);
+  flex-shrink: 0;
+}
+
+.category-chevron-btn:hover {
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-state-focus);
+}
+
+.category-chevron-icon {
+  transition: transform 0.2s var(--md-sys-motion-standard);
+}
+
+.category-group.collapsed .category-chevron-icon {
+  transform: rotate(-90deg);
+}
+
+.category-title-btn {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+}
+
+.category-title-btn:hover {
+  color: #FFFFFF;
+}
+
+.category-header.active .category-title-btn {
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.category-folder-icon {
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.category-header.active .category-folder-icon {
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.category-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-right {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.category-actions {
+  display: none;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.category-header:hover .category-actions,
+.category-header:focus-within .category-actions {
+  display: flex;
+}
+
+@media (max-width: 900px), (hover: none) {
+  .category-actions {
+    display: flex;
+  }
+}
+
+.btn-cat-action {
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface-variant);
+  width: 24px;
+  height: 24px;
+  border-radius: var(--md-sys-shape-corner-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s var(--md-sys-motion-standard);
+}
+
+.btn-cat-action:hover {
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-state-focus);
+}
+
+.btn-cat-action.btn-cat-delete:hover {
+  color: var(--md-sys-color-error);
+  background: rgba(147, 0, 10, 0.45);
+}
+
+.category-sources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-left: 0.75rem;
+  margin-top: 0.15rem;
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+  margin-left: 1.1rem;
+}
+
+.category-group.collapsed .category-sources-list {
+  display: none;
+}
+
+.nav-item.nav-item-sub {
+  padding: 0.42rem 0.75rem;
+  min-height: 38px;
+  font-size: 0.84rem;
+  gap: 0.45rem;
+}
+
+.nav-item.nav-item-sub .nav-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* PWA paigaldamise nupp päises */
+#btnInstallPwa:hover {
+  color: var(--md-sys-color-primary);
+  background: var(--md-sys-state-primary-hover);
+}
+
+#btnInstallPwa:hover svg {
+  transform: translateY(1px);
+}
+
+#btnInstallPwa svg {
+  transition: transform 0.18s var(--md-sys-motion-standard);
+}
+
+/* Külgriba jalus */
+.sidebar-footer {
+  padding: 1rem 0.75rem;
+  border-top: 1px solid var(--va-line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* ==========================================================================
+   M3 Navigation Rail (Kokkuklapitud külgriba)
+   ========================================================================== */
+
+@media (min-width: 901px) {
+  .sidebar.collapsed {
+    width: 72px;
+  }
+
+  .sidebar.collapsed ~ .main-content {
+    margin-left: 72px;
+  }
+
+  /* Peida Andmeallikad pealkirja tekst */
+  .sidebar.collapsed .sidebar-section-title {
+    padding: 0.85rem 0.5rem 0.6rem 0.5rem;
+    justify-content: center;
+  }
+
+  .sidebar.collapsed .sidebar-section-title > span {
+    display: none !important;
+  }
+
+  /* M3 Compact FAB */
+  .sidebar.collapsed .btn-add-source {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: var(--md-sys-shape-corner-medium);
+    justify-content: center;
+  }
+
+  .sidebar.collapsed .btn-add-source span {
+    display: none !important;
+  }
+
+  .sidebar.collapsed .btn-add-source svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .sidebar.collapsed .dropdown-arrow-icon {
+    display: none !important;
+  }
+
+  .sidebar.collapsed .dropdown-add-menu {
+    right: auto;
+    left: calc(100% + 10px);
+    top: 0;
+  }
+
+  /* Ära näita peidetud menüü korral allikate loendit */
+  .sidebar.collapsed #sourcesList {
+    display: none !important;
+  }
+
+  /* Navigatsioon collapsed režiimis (M3 Navigation Rail) */
+  .sidebar.collapsed .sidebar-nav {
+    padding: 0.5rem 0.35rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .sidebar.collapsed #navItemAll,
+  .sidebar.collapsed #navItemReadLater {
+    width: 48px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    margin: 0 auto 0.35rem auto;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: var(--md-sys-shape-corner-full);
+  }
+
+  .sidebar.collapsed #navItemAll .nav-item-content,
+  .sidebar.collapsed #navItemReadLater .nav-item-content {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+  }
+
+  .sidebar.collapsed #navItemAll .nav-icon,
+  .sidebar.collapsed #navItemReadLater .nav-icon {
+    width: 48px;
+    height: 32px;
+    border-radius: var(--md-sys-shape-corner-full);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    color: var(--md-sys-color-on-surface-variant);
+    transition: all 0.2s var(--md-sys-motion-standard);
+    flex-shrink: 0;
+  }
+
+  .sidebar.collapsed #navItemAll:hover .nav-icon,
+  .sidebar.collapsed #navItemReadLater:hover .nav-icon {
+    background: var(--md-sys-state-hover);
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .sidebar.collapsed #navItemAll.active .nav-icon {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+
+  .sidebar.collapsed #navItemReadLater.active .nav-icon {
+    background: var(--md-sys-color-tertiary-container);
+    color: var(--md-sys-color-on-tertiary-container);
+  }
+
+  .sidebar.collapsed #navItemAll .nav-icon svg,
+  .sidebar.collapsed #navItemReadLater .nav-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .sidebar.collapsed #navItemAll .nav-label,
+  .sidebar.collapsed #navItemReadLater .nav-label {
+    display: none !important;
+  }
+
+  .sidebar.collapsed #navItemAll .nav-badge,
+  .sidebar.collapsed #navItemReadLater .nav-badge {
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 1px 5px;
+    min-width: 18px;
+    height: 14px;
+    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+    border: 1.5px solid var(--md-sys-color-surface-container-low);
+    box-shadow: var(--md-sys-elevation-1);
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .sidebar.collapsed #navItemReadLater .nav-badge {
+    background: var(--md-sys-color-tertiary);
+    color: var(--md-sys-color-on-tertiary);
+  }
+
+  .sidebar.collapsed #navItemAll .nav-badge:not(.has-unread),
+  .sidebar.collapsed #navItemReadLater .nav-badge:not(.has-unread) {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Peamine sisu ja M3 Top App Bar
+   ========================================================================== */
+
+.main-content {
+  flex: 1;
+  margin-left: var(--sidebar-width);
+  min-height: calc(100vh - var(--header-height));
+  display: flex;
+  flex-direction: column;
+  transition: margin-left 0.3s var(--md-sys-motion-standard);
+}
+
+/* M3 Top App Bar */
+.top-bar {
+  height: var(--header-height);
+  background: var(--md-sys-color-surface-container);
+  border-bottom: 1px solid var(--va-line);
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.25rem;
+  box-sizing: border-box;
+}
+
+.top-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.btn-mobile-menu {
+  display: none;
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  padding: 0.5rem;
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+.top-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--va-mono);
+  font-size: 0.72rem;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-right: 0.5rem;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary);
+}
+
+.status-dot.updating {
+  background: var(--md-sys-color-tertiary);
+}
+
+@keyframes pulse {
+  from { opacity: 0.4; }
+  to { opacity: 1; }
+}
+
+/* ==========================================================================
+   M3 Nupud (Buttons & Icon Buttons)
+   ========================================================================== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  font-family: var(--va-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.18s var(--md-sys-motion-standard), color 0.18s var(--md-sys-motion-standard), border-color 0.18s var(--md-sys-motion-standard), box-shadow 0.18s var(--md-sys-motion-standard);
+  border: 1px solid transparent;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.btn:focus {
+  outline: none;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* M3 Filled Button */
+.btn-primary {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  background: var(--md-sys-color-primary-hover);
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.btn-blue {
+  background: var(--va-blue);
+  color: #062E6F;
+  font-weight: 600;
+}
+
+.btn-blue:hover {
+  background: #C2D7FC;
+}
+
+/* M3 Tonal / Outlined Button */
+.btn-secondary {
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  border-color: rgba(138, 147, 139, 0.22);
+}
+
+.btn-secondary:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  color: #FFFFFF;
+  border-color: rgba(138, 147, 139, 0.4);
+}
+
+/* M3 Filled Error Button */
+.btn-danger {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  font-weight: 600;
+  border-color: rgba(255, 180, 171, 0.2);
+}
+
+.btn-danger:hover {
+  background: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+}
+
+/* M3 Tonal Selected Icon Buttons in Top App Bar */
+#btnToggleRead.active,
+#btnToggleSidebar.active,
+#btnMarkAllRead.active,
+#btnRefresh.loading,
+.btn-secondary.active {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+#btnToggleRead.active:hover,
+#btnToggleSidebar.active:hover,
+#btnMarkAllRead.active:hover,
+#btnRefresh.loading:hover,
+.btn-secondary.active:hover {
+  background: #1D6635;
+  border-color: transparent;
+  color: #FFFFFF;
+}
+
+#btnToggleRead.active svg,
+#btnToggleSidebar.active svg,
+#btnMarkAllRead.active svg,
+#btnRefresh.loading svg {
+  stroke: var(--md-sys-color-on-primary-container);
+}
+
+#btnRefresh.loading svg {
+  animation: spin 0.8s linear infinite;
+}
+
+#btnToggleRead.active svg circle {
+  fill: var(--md-sys-color-on-primary-container);
+}
+
+/* M3 Standard / Tonal Circular Icon Button (40x40) */
+.btn-icon-only {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Nuppude kliki tagasiside (:active) */
+.btn:active,
+.btn-icon-only:active {
+  transform: scale(0.94) !important;
+  transition: transform 0.08s var(--md-sys-motion-standard);
+}
+
+#btnMarkAllRead.shake {
+  animation: btnShake 0.4s ease;
+}
+
+@keyframes btnShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+
+@keyframes spin {
+  100% { transform: rotate(360deg); }
+}
+
+/* ==========================================================================
+   Uudisvoo sisu (M3 Feed Container & Cards)
+   ========================================================================== */
+
+.feed-container {
+  flex: 1;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.5rem 2rem calc(100vh - 20px) 2rem;
+  padding: 1.5rem 2rem calc(100svh - 20px) 2rem;
+}
+
+.feed-container.has-empty-state,
+.feed-container:has(.empty-state) {
+  padding-bottom: 3rem;
+}
+
+/* M3 Elevated / Outlined Card (Allika grupp) */
+.source-group {
+  margin-bottom: 0.75rem;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--va-line);
+  border-radius: var(--md-sys-shape-corner-large);
+  overflow: hidden;
+  box-shadow: var(--md-sys-elevation-1);
+  transition: border-color 0.2s var(--md-sys-motion-standard);
+  contain: layout style;
+}
+
+.source-group:last-child {
+  margin-bottom: 0;
+}
+
+.source-group:hover {
+  border-color: rgba(138, 147, 139, 0.45);
+}
+
+.source-group-header {
+  padding: 0.65rem 1.15rem;
+  background: var(--md-sys-color-surface-container);
+  border-bottom: 1px solid var(--va-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.source-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.source-name {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--md-sys-color-primary);
+  letter-spacing: 0;
+}
+
+/* M3 Assist Chip style pill */
+.source-type-pill {
+  font-family: var(--va-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface-variant);
+  text-transform: uppercase;
+}
+
+.source-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-group-mark-read {
+  width: 32px;
+  height: 32px;
+}
+
+.source-articles-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* M3 List Item (Artiklikirje) */
+.article-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.52rem 1.15rem;
+  border-bottom: 1px solid rgba(64, 73, 66, 0.45);
+  transition: opacity 0.2s var(--md-sys-motion-standard), background-color 0.15s var(--md-sys-motion-standard);
+  position: relative;
+  background: transparent;
+}
+
+.article-item:last-child {
+  border-bottom: none;
+}
+
+.article-item:hover {
+  background: var(--md-sys-state-hover);
+}
+
+.article-item.is-read {
+  opacity: 0.40;
+  transition: opacity 0.25s var(--md-sys-motion-standard);
+}
+
+.article-item.is-read:hover {
+  opacity: 0.75;
+}
+
+.article-main {
+  display: contents;
+}
+
+.article-meta {
+  display: contents;
+}
+
+.article-time {
+  order: 1;
+  font-family: var(--va-mono);
+  font-size: 0.74rem;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-right: 0.9rem;
+}
+
+.article-title-link {
+  order: 2;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--md-sys-color-on-surface);
+  text-decoration: none;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.article-title-link:hover {
+  text-decoration: none;
+  color: #FFFFFF;
+}
+
+/* Pisipildid (M3 Rounded Media Thumbnails) */
+.article-thumb-link {
+  order: 3;
+  display: block;
+  width: 66px;
+  height: 46px;
+  border-radius: var(--md-sys-shape-corner-small);
+  overflow: hidden;
+  flex-shrink: 0;
+  background-color: var(--md-sys-color-surface-container-high);
+  border: 1px solid var(--va-line);
+  margin-left: 0.85rem;
+  transition: border-color 0.15s var(--md-sys-motion-standard);
+  position: relative;
+  text-decoration: none;
+}
+
+.article-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.article-thumb-link:hover {
+  border-color: var(--md-sys-color-outline);
+}
+
+.article-item.is-read .article-thumb {
+  opacity: 0.45;
+}
+
+.article-item.is-read:hover .article-thumb {
+  opacity: 0.85;
+}
+
+.article-actions {
+  order: 4;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  margin-left: 0.85rem;
+}
+
+/* M3 Icon Toggle Button: "Loe hiljem" järjehoidja nupp */
+.btn-read-later {
+  background: transparent;
+  border: 1px solid rgba(138, 147, 139, 0.28);
+  color: var(--md-sys-color-on-surface-variant);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--md-sys-shape-corner-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s var(--md-sys-motion-standard);
+}
+
+.btn-read-later:hover {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+  border-color: transparent;
+}
+
+.btn-read-later.active {
+  color: var(--md-sys-color-on-tertiary-container);
+  background: var(--md-sys-color-tertiary-container);
+  border-color: transparent;
+}
+
+/* M3 Icon Toggle Button: Manuaalne "Märgi loetuks" nupp */
+.btn-mark-read {
+  background: transparent;
+  border: 1px solid rgba(138, 147, 139, 0.28);
+  color: var(--md-sys-color-on-surface-variant);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--md-sys-shape-corner-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s var(--md-sys-motion-standard);
+}
+
+.btn-mark-read:hover {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+}
+
+.article-item.is-read .btn-mark-read {
+  color: var(--md-sys-color-on-primary-container);
+  background: var(--md-sys-color-primary-container);
+  border-color: transparent;
+}
+
+/* M3 Tühi olek (Empty State Card) */
+.empty-state {
+  text-align: center;
+  padding: 4rem 1.5rem;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--va-line);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  margin-top: 1rem;
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.empty-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 1rem auto;
+  color: var(--md-sys-color-primary);
+  opacity: 0.85;
+}
+
+.empty-title {
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  margin-bottom: 0.5rem;
+}
+
+.empty-desc {
+  font-size: 0.92rem;
+  color: var(--md-sys-color-on-surface-variant);
+  max-width: 420px;
+  margin: 0 auto 1.5rem auto;
+}
+
+/* ==========================================================================
+   M3 Dialogs / Modaalaknad
+   ========================================================================== */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--md-sys-motion-standard);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-content {
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(138, 147, 139, 0.16);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  box-shadow: var(--md-sys-elevation-4);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+
+.modal-backdrop.open .modal-content {
+  transform: none;
+}
+
+.modal-header {
+  padding: 1.35rem 1.5rem 1rem 1.5rem;
+  border-bottom: 1px solid rgba(64, 73, 66, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.modal-title {
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  letter-spacing: 0;
+}
+
+.modal-close {
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--md-sys-shape-corner-full);
+  transition: background-color 0.15s var(--md-sys-motion-standard), color 0.15s var(--md-sys-motion-standard);
+}
+
+.modal-close:hover {
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-state-hover);
+}
+
+.modal-body {
+  padding: 1.35rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* M3 Outlined Text Fields */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.form-label {
+  font-family: var(--va-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  letter-spacing: 0.02em;
+}
+
+.form-input {
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-medium);
+  padding: 0.75rem 0.95rem;
+  font-family: var(--va-sans);
+  font-size: 0.92rem;
+  color: var(--md-sys-color-on-surface);
+  outline: none;
+  transition: border-color 0.15s var(--md-sys-motion-standard), box-shadow 0.15s var(--md-sys-motion-standard), background-color 0.15s var(--md-sys-motion-standard);
+}
+
+select.form-input,
+select.form-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23BFC9C0' stroke-width='2.5'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.95rem center;
+  background-size: 12px 12px;
+  padding-right: 2.3rem;
+  cursor: pointer;
+}
+
+select.form-input option,
+select.form-select option {
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+}
+
+.form-input:focus {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.form-input::placeholder {
+  color: var(--md-sys-color-outline);
+}
+
+.form-hint {
+  font-size: 0.76rem;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.4;
+}
+
+.modal-footer {
+  padding: 1rem 1.5rem 1.35rem 1.5rem;
+  border-top: 1px solid rgba(64, 73, 66, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  background: var(--md-sys-color-surface-container-high);
+}
+
+#btnAddSourceImportOpml {
+  margin-right: auto;
+}
+
+/* Kinnituse modaalaken (M3 Confirmation Dialog) */
+.modal-dialog-confirm {
+  max-width: 440px;
+}
+
+.confirm-icon-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.1rem;
+}
+
+.confirm-danger-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.confirm-content {
+  flex: 1;
+}
+
+.confirm-text {
+  font-size: 0.95rem;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.45;
+}
+
+.confirm-highlight {
+  color: #FFFFFF;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.confirm-subtext {
+  font-size: 0.82rem;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-top: 0.4rem;
+  line-height: 1.4;
+}
+
+/* ==========================================================================
+   Allika parempoolne osa (loendur ja tegevusnupud)
+   ========================================================================== */
+.nav-item-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.nav-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.btn-edit-source,
+.btn-delete-source {
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--md-sys-shape-corner-full);
+  cursor: pointer;
+  transition: all 0.15s var(--md-sys-motion-standard);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-item.active .btn-edit-source,
+.nav-item.active .btn-delete-source {
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.btn-edit-source:hover {
+  color: var(--va-blue);
+  background: var(--va-blue-soft);
+}
+
+.btn-delete-source:hover {
+  color: var(--md-sys-color-error);
+  background: rgba(147, 0, 10, 0.45);
+}
+
+/* ==========================================================================
+   M3 Floating Action Button (Kerimise nool üles - Scroll to Top FAB)
+   ========================================================================== */
+.btn-scroll-top {
+  position: fixed;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  right: calc(1.5rem + env(safe-area-inset-right, 0px));
+  width: 52px;
+  height: 52px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-primary-container);
+  border: none;
+  color: var(--md-sys-color-on-primary-container);
+  box-shadow: var(--md-sys-elevation-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 250;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--md-sys-motion-standard), background-color 0.18s var(--md-sys-motion-standard), box-shadow 0.18s var(--md-sys-motion-standard), transform 0.18s var(--md-sys-motion-standard);
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-scroll-top.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.btn-scroll-top:hover {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  box-shadow: var(--md-sys-elevation-4);
+}
+
+/* ==========================================================================
+   M3 Snackbar / Teavitused (Toasts)
+   ========================================================================== */
+.toast-container {
+  position: fixed;
+  bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  right: calc(1.5rem + env(safe-area-inset-right, 0px));
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.toast {
+  background: var(--md-sys-color-surface-container-highest);
+  border: 1px solid rgba(138, 147, 139, 0.22);
+  color: var(--md-sys-color-on-surface);
+  padding: 0.85rem 1.25rem;
+  border-radius: var(--md-sys-shape-corner-medium);
+  box-shadow: var(--md-sys-elevation-3);
+  font-size: 0.875rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  transform: translateY(20px);
+  opacity: 0;
+  transition: all 0.25s var(--md-sys-motion-standard);
+  pointer-events: auto;
+}
+
+.toast.show {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.toast-success {
+  border-left: 4px solid var(--md-sys-color-primary);
+}
+
+.toast-success svg {
+  color: var(--md-sys-color-primary);
+}
+
+.toast-error {
+  border-left: 4px solid var(--md-sys-color-error);
+}
+
+.toast-error svg {
+  color: var(--md-sys-color-error);
+}
+
+.toast-info {
+  border-left: 4px solid var(--md-sys-color-tertiary);
+}
+
+.toast-info svg {
+  color: var(--md-sys-color-tertiary);
+}
+
+/* ==========================================================================
+   Responsiivsus (Mobiilne M3 vaade)
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  /* M3 Modal Navigation Drawer */
+  .sidebar {
+    width: var(--sidebar-width) !important;
+    transform: translateX(-100%);
+    border-radius: 0 var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0;
+    box-shadow: var(--md-sys-elevation-4);
+  }
+
+  .sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    top: var(--header-height);
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(0, 0, 0, 0.65);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s var(--md-sys-motion-standard);
+  }
+
+  .sidebar-overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  .main-content {
+    margin-left: 0 !important;
+  }
+
+  .btn-mobile-menu {
+    display: block;
+  }
+
+  .feed-container {
+    padding: 0.65rem 0.375rem calc(100vh - 20px) 0.375rem;
+    padding: 0.65rem 0.375rem calc(100svh - 20px) 0.375rem;
+  }
+
+  .feed-container.has-empty-state,
+  .feed-container:has(.empty-state) {
+    padding-bottom: 1.5rem;
+  }
+
+  .source-group {
+    margin-bottom: 0.5rem;
+    border-radius: var(--md-sys-shape-corner-large);
+  }
+
+  .source-group-header {
+    padding: 0.55rem 0.85rem;
+  }
+
+  .article-item {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 0.85rem;
+    gap: 0.75rem;
+  }
+
+  .article-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    gap: 0.35rem;
+    padding-right: 0;
+  }
+
+  .article-title-link {
+    order: unset;
+    flex: none;
+    font-size: 0.9375rem;
+    line-height: 1.38;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  .article-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .article-time {
+    order: unset;
+    margin-right: 0;
+    font-size: 0.72rem;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .article-actions {
+    order: unset;
+    margin-left: 0;
+    gap: 0.45rem;
+  }
+
+  .btn-read-later,
+  .btn-mark-read {
+    width: 28px;
+    height: 28px;
+  }
+
+  .btn-read-later svg,
+  .btn-mark-read svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .article-thumb-link {
+    order: unset;
+    width: 92px;
+    height: 64px;
+    margin-left: 0;
+    flex-shrink: 0;
+    align-self: center;
+    border-radius: var(--md-sys-shape-corner-medium);
+  }
+
+  .modal-content {
+    max-height: calc(100vh - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+
+  .user-profile-body {
+    padding: 1.15rem 1rem;
+    gap: 1rem;
+  }
+}
+
+/* ==========================================================================
+   Kasutajahaldus ja Autentimine (M3 Profile & Auth)
+   ========================================================================== */
+
+/* Päise kasutaja ringi-kujuline M3 Avatar nupp */
+.btn-user-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50% !important;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--md-sys-color-primary-container);
+  border: 1.5px solid rgba(139, 214, 158, 0.35);
+  color: var(--md-sys-color-on-primary-container);
+  cursor: pointer;
+  transition: all 0.2s var(--md-sys-motion-standard);
+  margin-left: 0.2rem;
+}
+
+.btn-user-avatar:hover {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-color: var(--md-sys-color-primary);
+}
+
+.user-avatar-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--va-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.user-avatar-initial:not(:has(svg)) {
+  transform: translateY(0.5px);
+}
+
+/* Kasutaja profiili modaal */
+.modal-user-profile {
+  max-width: 500px;
+}
+
+.user-profile-body {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.user-profile-header {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid rgba(64, 73, 66, 0.5);
+}
+
+.user-profile-avatar-large {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary-container);
+  border: 2px solid var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--va-mono);
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.user-profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.user-profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.user-profile-name {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  letter-spacing: 0;
+  word-break: break-all;
+}
+
+.badge-role {
+  font-family: var(--va-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.18rem 0.6rem;
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+.badge-role-admin {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+  border: none;
+}
+
+.badge-role-user {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border: none;
+}
+
+.user-profile-created {
+  font-family: var(--va-mono);
+  font-size: 0.74rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.user-profile-email-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-top: 0.15rem;
+  flex-wrap: wrap;
+}
+
+.user-profile-email-label {
+  font-family: var(--va-mono);
+  color: var(--md-sys-color-outline);
+  font-size: 0.72rem;
+}
+
+.user-profile-email-val {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-profile-edit-email {
+  background: transparent;
+  border: 1px solid rgba(138, 147, 139, 0.3);
+  color: var(--md-sys-color-on-surface-variant);
+  width: 22px;
+  height: 22px;
+  border-radius: var(--md-sys-shape-corner-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s var(--md-sys-motion-standard);
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.btn-profile-edit-email:hover {
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+  background: var(--md-sys-color-primary-container);
+}
+
+.user-profile-email-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+  width: 100%;
+}
+
+.form-input-sm {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.78rem;
+  height: 32px;
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--md-sys-shape-corner-small);
+}
+
+.btn-sm {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.76rem;
+  height: 32px;
+  border-radius: var(--md-sys-shape-corner-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+/* Kasutaja uudisvoogude statistika sektsioon (M3 Tonal Surface Card) */
+.user-stats-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(64, 73, 66, 0.55);
+}
+
+.user-stats-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.user-stats-section-title {
+  font-family: var(--va-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.user-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.user-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(138, 147, 139, 0.14);
+  border-radius: var(--md-sys-shape-corner-medium);
+  min-width: 0;
+  transition: border-color 0.15s var(--md-sys-motion-standard), background-color 0.15s var(--md-sys-motion-standard);
+}
+
+.user-stat-card:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  border-color: rgba(138, 147, 139, 0.28);
+}
+
+.user-stat-card-wide {
+  grid-column: span 2;
+}
+
+.user-stat-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.user-stat-icon-fav {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.user-stat-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.user-stat-label {
+  font-size: 0.68rem;
+  color: var(--md-sys-color-on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-stat-value {
+  font-family: var(--va-mono);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-stat-value-group {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.user-stat-sub {
+  font-family: var(--va-mono);
+  font-size: 0.72rem;
+  color: var(--md-sys-color-primary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.user-stat-source-row {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  min-width: 0;
+}
+
+.user-stat-source-row.is-scrolling {
+  mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black calc(100% - 12px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black calc(100% - 12px),
+    transparent 100%
+  );
+}
+
+.user-stat-source-name {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.user-stat-source-row.is-scrolling .user-stat-source-name {
+  display: inline-block;
+  overflow: visible;
+  text-overflow: clip;
+  width: max-content;
+  max-width: none;
+  animation: statSourceMarquee var(--marquee-duration, 6s) ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.user-stat-card:hover .user-stat-source-row.is-scrolling .user-stat-source-name {
+  animation-play-state: paused;
+}
+
+@keyframes statSourceMarquee {
+  0%, 25% {
+    transform: translateX(0);
+  }
+  75%, 100% {
+    transform: translateX(var(--marquee-distance, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-stat-source-row.is-scrolling .user-stat-source-name {
+    animation: none;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 100%;
+    display: block;
+  }
+}
+
+.user-stat-source-count {
+  font-family: var(--va-mono);
+  font-size: 0.72rem;
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+/* Seadmete kasutusriba (Mobiil vs Arvuti) */
+.user-device-usage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(138, 147, 139, 0.14);
+  border-radius: var(--md-sys-shape-corner-medium);
+  transition: all 0.25s var(--md-sys-motion-standard);
+  --mob-pct: 50%;
+}
+
+.user-device-usage-card:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  border-color: rgba(138, 147, 139, 0.28);
+}
+
+.user-device-usage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.device-stat-side {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface);
+}
+
+.device-stat-side .device-icon {
+  flex-shrink: 0;
+  color: var(--md-sys-color-primary);
+}
+
+.device-stat-side .device-name {
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+}
+
+.device-stat-side .device-percent {
+  font-family: var(--va-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--md-sys-color-primary);
+}
+
+.user-device-bar-track {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: var(--md-sys-shape-corner-full);
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: background 0.45s ease, box-shadow 0.45s ease;
+}
+
+/* Sujuv värvide üleminek ribal (kui mobiil juhib) */
+.user-device-usage-card.dominant-mobile .user-device-bar-track {
+  background: linear-gradient(
+    90deg,
+    var(--md-sys-color-primary-seed) 0%,
+    rgba(53, 141, 77, 0.85) calc(var(--mob-pct, 50%) - 20%),
+    rgba(53, 141, 77, 0.45) var(--mob-pct, 50%),
+    rgba(53, 141, 77, 0.16) calc(var(--mob-pct, 50%) + 18%),
+    rgba(255, 255, 255, 0.07) calc(var(--mob-pct, 50%) + 35%),
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 5px rgba(53, 141, 77, 0.12);
+}
+
+/* Sujuv värvide üleminek ribal (kui arvuti juhib) */
+.user-device-usage-card.dominant-desktop .user-device-bar-track {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.07) calc(var(--mob-pct, 50%) - 35%),
+    rgba(53, 141, 77, 0.16) calc(var(--mob-pct, 50%) - 18%),
+    rgba(53, 141, 77, 0.45) var(--mob-pct, 50%),
+    rgba(53, 141, 77, 0.85) calc(var(--mob-pct, 50%) + 20%),
+    var(--md-sys-color-primary-seed) 100%
+  );
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 5px rgba(53, 141, 77, 0.12);
+}
+
+/* Kui kasutus on võrdne */
+.user-device-usage-card.dominant-equal .user-device-bar-track {
+  background: linear-gradient(
+    90deg,
+    rgba(53, 141, 77, 0.7) 0%,
+    var(--md-sys-color-primary-seed) 50%,
+    rgba(53, 141, 77, 0.7) 100%
+  );
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 5px rgba(53, 141, 77, 0.10);
+}
+
+.user-menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.user-actions-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.user-actions-row .btn-user-action {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.65rem 0.25rem;
+  font-size: 0.81rem;
+  font-weight: 500;
+  border-radius: var(--md-sys-shape-corner-full);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  line-height: 1.2;
+  transition: all 0.15s var(--md-sys-motion-standard);
+}
+
+.user-actions-row .btn-user-action span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-actions-row .btn-user-action svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 480px) {
+  .user-actions-row {
+    gap: 0.35rem;
+  }
+
+  .user-actions-row .btn-user-action {
+    gap: 0.25rem;
+    padding: 0.6rem 0.15rem;
+    font-size: 0.70rem;
+  }
+
+  .user-actions-row .btn-user-action svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.btn-user-action {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  border-radius: var(--md-sys-shape-corner-full);
+  text-decoration: none;
+  transition: all 0.15s var(--md-sys-motion-standard);
+}
+
+.btn-user-action.btn-admin-locked {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+  border: none;
+  cursor: default;
+  pointer-events: none;
+  user-select: none;
+}
+
+.btn-user-action.btn-admin-locked svg {
+  color: var(--md-sys-color-on-tertiary-container);
+  stroke: var(--md-sys-color-on-tertiary-container);
+}
+
+.user-action-divider {
+  height: 1px;
+  background: var(--va-line);
+  margin: 0.25rem 0;
+}
+
+.admin-notice-box {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: rgba(99, 63, 0, 0.35);
+  border: 1px solid rgba(255, 185, 81, 0.3);
+  color: var(--md-sys-color-on-tertiary-container);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.admin-notice-box svg {
+  flex-shrink: 0;
+  color: var(--md-sys-color-tertiary);
+}
+
+/* ==========================================================================
+   Autentimise täisekraani kiht (M3 Auth Overlay & Segmented Tabs)
+   ========================================================================== */
+
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: var(--md-sys-color-background);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  overflow-y: auto;
+}
+
+body.not-authenticated .top-bar,
+body.not-authenticated .app-container {
+  display: none !important;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 416px;
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(138, 147, 139, 0.16);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  padding: 2.25rem 2rem;
+  box-shadow: var(--md-sys-elevation-3);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.4rem;
+}
+
+.auth-logo {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 0.25rem;
+  filter: drop-shadow(0 2px 10px rgba(53, 141, 77, 0.25));
+}
+
+.auth-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auth-title {
+  font-size: 1.65rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--md-sys-color-on-surface);
+}
+
+.auth-subtitle {
+  font-size: 0.84rem;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.4;
+}
+
+/* M3 Segmented Button Tabs */
+.auth-tabs {
+  display: flex;
+  background: var(--md-sys-color-surface-container-lowest);
+  border-radius: var(--md-sys-shape-corner-full);
+  padding: 4px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 0.55rem 0.75rem;
+  font-family: var(--va-sans);
+  font-size: 0.85rem;
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  border-radius: var(--md-sys-shape-corner-full);
+  cursor: pointer;
+  transition: all 0.2s var(--md-sys-motion-standard);
+}
+
+.auth-tab:hover {
+  color: var(--md-sys-color-on-surface);
+}
+
+.auth-tab.active {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 600;
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.auth-error-banner,
+.modal-error-banner {
+  padding: 0.75rem 1rem;
+  background: var(--md-sys-color-error-container);
+  border: 1px solid rgba(255, 180, 171, 0.3);
+  border-radius: var(--md-sys-shape-corner-medium);
+  color: var(--md-sys-color-on-error-container);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  animation: fieldErrorSlide 0.2s var(--md-sys-motion-standard);
+  margin-bottom: 0.85rem;
+}
+
+.auth-error-banner svg,
+.modal-error-banner svg {
+  flex-shrink: 0;
+  color: var(--md-sys-color-error);
+}
+
+.form-input.is-invalid {
+  border-color: var(--md-sys-color-error) !important;
+  background: rgba(147, 0, 10, 0.22) !important;
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-error);
+}
+
+.field-error-msg {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--md-sys-color-error);
+  font-size: 0.76rem;
+  font-weight: 500;
+  margin-top: 0.2rem;
+  animation: fieldErrorSlide 0.2s var(--md-sys-motion-standard);
+}
+
+.field-error-msg svg {
+  flex-shrink: 0;
+  color: var(--md-sys-color-error);
+}
+
+@keyframes fieldErrorSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.auth-admin-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--va-blue-soft);
+  border: 1px solid rgba(168, 199, 250, 0.25);
+  border-radius: var(--md-sys-shape-corner-medium);
+  color: var(--va-blue);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.auth-admin-hint svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.btn-auth-submit {
+  width: 100%;
+  padding: 0.8rem 1.25rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  margin-top: 0.3rem;
+}
+
+.form-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 0.35rem;
+}
+
+.form-label-row .form-label {
+  margin-bottom: 0;
+}
+
+.btn-auth-link {
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-primary);
+  font-family: var(--va-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s var(--md-sys-motion-standard);
+  text-decoration: none;
+}
+
+.btn-auth-link:hover {
+  color: var(--md-sys-color-primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-form-header {
+  text-align: left;
+  margin-bottom: 0.15rem;
+}
+
+.auth-form-title {
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  margin: 0 0 0.35rem 0;
+  letter-spacing: 0;
+}
+
+.auth-form-desc {
+  font-size: 0.84rem;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.auth-form-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.35rem;
+}
+
+.btn-auth-back-link {
+  background: transparent;
+  border: none;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--va-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  transition: all 0.15s var(--md-sys-motion-standard);
+}
+
+.btn-auth-back-link:hover {
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-state-hover);
+}
+
+.auth-success-banner {
+  padding: 0.75rem 1rem;
+  background: var(--md-sys-color-primary-container);
+  border: 1px solid rgba(139, 214, 158, 0.35);
+  border-radius: var(--md-sys-shape-corner-medium);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  animation: fieldErrorSlide 0.2s var(--md-sys-motion-standard);
+  margin-bottom: 0.85rem;
+}
+
+.auth-success-banner svg {
+  flex-shrink: 0;
+  color: var(--md-sys-color-primary);
+}
