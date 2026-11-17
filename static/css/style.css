@@ -1890,23 +1890,24 @@ select.form-select option {
     padding-top: env(safe-area-inset-top, 0px) !important;
   }
 
-  /* M3 Bottom App Bar / Navigation Bar mobiilis */
+  /* M3 Floating Pill Navigation Bar mobiilis */
   .top-bar {
     top: auto !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 0 0.5rem env(safe-area-inset-bottom, 0px) 0.5rem !important;
-    border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0 !important;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)) !important;
+    left: 0.85rem !important;
+    right: 0.85rem !important;
+    max-width: 460px !important;
+    margin: 0 auto !important;
+    height: 56px !important;
+    padding: 0 0.5rem !important;
+    border-radius: var(--md-sys-shape-corner-full) !important;
     border: 1px solid var(--va-line) !important;
-    border-bottom: none !important;
     background: var(--md-sys-color-surface-container) !important;
     z-index: 100 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-around !important;
-    box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.45) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.35) !important;
     transition: transform 0.28s var(--md-sys-motion-standard) !important;
     will-change: transform;
     overflow: hidden;
@@ -1914,7 +1915,7 @@ select.form-select option {
 
   /* Sujuv peitmine ekraani alla kerimisel */
   .top-bar.bar-hidden {
-    transform: translateY(calc(100% + 14px)) !important;
+    transform: translateY(calc(100% + 2rem + env(safe-area-inset-bottom, 0px))) !important;
   }
 
   /* Laotame nuppude konteinerid otse ribale */
@@ -2080,12 +2081,12 @@ select.form-select option {
 
   .feed-container.has-empty-state,
   .feed-container:has(.empty-state) {
-    padding-bottom: calc(75px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   /* Kerimise nool üles (FAB) asetseb mugavalt alumise menüüriba kohal */
   .btn-scroll-top {
-    bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
     right: calc(1rem + env(safe-area-inset-right, 0px)) !important;
     width: 48px !important;
     height: 48px !important;
@@ -2093,7 +2094,7 @@ select.form-select option {
 
   /* Teated (toast) asetsevad samuti mugavalt menüüriba kohal */
   .toast-container {
-    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .source-group {

@@ -3,14 +3,14 @@
  * Tagab PWA funktsionaalsuse, välkkiire laadimise ja võrguühenduseta (offline) toe.
  */
 
-const CACHE_NAME = 'lugeja-shell-v27';
+const CACHE_NAME = 'lugeja-shell-v28';
 const DATA_CACHE_NAME = 'lugeja-data';
 
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
-  '/static/css/style.css?v=27',
-  '/static/js/app.js?v=27',
+  '/static/css/style.css?v=28',
+  '/static/js/app.js?v=28',
   '/static/css/style.css',
   '/static/js/app.js',
   '/static/favicon.svg',
