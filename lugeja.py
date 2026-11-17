@@ -7,7 +7,7 @@ import os
 import sqlite3
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 TALLINN_TZ = ZoneInfo("Europe/Tallinn")
@@ -1602,6 +1602,7 @@ def auth_delete_account(current_user):
 
     conn.close()
     session.clear()
+    user_refresh_results.pop(user_id, None)
 
     # Kontrollime järelejäänud kasutajate arvu
     conn2 = get_db_connection()
@@ -2589,7 +2590,7 @@ def mark_article_opened(current_user, article_id):
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT a.id, a.source_id, a.is_read
+        SELECT a.id
         FROM articles a
         JOIN sources s ON a.source_id = s.id
         WHERE a.id = ? AND s.user_id = ?

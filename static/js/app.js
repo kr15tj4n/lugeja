@@ -444,8 +444,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Ära peida menüüd, kui avatud on mobiilne külgriba või modaalaken
     if (document.body.classList.contains('modal-open') || (sidebar && sidebar.classList.contains('mobile-open'))) {
-      if (topBarEl.classList.contains('bar-hidden')) {
-        topBarEl.classList.remove('bar-hidden');
+      if (sidebar && sidebar.classList.contains('mobile-open')) {
+        if (!topBarEl.classList.contains('bar-hidden')) {
+          topBarEl.classList.add('bar-hidden');
+        }
       }
       return;
     }
@@ -952,9 +954,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   }
-
-  // Ekspordi ka aknale globaalselt igaks juhuks
-  window.loadArticles = loadArticles;
 
   // ==========================================================================
   // Renderdamine (Rendering)
@@ -1859,7 +1858,11 @@ document.addEventListener('DOMContentLoaded', () => {
                          isMobileMenuOpen;
     if (hasOpenModal) {
       if (topBarEl && window.innerWidth <= 900) {
-        topBarEl.classList.remove('bar-hidden');
+        if (isMobileMenuOpen) {
+          topBarEl.classList.add('bar-hidden');
+        } else {
+          topBarEl.classList.remove('bar-hidden');
+        }
       }
       if (!document.body.classList.contains('modal-open')) {
         lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
@@ -1873,6 +1876,9 @@ document.addEventListener('DOMContentLoaded', () => {
         isModalLockListenersAttached = true;
       }
     } else {
+      if (topBarEl && window.innerWidth <= 900) {
+        topBarEl.classList.remove('bar-hidden');
+      }
       if (document.body.classList.contains('modal-open')) {
         document.body.classList.remove('modal-open');
         document.documentElement.classList.remove('modal-open');
@@ -2380,6 +2386,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sidebarOverlay) {
         sidebarOverlay.classList.toggle('active', isOpen);
       }
+      if (topBarEl) {
+        if (isOpen) {
+          topBarEl.classList.add('bar-hidden');
+        } else {
+          topBarEl.classList.remove('bar-hidden');
+        }
+      }
       updateModalScrollLock();
       if (isOpen) {
         requestAnimationFrame(updateAllSourceMarquees);
@@ -2627,7 +2640,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // OPML eksport
-  const btnExportOpml = document.getElementById('btnExportOpml') || document.getElementById('btnProfileExportOpml');
+  const btnExportOpml = document.getElementById('btnProfileExportOpml');
   if (btnExportOpml) {
     btnExportOpml.addEventListener('click', (e) => {
       if (sourcesData.length === 0) {

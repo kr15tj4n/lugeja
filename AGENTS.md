@@ -62,9 +62,9 @@ Lugeja/
 
 ### Peamised Koodi Sisenemispunktid
 - **Veebirakenduse käivitamine:** `lugeja.py` (`app = Flask(...)`, `if __name__ == '__main__': app.run(...)`)
-- **Voogude ja Kraapimise Mootor:** `parser.py` (`parse_feed(url, ...)` ja `detect_feed(url)`)
-- **Andmebaasi Ühenduste Haldus:** `lugeja.py` (`get_db()`, `TursoHttpClient`, `TursoCursor`, `LibsqlRow`)
-- **Taustalõime Scheduler:** `lugeja.py` (`background_scheduler()`, `refresh_user_sources(user_id)`)
+- **Voogude ja Kraapimise Mootor:** `parser.py` (`fetch_articles(source_url, ...)` ja `discover_source(url)`)
+- **Andmebaasi Ühenduste Haldus:** `lugeja.py` (`get_db_connection()`, `TursoHttpClient`, `TursoCursor`, `LibsqlRow`)
+- **Taustalõime Scheduler:** `lugeja.py` (`background_scheduler()`, `refresh_all_sources(..., user_id=...)`)
 
 ---
 
@@ -136,6 +136,7 @@ gunicorn lugeja:app
 * **Uudiste säilimine:** Läbiloetud uudised säilivad voos (`is-read` olekus) ka tagasi üles kerides, võimaldades kasutajal sirvitud uudiseid uuesti lugeda.
 * **Tagasi üles nool (Scroll to Top FAB):** Nool kuvatakse ekraanile alles siis, kui uudisvoo viimane uudis on keritud ekraani ülaserva (`rect.top <= topThreshold`).
 * **Mobiilimenüü kerimislukk:** Kui allikate külgriba on mobiilivaates avatud, on taustal olev uudistevoog ja dokumendi keha liikumatu (`position: fixed`, `overflow: hidden`, `overscroll-behavior: contain`), tagades, et menüüd sirvides taustaleht kaasa ei liigu.
+* **Mobiilijaluse sujuv peitmine allikate avamisel:** Kui allikate menüü (külgriba sahtel) mobiilis avatakse, libiseb jaluse menüüriba (`.top-bar`) sujuvalt ekraani alla peitu (`translateY(...)`), tagades täieliku fookuse allikate nimekirjale. Allikate menüü sulgumisel libiseb jalus automaatselt tagasi vaatesse.
 * **Sujuv Marquee:** Kui allika nimi külgribal ei mahu kasti, kerib tekst sujuvalt edasi-tagasi ilma *layout thrashing*uta (mõõdetakse otse `scrollWidth` väärtust ilma stiilide sünkroonse ümberlülitamiseta).
 
 ---
