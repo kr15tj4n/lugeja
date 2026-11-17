@@ -13,7 +13,6 @@ Kiire, kaasaegne ja minimalistlik tumeda teemaga veebirakendus ning Progressive 
 - **Pealkirjade filter**: Soovimatute teemade ja märksõnade automaatne peitmine uudisvoost.
 - **"Loe hiljem" ja kategooriad**: Teemapõhised kategooriad ja püsivad järjehoidjad.
 - **OPML 2.0 import ja eksport**: Lihtne tellimuste varundamine ja üleviimine teistest uudiselugejatest.
-- **Model Context Protocol (MCP)**: Sisseehitatud võrgupõhine MCP server (HTTP/SSE) tehisintellekti assistentidele (Claude Desktop, Cursor, Antigravity).
 
 ---
 
@@ -35,23 +34,8 @@ Ava veebilehitsejas [http://localhost:5000](http://localhost:5000). Esimene regi
 
 ---
 
-## MCP Serveri seadistus (Claude Desktop, Cursor, Claude Code)
-
-```json
-{
-  "mcpServers": {
-    "lugeja": {
-      "type": "http",
-      "url": "https://lugeja.onrender.com/mcp"
-    }
-  }
-}
-```
-
----
-
 ## Tehniline dokumentatsioon ja arhitektuur
 
-Põhjalik arhitektuuri spetsifikatsioon, andmebaasi skeem, REST ja MCP API otspunktid, pilvepaigalduse juhend (Render + Turso) ning juhised tehisintellekti agentidele asuvad failis:
+Põhjalik arhitektuuri spetsifikatsioon, andmebaasi skeem, REST API otspunktid, pilvepaigalduse juhend (Render + Turso) ning juhised tehisintellekti agentidele asuvad failis:
 
 👉 **[AGENTS.md](AGENTS.md)**

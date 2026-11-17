@@ -774,9 +774,9 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding-left: 0.75rem;
+  padding-left: 0.35rem;
   margin-top: 0.15rem;
-  border-left: 1px solid var(--md-sys-color-outline-variant);
+  border-left: 1.5px solid var(--md-sys-color-outline-variant);
   margin-left: 1.1rem;
 }
 
@@ -785,7 +785,7 @@ body {
 }
 
 .nav-item.nav-item-sub {
-  padding: 0.42rem 0.75rem;
+  padding: 0.42rem 0.5rem;
   min-height: 38px;
   font-size: 0.84rem;
   gap: 0.45rem;
@@ -1511,8 +1511,15 @@ body {
 }
 
 /* ==========================================================================
-   M3 Dialogs / Modaalaknad
+   M3 Dialogs / Modaalaknad & Kerimislukk
    ========================================================================== */
+
+html.modal-open,
+body.modal-open {
+  overflow: hidden !important;
+  position: fixed !important;
+  width: 100% !important;
+}
 
 .modal-backdrop {
   position: fixed;
@@ -2010,6 +2017,14 @@ select.form-select option {
     box-shadow: var(--md-sys-elevation-4);
     z-index: 250 !important;
     padding-top: max(0.65rem, env(safe-area-inset-top, 0px));
+    overscroll-behavior: contain !important;
+    touch-action: pan-y;
+  }
+
+  .sidebar-nav {
+    overscroll-behavior: contain !important;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
   }
 
   .sidebar.mobile-open {
@@ -2416,10 +2431,6 @@ select.form-select option {
   border-color: rgba(138, 147, 139, 0.28);
 }
 
-.user-stat-card-wide {
-  grid-column: span 2;
-}
-
 .user-stat-icon {
   width: 32px;
   height: 32px;
@@ -2430,11 +2441,6 @@ select.form-select option {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-.user-stat-icon-fav {
-  background: var(--md-sys-color-tertiary-container);
-  color: var(--md-sys-color-on-tertiary-container);
 }
 
 .user-stat-info {
@@ -2479,79 +2485,6 @@ select.form-select option {
   color: var(--md-sys-color-primary);
   font-weight: 500;
   white-space: nowrap;
-}
-
-.user-stat-source-row {
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-  min-width: 0;
-}
-
-.user-stat-source-row.is-scrolling {
-  mask-image: linear-gradient(
-    to right,
-    black 0%,
-    black calc(100% - 12px),
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to right,
-    black 0%,
-    black calc(100% - 12px),
-    transparent 100%
-  );
-}
-
-.user-stat-source-name {
-  display: block;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-.user-stat-source-row.is-scrolling .user-stat-source-name {
-  display: inline-block;
-  overflow: visible;
-  text-overflow: clip;
-  width: max-content;
-  max-width: none;
-  animation: statSourceMarquee var(--marquee-duration, 6s) ease-in-out infinite alternate;
-  will-change: transform;
-}
-
-.user-stat-card:hover .user-stat-source-row.is-scrolling .user-stat-source-name {
-  animation-play-state: paused;
-}
-
-@keyframes statSourceMarquee {
-  0%, 25% {
-    transform: translateX(0);
-  }
-  75%, 100% {
-    transform: translateX(var(--marquee-distance, 0px));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .user-stat-source-row.is-scrolling .user-stat-source-name {
-    animation: none;
-    text-overflow: ellipsis;
-    overflow: hidden;
-    max-width: 100%;
-    display: block;
-  }
-}
-
-.user-stat-source-count {
-  font-family: var(--va-mono);
-  font-size: 0.72rem;
-  color: var(--md-sys-color-on-surface-variant);
-  flex-shrink: 0;
 }
 
 /* Kasutaja pealkirjade filtri sektsioon (Keyword filters) */
@@ -2691,24 +2624,27 @@ select.form-select option {
   font-weight: 500;
 }
 
+.btn-delete-keyword,
 .keyword-chip-remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--md-sys-shape-corner-full);
   border: none;
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
   cursor: pointer;
-  transition: color var(--transition-fast), background-color var(--transition-fast);
+  transition: all 0.15s var(--md-sys-motion-standard);
+  flex-shrink: 0;
 }
 
+.btn-delete-keyword:hover,
 .keyword-chip-remove:hover {
-  color: #FF8585;
-  background: rgba(255, 99, 99, 0.15);
+  color: var(--md-sys-color-error);
+  background: rgba(147, 0, 10, 0.45);
 }
 
 .keyword-empty-hint {
@@ -2725,47 +2661,48 @@ select.form-select option {
   width: 100%;
 }
 
-.btn-profile-refresh {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.72rem 1rem;
-  font-size: 0.84rem;
-  font-weight: 500;
-  border-radius: var(--md-sys-shape-corner-full);
-  background: var(--md-sys-color-surface-container-high);
-  color: var(--md-sys-color-on-surface);
-  border: 1px solid rgba(138, 147, 139, 0.22);
-  transition: all 0.15s var(--md-sys-motion-standard);
-  cursor: pointer;
-  box-sizing: border-box;
+.user-actions-row #btnProfileRefresh,
+.user-actions-row .btn-profile-refresh {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.btn-profile-refresh:hover {
-  background: var(--md-sys-color-surface-container-highest);
-  color: #FFFFFF;
-  border-color: rgba(138, 147, 139, 0.4);
-}
-
+#btnProfileRefresh .profile-refresh-icon,
 .btn-profile-refresh .profile-refresh-icon {
   color: var(--md-sys-color-primary);
   flex-shrink: 0;
   transition: transform 0.2s ease;
 }
 
+#btnProfileRefresh.loading,
 .btn-profile-refresh.loading {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  border-color: transparent;
+  background: var(--md-sys-color-primary-container) !important;
+  color: var(--md-sys-color-on-primary-container) !important;
+  border-color: rgba(139, 214, 158, 0.45) !important;
   pointer-events: none;
+  cursor: wait;
+  animation: refreshBtnPulse 1.8s ease-in-out infinite;
 }
 
+#btnProfileRefresh.loading .profile-refresh-icon,
 .btn-profile-refresh.loading .profile-refresh-icon {
-  animation: spin 0.8s linear infinite;
-  color: var(--md-sys-color-on-primary-container);
-  stroke: var(--md-sys-color-on-primary-container);
+  animation: spin 0.8s linear infinite !important;
+  color: var(--md-sys-color-on-primary-container) !important;
+  stroke: var(--md-sys-color-on-primary-container) !important;
+  transform-origin: center center;
+  transform-box: fill-box;
+}
+
+@keyframes refreshBtnPulse {
+  0%, 100% {
+    background-color: var(--md-sys-color-primary-container);
+    box-shadow: 0 0 0 0 rgba(139, 214, 158, 0.4);
+  }
+  50% {
+    background-color: #1a5b30;
+    box-shadow: 0 0 8px 1px rgba(139, 214, 158, 0.35);
+  }
 }
 
 .user-actions-row {

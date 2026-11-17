@@ -509,9 +509,6 @@ def init_db():
             logo_url TEXT,
             category_id INTEGER REFERENCES categories (id) ON DELETE SET NULL,
             last_polled_at DATETIME,
-            total_articles_count INTEGER DEFAULT 0,
-            total_opened_count INTEGER DEFAULT 0,
-            total_read_count INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(user_id, url)
         )
@@ -563,17 +560,21 @@ def init_db():
     except Exception:
         pass
 
-    # Migratsioon: lisame eluaegsed püsivad statistika loendurid allikate tabelisse
+    # Migratsioon: eemaldame allikate tabelist vanad loendurite veerud (aktiivseim ja loetuim)
     try:
-        cursor.execute("ALTER TABLE sources ADD COLUMN total_articles_count INTEGER DEFAULT 0")
+        cursor.execute("ALTER TABLE sources DROP COLUMN total_articles_count")
     except Exception:
         pass
     try:
-        cursor.execute("ALTER TABLE sources ADD COLUMN total_opened_count INTEGER DEFAULT 0")
+        cursor.execute("ALTER TABLE sources DROP COLUMN total_opened_count")
     except Exception:
         pass
     try:
-        cursor.execute("ALTER TABLE sources ADD COLUMN total_read_count INTEGER DEFAULT 0")
+        cursor.execute("ALTER TABLE sources DROP COLUMN total_read_count")
+    except Exception:
+        pass
+    try:
+        cursor.execute("DROP INDEX IF EXISTS idx_users_email")
     except Exception:
         pass
 
@@ -598,33 +599,6 @@ def init_db():
                 WHERE s.user_id = users.id AND a.is_opened = 1
             )
             WHERE total_opened_count IS NULL OR total_opened_count = 0
-        """)
-        cursor.execute("""
-            UPDATE sources
-            SET total_articles_count = (
-                SELECT COUNT(*)
-                FROM articles a
-                WHERE a.source_id = sources.id
-            )
-            WHERE total_articles_count IS NULL OR total_articles_count = 0
-        """)
-        cursor.execute("""
-            UPDATE sources
-            SET total_opened_count = (
-                SELECT COUNT(*)
-                FROM articles a
-                WHERE a.source_id = sources.id AND a.is_opened = 1
-            )
-            WHERE total_opened_count IS NULL OR total_opened_count = 0
-        """)
-        cursor.execute("""
-            UPDATE sources
-            SET total_read_count = (
-                SELECT COUNT(*)
-                FROM articles a
-                WHERE a.source_id = sources.id AND a.is_read = 1
-            )
-            WHERE total_read_count IS NULL OR total_read_count = 0
         """)
     except Exception:
         pass
@@ -663,7 +637,6 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_source_opened ON articles(source_id, is_opened)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_read_later ON articles(is_read_later)")
-        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL")
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE) WHERE email IS NOT NULL")
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token_hash)")
@@ -854,7 +827,11 @@ def get_trusted_base_url():
             if h_clean:
                 allowed_hosts.add(h_clean)
 
-    if raw_host in allowed_hosts or raw_host.endswith('.onrender.com'):
+    render_external_host = (os.environ.get('RENDER_EXTERNAL_HOSTNAME') or '').strip().lower()
+    if render_external_host:
+        allowed_hosts.add(render_external_host)
+
+    if raw_host in allowed_hosts:
         proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'http').strip().lower()
         scheme = 'https' if proto == 'https' else 'http'
         return f"{scheme}://{request.host}".rstrip('/')
@@ -1062,6 +1039,13 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
                         cursor.execute(f"SELECT source_id, MIN(published_at) FROM articles WHERE source_id IN ({placeholders}) GROUP BY source_id", id_list)
                     else:
                         cursor.execute("SELECT source_id, MIN(published_at) FROM articles WHERE source_id = ? GROUP BY source_id", (specific_source_id,))
+                elif sources:
+                    s_ids = [int(s['id']) for s in sources]
+                    if s_ids:
+                        placeholders = ','.join(['?'] * len(s_ids))
+                        cursor.execute(f"SELECT source_id, MIN(published_at) FROM articles WHERE source_id IN ({placeholders}) GROUP BY source_id", s_ids)
+                    else:
+                        cursor.execute("SELECT source_id, MIN(published_at) FROM articles GROUP BY source_id")
                 else:
                     cursor.execute("SELECT source_id, MIN(published_at) FROM articles GROUP BY source_id")
                 for r in cursor.fetchall():
@@ -1143,11 +1127,6 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
                 if added > 0:
                     new_articles_count += added
                     sources_with_new_articles.add(s_id)
-                    cursor.execute("""
-                        UPDATE sources
-                        SET total_articles_count = COALESCE(total_articles_count, 0) + ?
-                        WHERE id = ?
-                    """, (added, s_id))
 
         # Kärbime vanu artikleid ainult nendes allikates, kuhu reaalselt lisandus uusi lugusid
         sources_to_prune = [s for s in sources if s['id'] in sources_with_new_articles]
@@ -1736,60 +1715,6 @@ def get_user_stats(current_user):
     cursor.execute("SELECT COUNT(*) FROM categories WHERE user_id = ?", (user_id,))
     categories_count = cursor.fetchone()[0] or 0
 
-    # 6. Kõige aktiivsem allikas (eluaegne püsiv loendur, kaitstud artiklite kärpimise eest)
-    cursor.execute("""
-        SELECT s.name, 
-               MAX(COALESCE(s.total_articles_count, 0), (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id)) as art_count
-        FROM sources s
-        WHERE s.user_id = ?
-        ORDER BY art_count DESC, s.name COLLATE NOCASE ASC
-        LIMIT 1
-    """, (user_id,))
-    active_row = cursor.fetchone()
-    most_active_source = {
-        'name': active_row[0] if active_row and active_row[0] else "Puudub",
-        'count': active_row[1] if active_row else 0
-    }
-
-    # 7. Lemmikallikas / Enim loetud allikas (eluaegsed püsivad avatud ja loetud loendurid, kaitstud kärpimise eest)
-    cursor.execute("""
-        SELECT s.name, 
-               MAX(COALESCE(s.total_opened_count, 0), (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id AND a.is_opened = 1)) as op_count
-        FROM sources s
-        WHERE s.user_id = ?
-        ORDER BY op_count DESC, s.name COLLATE NOCASE ASC
-        LIMIT 1
-    """, (user_id,))
-    fav_row = cursor.fetchone()
-    if fav_row and fav_row[1] > 0:
-        favorite_source = {
-            'name': fav_row[0],
-            'count': fav_row[1],
-            'type': 'opened'
-        }
-    else:
-        cursor.execute("""
-            SELECT s.name, 
-                   MAX(COALESCE(s.total_read_count, 0), (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id AND a.is_read = 1)) as rd_count
-            FROM sources s
-            WHERE s.user_id = ?
-            ORDER BY rd_count DESC, s.name COLLATE NOCASE ASC
-            LIMIT 1
-        """, (user_id,))
-        fav_read_row = cursor.fetchone()
-        if fav_read_row and fav_read_row[1] > 0:
-            favorite_source = {
-                'name': fav_read_row[0],
-                'count': fav_read_row[1],
-                'type': 'read'
-            }
-        else:
-            favorite_source = {
-                'name': most_active_source['name'] if sources_count > 0 else "Puudub",
-                'count': 0,
-                'type': 'none'
-            }
-
     conn.close()
 
     return jsonify({
@@ -1800,9 +1725,7 @@ def get_user_stats(current_user):
         'scrolled_read_count': scrolled_read_count,
         'total_articles': total_articles,
         'sources_count': sources_count,
-        'categories_count': categories_count,
-        'most_active_source': most_active_source,
-        'favorite_source': favorite_source
+        'categories_count': categories_count
     })
 
 
@@ -2477,6 +2400,10 @@ def import_opml(current_user):
     if b'<!ENTITY' in file_bytes or b'<!DOCTYPE' in file_bytes:
         if b'SYSTEM' in file_bytes or b'PUBLIC' in file_bytes:
             return jsonify({'error': 'OPML fail sisaldab keelatud väliseid olemideklaratsioone!'}), 400
+        try:
+            import defusedxml.ElementTree as ET
+        except ImportError:
+            return jsonify({'error': 'OPML fail sisaldab XML entiteete, mille turvaliseks töötlemiseks on serveris nõutav defusedxml teek!'}), 400
 
     try:
         try:
@@ -2759,15 +2686,13 @@ def mark_article_read(current_user, article_id):
         conn.close()
         return jsonify({'error': 'Artiklit ei leitud'}), 404
 
-    source_id = row['source_id'] if 'source_id' in row else row[1]
-    was_read = bool(row['is_read'] if 'is_read' in row else row[2])
+    source_id = row['source_id']
+    was_read = bool(row['is_read'])
     cursor.execute("UPDATE articles SET is_read = ? WHERE id = ?", (is_read, article_id))
     if is_read and not was_read:
         cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + 1 WHERE id = ?", (current_user['id'],))
-        cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + 1 WHERE id = ?", (source_id,))
     elif not is_read and was_read:
         cursor.execute("UPDATE users SET total_scrolled_count = MAX(0, COALESCE(total_scrolled_count, 0) - 1) WHERE id = ?", (current_user['id'],))
-        cursor.execute("UPDATE sources SET total_read_count = MAX(0, COALESCE(total_read_count, 0) - 1) WHERE id = ?", (source_id,))
     conn.commit()
     conn.close()
 
@@ -2790,17 +2715,14 @@ def mark_article_opened(current_user, article_id):
         conn.close()
         return jsonify({'error': 'Artiklit ei leitud'}), 404
 
-    source_id = row['source_id'] if 'source_id' in row else row[1]
-    was_opened = bool(row['is_opened'] if 'is_opened' in row else row[3])
-    was_read = bool(row['is_read'] if 'is_read' in row else row[2])
+    was_opened = bool(row['is_opened'])
+    was_read = bool(row['is_read'])
 
     cursor.execute("UPDATE articles SET is_opened = 1, is_read = 1 WHERE id = ?", (article_id,))
     if not was_opened:
         cursor.execute("UPDATE users SET total_opened_count = COALESCE(total_opened_count, 0) + 1 WHERE id = ?", (current_user['id'],))
-        cursor.execute("UPDATE sources SET total_opened_count = COALESCE(total_opened_count, 0) + 1 WHERE id = ?", (source_id,))
     if not was_read:
         cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + 1 WHERE id = ?", (current_user['id'],))
-        cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + 1 WHERE id = ?", (source_id,))
 
     conn.commit()
     conn.close()
@@ -2830,18 +2752,6 @@ def mark_articles_batch(current_user):
     cursor = conn.cursor()
     placeholders = ','.join('?' for _ in valid_ids)
 
-    # Allikate kaupa loendamiseks enne uuendamist
-    cursor.execute(f"""
-        SELECT a.source_id, COUNT(a.id)
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE a.id IN ({placeholders})
-          AND a.is_read = 0
-          AND s.user_id = ?
-        GROUP BY a.source_id
-    """, valid_ids + [current_user['id']])
-    source_counts = cursor.fetchall()
-
     cursor.execute(f"""
         UPDATE articles
         SET is_read = 1
@@ -2852,11 +2762,6 @@ def mark_articles_batch(current_user):
     affected = cursor.rowcount
     if affected > 0:
         cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + ? WHERE id = ?", (affected, current_user['id']))
-        for sc in source_counts:
-            s_id = sc[0]
-            s_cnt = sc[1]
-            if s_cnt > 0:
-                cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + ? WHERE id = ?", (s_cnt, s_id))
     conn.commit()
     conn.close()
 
@@ -2870,56 +2775,6 @@ def mark_all_read(current_user):
     read_later = request.args.get('read_later', '0') == '1'
     conn = get_db_connection()
     cursor = conn.cursor()
-
-    if read_later:
-        if source_id:
-            count_sql = """
-                SELECT source_id, COUNT(*)
-                FROM articles
-                WHERE source_id = ? AND is_read_later = 1 AND is_read = 0
-                  AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-                GROUP BY source_id
-            """
-            count_params = (source_id, current_user['id'])
-        else:
-            count_sql = """
-                SELECT source_id, COUNT(*)
-                FROM articles
-                WHERE is_read_later = 1 AND is_read = 0
-                  AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-                GROUP BY source_id
-            """
-            count_params = (current_user['id'],)
-    elif source_id:
-        count_sql = """
-            SELECT source_id, COUNT(*)
-            FROM articles
-            WHERE source_id = ? AND is_read = 0
-              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-            GROUP BY source_id
-        """
-        count_params = (source_id, current_user['id'])
-    elif category_id:
-        count_sql = """
-            SELECT source_id, COUNT(*)
-            FROM articles
-            WHERE source_id IN (SELECT id FROM sources WHERE category_id = ? AND user_id = ?)
-              AND is_read = 0
-            GROUP BY source_id
-        """
-        count_params = (category_id, current_user['id'])
-    else:
-        count_sql = """
-            SELECT source_id, COUNT(*)
-            FROM articles
-            WHERE is_read = 0
-              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-            GROUP BY source_id
-        """
-        count_params = (current_user['id'],)
-
-    cursor.execute(count_sql, count_params)
-    source_counts = cursor.fetchall()
 
     if read_later:
         if source_id:
@@ -2960,11 +2815,6 @@ def mark_all_read(current_user):
     affected = cursor.rowcount
     if affected > 0:
         cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + ? WHERE id = ?", (affected, current_user['id']))
-        for sc in source_counts:
-            s_id = sc[0]
-            s_cnt = sc[1]
-            if s_cnt > 0:
-                cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + ? WHERE id = ?", (s_cnt, s_id))
     if affected > 0 and not read_later:
         # Kärbime loetud uudised (kuni 100 viimast allika kohta)
         if source_id:
@@ -3081,21 +2931,6 @@ def handle_general_exception(e):
             'message': 'Serveri viga päringu töötlemisel.'
         }), 500
     raise e
-
-# ==============================================================================
-# Model Context Protocol (MCP) Serveri marsruutide registreerimine
-# ==============================================================================
-import mcp_service
-mcp_service.register_mcp_routes(
-    app=app,
-    db_getter=get_db_connection,
-    keyword_helpers={
-        'get_user_keyword_filters': get_user_keyword_filters,
-        'build_keyword_sql_conditions': build_keyword_sql_conditions,
-        'filter_articles_by_keywords': filter_articles_by_keywords,
-    },
-    parser_mod=parser
-)
 
 # Taustalõime käivitamine
 def start_background_thread():

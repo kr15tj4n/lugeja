@@ -148,10 +148,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const statScrolledReadCount = document.getElementById('statScrolledReadCount');
   const statSourcesCount = document.getElementById('statSourcesCount');
   const statCategoriesCount = document.getElementById('statCategoriesCount');
-  const statMostActiveSourceRow = document.getElementById('statMostActiveSourceRow');
-  const statMostActiveSourceName = document.getElementById('statMostActiveSourceName');
-  const statFavoriteSourceRow = document.getElementById('statFavoriteSourceRow');
-  const statFavoriteSourceName = document.getElementById('statFavoriteSourceName');
 
   const USER_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
   const USER_LARGE_ICON_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
@@ -500,26 +496,57 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   // Tagasi üles kerimise noole haldus (Scroll to Top FAB)
   // ==========================================================================
+  function getLastArticleElement() {
+    if (!feedContainerEl) return null;
+    const groups = feedContainerEl.getElementsByClassName('source-group');
+    if (groups.length > 0) {
+      const lastGroup = groups[groups.length - 1];
+      const items = lastGroup.getElementsByClassName('article-item');
+      if (items.length > 0) return items[items.length - 1];
+    }
+    const allItems = feedContainerEl.getElementsByClassName('article-item');
+    return allItems.length > 0 ? allItems[allItems.length - 1] : null;
+  }
+
   function updateScrollTopButton() {
     if (!btnScrollTop) return;
 
     const scrollY = window.scrollY || document.documentElement.scrollTop;
-    // Kui lehe alguses (vähem kui 250px keritud), pole noolt vaja
-    if (scrollY <= 250) {
+    // Kui lehe alguses (vähem kui 100px keritud), pole noolt vaja
+    if (scrollY <= 100) {
       if (btnScrollTop.classList.contains('visible')) {
         btnScrollTop.classList.remove('visible');
       }
       return;
     }
 
+    if (!feedContainerEl || feedContainerEl.classList.contains('has-empty-state')) {
+      if (btnScrollTop.classList.contains('visible')) {
+        btnScrollTop.classList.remove('visible');
+      }
+      return;
+    }
+
+    const lastArticle = getLastArticleElement();
+    if (!lastArticle) {
+      if (btnScrollTop.classList.contains('visible')) {
+        btnScrollTop.classList.remove('visible');
+      }
+      return;
+    }
+
+    const rect = lastArticle.getBoundingClientRect();
+    // Ülaserva künnis (desktopil fikseeritud päiseriba kõrgus ~64px, mobiilis ~50px)
+    const topThreshold = (window.innerWidth <= 900) ? 50 : 70;
+
     const windowHeight = window.innerHeight;
     const scrollHeight = document.documentElement.scrollHeight;
     const distanceToBottom = scrollHeight - (scrollY + windowHeight);
 
-    // Nool kuvatakse ekraani lõppu jõudes: lehe viimase ekraanitäie ulatuses (ei vaja DOM otsinguid)
-    const isAtEnd = distanceToBottom <= (windowHeight * 1.15);
+    // Nool kuvatakse alles siis, kui viimane uudis on keritud ekraani ülaserva (või sellest üle)
+    const isLastScrolledToTop = rect.top <= topThreshold || (distanceToBottom <= 20 && scrollY > 150);
 
-    if (isAtEnd) {
+    if (isLastScrolledToTop) {
       if (!btnScrollTop.classList.contains('visible')) {
         btnScrollTop.classList.add('visible');
       }
@@ -1596,7 +1623,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnProfileRefresh) {
       btnProfileRefresh.classList.add('loading');
       btnProfileRefresh.disabled = true;
-      if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuendan uudisvoogu...';
+      if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuendan...';
     }
 
     try {
@@ -1661,7 +1688,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnProfileRefresh) {
         btnProfileRefresh.classList.remove('loading');
         btnProfileRefresh.disabled = false;
-        if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuenda uudisvoogu kohe';
+        if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuenda';
       }
     }
   }
@@ -1811,17 +1838,31 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function handleModalTouchMove(e) {
-    // Kui puudutus toimub modaali sisu sees või külgriba sees, laseme brauseri natiivsel puutekerimisel alati 100% sujuvalt toimida
-    if (e.target.closest('.modal-content') || e.target.closest('.sidebar')) {
+    const isMobileMenuOpen = window.innerWidth <= 900 && sidebar && sidebar.classList.contains('mobile-open');
+    if (isMobileMenuOpen) {
+      // Kui puudutus on allikate menüü keritava sisu sees, lubame selle sujuvat kerimist
+      if (e.target.closest('.sidebar-nav')) {
+        return;
+      }
+      // Väljaspool või menüü päises/taustal tõkestame taustalehe liikumise täielikult
+      if (e.cancelable) {
+        e.preventDefault();
+      }
       return;
     }
-    // Kui puudutus on taustakattel (modal-backdrop või sidebar-overlay), tõkestame taustalehe kerimise täielikult
+    // Modaalakna sisu sees lubame kerimist
+    if (e.target.closest('.modal-body, .user-profile-body')) {
+      return;
+    }
+    // Kui puudutus on taustakattel, tõkestame taustalehe kerimise
     if (e.cancelable) {
       e.preventDefault();
     }
   }
 
   let isModalLockListenersAttached = false;
+  let lockedScrollY = 0;
+
   function updateModalScrollLock() {
     const isMobileMenuOpen = window.innerWidth <= 900 && sidebar && sidebar.classList.contains('mobile-open');
     const hasOpenModal = document.querySelector('.modal-backdrop.open') !== null ||
@@ -1832,8 +1873,10 @@ document.addEventListener('DOMContentLoaded', () => {
         topBarEl.classList.remove('bar-hidden');
       }
       if (!document.body.classList.contains('modal-open')) {
+        lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
         document.body.classList.add('modal-open');
         document.documentElement.classList.add('modal-open');
+        document.body.style.top = `-${lockedScrollY}px`;
       }
       if (!isModalLockListenersAttached) {
         window.addEventListener('wheel', handleModalWheel, { passive: false });
@@ -1844,6 +1887,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (document.body.classList.contains('modal-open')) {
         document.body.classList.remove('modal-open');
         document.documentElement.classList.remove('modal-open');
+        const prevScrollY = lockedScrollY;
+        document.body.style.top = '';
+        window.scrollTo(0, prevScrollY);
       }
       if (isModalLockListenersAttached) {
         window.removeEventListener('wheel', handleModalWheel, { passive: false });
@@ -2562,7 +2608,6 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       updateModalScrollLock();
     }
-    updateAllStatMarquees();
     updateAllSourceMarquees();
   });
 
@@ -2701,18 +2746,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  if (window.ResizeObserver && statMostActiveSourceRow && statFavoriteSourceRow) {
-    const statRo = new ResizeObserver(() => {
-      updateAllStatMarquees();
-    });
-    statRo.observe(statMostActiveSourceRow);
-    statRo.observe(statFavoriteSourceRow);
-  } else {
-    window.addEventListener('resize', () => {
-      updateAllStatMarquees();
-    });
-  }
-
   if (btnLogout) btnLogout.addEventListener('click', handleLogout);
   if (btnOpenDeleteAccountModal) {
     btnOpenDeleteAccountModal.addEventListener('click', () => {
@@ -2805,7 +2838,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (keywordChipsWrap) {
     keywordChipsWrap.addEventListener('click', (e) => {
-      const removeBtn = e.target.closest('.keyword-chip-remove');
+      const removeBtn = e.target.closest('.btn-delete-keyword, .keyword-chip-remove');
       if (removeBtn) {
         const id = removeBtn.getAttribute('data-id');
         if (id) {
@@ -3153,48 +3186,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function updateStatSourceMarquee(rowEl, nameEl) {
-    if (!rowEl || !nameEl) return;
-    const text = nameEl.textContent ? nameEl.textContent.trim() : '';
-    if (!text || text === '-' || text === '') {
-      if (rowEl.classList.contains('is-scrolling')) {
-        rowEl.classList.remove('is-scrolling');
-        rowEl.style.removeProperty('--marquee-distance');
-        rowEl.style.removeProperty('--marquee-duration');
-      }
-      return;
-    }
-
-    const containerWidth = rowEl.clientWidth;
-    if (containerWidth <= 0) return;
-
-    const fullWidth = nameEl.scrollWidth;
-    const overflow = fullWidth - containerWidth;
-    if (overflow > 4) {
-      const distStr = `-${overflow}px`;
-      const durationStr = `${Math.max(5, (overflow / 22) + 3).toFixed(1)}s`;
-      if (rowEl.style.getPropertyValue('--marquee-distance') !== distStr) {
-        rowEl.style.setProperty('--marquee-distance', distStr);
-        rowEl.style.setProperty('--marquee-duration', durationStr);
-      }
-      if (!rowEl.classList.contains('is-scrolling')) {
-        rowEl.classList.add('is-scrolling');
-      }
-    } else {
-      if (rowEl.classList.contains('is-scrolling')) {
-        rowEl.classList.remove('is-scrolling');
-        rowEl.style.removeProperty('--marquee-distance');
-        rowEl.style.removeProperty('--marquee-duration');
-      }
-    }
-  }
-
-  function updateAllStatMarquees() {
-    if (!userProfileModal || !userProfileModal.classList.contains('open')) return;
-    updateStatSourceMarquee(statMostActiveSourceRow, statMostActiveSourceName);
-    updateStatSourceMarquee(statFavoriteSourceRow, statFavoriteSourceName);
-  }
-
   async function loadUserStats() {
     if (!currentUser) return;
     try {
@@ -3225,22 +3216,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (statOpenedRate) {
         statOpenedRate.textContent = `${stats.read_rate_percent || 0}%`;
       }
-
-      // 5. Aktiivseim allikas (ei näita arvu sulgudes)
-      if (statMostActiveSourceName) {
-        statMostActiveSourceName.textContent = stats.most_active_source?.name || '-';
-        statMostActiveSourceName.title = stats.most_active_source?.name || '';
-      }
-
-      // 6. Loetuim allikas (ei näita arvu sulgudes)
-      if (statFavoriteSourceName) {
-        statFavoriteSourceName.textContent = stats.favorite_source?.name || '-';
-        statFavoriteSourceName.title = stats.favorite_source?.name || '';
-      }
-
-      requestAnimationFrame(() => {
-        updateAllStatMarquees();
-      });
     } catch (e) {
       console.warn('Viga kasutaja statistika laadimisel:', e);
     }
@@ -3251,10 +3226,18 @@ document.addEventListener('DOMContentLoaded', () => {
       updateUserUI();
       loadUserStats();
       loadKeywordFilters();
+      if (btnProfileRefresh) {
+        if (isUpdating) {
+          btnProfileRefresh.classList.add('loading');
+          btnProfileRefresh.disabled = true;
+          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuendan...';
+        } else {
+          btnProfileRefresh.classList.remove('loading');
+          btnProfileRefresh.disabled = false;
+          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuenda';
+        }
+      }
       userProfileModal.classList.add('open');
-      requestAnimationFrame(() => {
-        updateAllStatMarquees();
-      });
     }
   }
 
@@ -3297,10 +3280,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return `
         <div class="keyword-chip" data-id="${kw.id}" title="${safeKw}">
           <span class="keyword-chip-text">${safeKw}</span>
-          <button type="button" class="keyword-chip-remove" data-id="${kw.id}" title="Eemalda märksõna &quot;${safeKw}&quot;" aria-label="Eemalda märksõna ${safeKw}">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="btn-delete-keyword keyword-chip-remove" data-id="${kw.id}" title="Kustuta märksõna &quot;${safeKw}&quot;" aria-label="Kustuta märksõna ${safeKw}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="18" x2="18" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </button>
         </div>
@@ -3728,6 +3711,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnInstallPwa = document.getElementById('btnInstallPwa');
   let deferredInstallPrompt = null;
 
+  function isAppInstalled() {
+    return window.matchMedia('(display-mode: standalone)').matches ||
+           window.navigator.standalone === true ||
+           localStorage.getItem('pwa_installed') === '1';
+  }
+
+  // Kui rakendus on juba paigaldatud, peidame nupu koheselt
+  if (isAppInstalled() && btnInstallPwa) {
+    btnInstallPwa.style.display = 'none';
+  }
+
   // 1. Service Workeri registreerimine
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -3745,7 +3739,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    if (btnInstallPwa) {
+    if (btnInstallPwa && !isAppInstalled()) {
       btnInstallPwa.style.display = 'inline-flex';
     }
   });
@@ -3756,7 +3750,7 @@ document.addEventListener('DOMContentLoaded', () => {
       deferredInstallPrompt.prompt();
       const choiceResult = await deferredInstallPrompt.userChoice;
       if (choiceResult && choiceResult.outcome === 'accepted') {
-        showToast('Täname! Lugeja lisatakse sinu seadmesse.');
+        localStorage.setItem('pwa_installed', '1');
         btnInstallPwa.style.display = 'none';
       }
       deferredInstallPrompt = null;
@@ -3764,8 +3758,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.addEventListener('appinstalled', () => {
-    console.log('[PWA] Rakendus edukalt paigaldatud!');
-    showToast('Lugeja on paigaldatud rakendusena!');
+    localStorage.setItem('pwa_installed', '1');
     if (btnInstallPwa) btnInstallPwa.style.display = 'none';
     deferredInstallPrompt = null;
   });
