@@ -796,7 +796,15 @@ body {
   height: 16px;
 }
 
-/* PWA paigaldamise nupp päises */
+/* PWA paigaldamise nupp päises: vaikimisi peidetud nii töölaual kui mobiilis */
+#btnInstallPwa:not(.can-install) {
+  display: none !important;
+}
+
+#btnInstallPwa.can-install {
+  display: inline-flex !important;
+}
+
 #btnInstallPwa:hover {
   color: var(--md-sys-color-primary);
   background: var(--md-sys-state-primary-hover);
@@ -1889,17 +1897,19 @@ select.form-select option {
     left: 0 !important;
     right: 0 !important;
     height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 0 0.35rem env(safe-area-inset-bottom, 0px) 0.35rem !important;
+    padding: 0 0.5rem env(safe-area-inset-bottom, 0px) 0.5rem !important;
+    border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0 !important;
+    border: 1px solid var(--va-line) !important;
     border-bottom: none !important;
-    border-top: 1px solid var(--va-line) !important;
     background: var(--md-sys-color-surface-container) !important;
     z-index: 100 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-around !important;
-    box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.42) !important;
+    box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.45) !important;
     transition: transform 0.28s var(--md-sys-motion-standard) !important;
     will-change: transform;
+    overflow: hidden;
   }
 
   /* Sujuv peitmine ekraani alla kerimisel */
@@ -1937,9 +1947,13 @@ select.form-select option {
   .top-bar #btnInstallPwa {
     order: 6 !important;
   }
+  .top-bar #btnInstallPwa:not(.can-install) {
+    display: none !important;
+  }
 
   /* Nupud võrdselt joondatud üle terve riba laiuse */
-  .top-bar .btn-icon-only,
+  .top-bar .btn-icon-only:not(#btnInstallPwa),
+  .top-bar #btnInstallPwa.can-install,
   .top-bar .btn-user-avatar {
     flex: 1 1 0 !important;
     min-width: 0 !important;
@@ -2380,111 +2394,6 @@ select.form-select option {
   justify-content: center;
   font-weight: 500;
   flex-shrink: 0;
-}
-
-/* Kasutaja uudisvoogude statistika sektsioon (M3 Tonal Surface Card) */
-.user-stats-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  padding: 0.9rem;
-  border-radius: var(--md-sys-shape-corner-large);
-  background: var(--md-sys-color-surface-container);
-  border: 1px solid rgba(64, 73, 66, 0.55);
-}
-
-.user-stats-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.user-stats-section-title {
-  font-family: var(--va-sans);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.user-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
-}
-
-.user-stat-card {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.65rem 0.75rem;
-  background: var(--md-sys-color-surface-container-high);
-  border: 1px solid rgba(138, 147, 139, 0.14);
-  border-radius: var(--md-sys-shape-corner-medium);
-  min-width: 0;
-  transition: border-color 0.15s var(--md-sys-motion-standard), background-color 0.15s var(--md-sys-motion-standard);
-}
-
-.user-stat-card:hover {
-  background: var(--md-sys-color-surface-container-highest);
-  border-color: rgba(138, 147, 139, 0.28);
-}
-
-.user-stat-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--md-sys-shape-corner-medium);
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.user-stat-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 0.15rem;
-}
-
-.user-stat-label {
-  font-size: 0.68rem;
-  color: var(--md-sys-color-on-surface-variant);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.user-stat-value {
-  font-family: var(--va-mono);
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface);
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.user-stat-value-group {
-  display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  min-width: 0;
-}
-
-.user-stat-sub {
-  font-family: var(--va-mono);
-  font-size: 0.72rem;
-  color: var(--md-sys-color-primary);
-  font-weight: 500;
-  white-space: nowrap;
 }
 
 /* Kasutaja pealkirjade filtri sektsioon (Keyword filters) */

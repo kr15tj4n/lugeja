@@ -104,8 +104,9 @@ gunicorn lugeja:app
     * Kõrgeim: `--md-sys-color-surface-container-highest: #303632`
   * Primaarne aktsent: `--md-sys-color-primary: #8BD69E`, konteiner `--md-sys-color-primary-container: #155229`
   * Tertsiaarne aktsent ("Loe hiljem", Admin): `--md-sys-color-tertiary: #FFB951`, konteiner `--md-sys-color-tertiary-container: #633F00`
-* **Geomeetria:** Täisümarad (*pill*, `9999px`) nupud ja indikaatorid, `16px` uudistekaardid, `28px` modaalaknad.
-* **Kasutajakonto modaalaken ja olekud:** Profiiliakna peamised tegevusnupud („Ekspordi“, „Impordi“, „Uuenda“, „Logi välja“) asuvad kompaktselt ühes reas kasutajainfo ja statistika vahel. Uudisvoo sünkroonimisel kuvatakse nupul pulseeriv esiletõstetud taust ja pöörlev laadimisikoon.
+* **Geomeetria:** Täisümarad (*pill*, `9999px`) nupud ja indikaatorid, `16px` uudistekaardid, `28px` modaalaknad, mobiilivaates 28px ümarate ülaservadega M3 jaluse menüüriba (`.top-bar`) ja külgriba sahtel.
+* **PWA paigaldamise nupp ja mobiilijalus:** PWA paigaldusnupp on vaikimisi rangelt peidetud (`#btnInstallPwa:not(.can-install) { display: none !important; }`) ja kuvatakse ainult siis, kui rakendus on installimata ning brauser väljastab paigaldusviiba (`beforeinstallprompt`). Paigaldatud rakenduse või eraldiseisva akna (`display-mode: standalone`) puhul nuppu ei kuvata. Mobiilijaluse menüü servad on stiili läbivaks ühtsuseks ümardatud 28px raadiusega.
+* **Kasutajakonto modaalaken ja olekud:** Profiiliakna peamised tegevusnupud („Ekspordi“, „Impordi“, „Uuenda“, „Logi välja“) asuvad kompaktselt ühes reas kasutajainfo ja pealkirjade filtri vahel. Uudisvoo sünkroonimisel kuvatakse nupul pulseeriv esiletõstetud taust ja pöörlev laadimisikoon.
 * **Jõudlus:** 60fps reegel: mitte kasutada reaalajas suumiefekte, helendavaid kuma-varje ega `backdrop-filter: blur` filtreid, mis koormavad mobiilseadmete graafikakiirendit.
 
 ### 5.2. Hübriidne Andmebaasi Arhitektuur (SQLite & Turso HTTP Pipeline)
@@ -158,8 +159,6 @@ erDiagram
         string password_hash
         string email
         int is_admin
-        int total_scrolled_count
-        int total_opened_count
         datetime created_at
     }
     categories {
@@ -187,7 +186,6 @@ erDiagram
         string image_url
         datetime published_at
         int is_read
-        int is_opened
         int is_read_later
         datetime created_at
     }
@@ -215,8 +213,6 @@ erDiagram
 * `password_hash` (TEXT NOT NULL)
 * `email` (TEXT)
 * `is_admin` (INTEGER DEFAULT 0)
-* `total_scrolled_count` (INTEGER DEFAULT 0) – eluaegne sirvitud uudiste loendur.
-* `total_opened_count` (INTEGER DEFAULT 0) – eluaegne avatud lugude loendur.
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 
 #### Tabel `categories`
@@ -246,7 +242,6 @@ erDiagram
 * `image_url` (TEXT)
 * `published_at` (DATETIME NOT NULL)
 * `is_read` (BOOLEAN DEFAULT 0)
-* `is_opened` (BOOLEAN DEFAULT 0)
 * `is_read_later` (BOOLEAN DEFAULT 0)
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 * *Unikaalsus:* `UNIQUE(source_id, url)`
@@ -273,7 +268,6 @@ erDiagram
 * `idx_sources_category` – `sources(category_id)`
 * `idx_articles_source_read` – `articles(source_id, is_read)`
 * `idx_articles_source_read_pub` – `articles(source_id, is_read, published_at DESC, id DESC)`
-* `idx_articles_source_opened` – `articles(source_id, is_opened)`
 * `idx_articles_published` – `articles(published_at DESC)`
 * `idx_articles_read_later` – `articles(is_read_later)`
 * `idx_users_email_nocase` – `users(email COLLATE NOCASE) WHERE email IS NOT NULL`
@@ -297,7 +291,6 @@ erDiagram
 | `POST` | `/api/auth/forgot-password` | Algatab parooli taastamise (genereerib ühekordse tokeni ja saadab e-kirja lingiga). |
 | `POST` | `/api/auth/reset-password` | Kinnitab parooli taastamise kehtiva tokeni alusel ja määrab uue salasõna. |
 | `PUT` | `/api/user/email` | Uuendab või määrab sisselogitud kasutaja e-posti aadressi profiiliaknas. |
-| `GET` | `/api/user/stats` | Tagastab konto vanuse, avatud lood (`opened_count`), sirvitud uudised (`scrolled_count`), lugemismäära ja tellitud allikate ning kategooriate arvu. |
 
 ### 7.2. Allikad, Kategooriad ja Tellimused
 | Meetod | Otspunkt | Kirjeldus |
@@ -324,7 +317,7 @@ erDiagram
 | Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
 | `GET` | `/api/articles` | Tagastab artiklid (`source_id`, `category_id`, `include_read=0\|1`, `read_later=0\|1`). |
-| `POST` | `/api/articles/<id>/open` | Märgib artikli avatuks (`is_opened = 1`) ja loetuks. |
+| `POST` | `/api/articles/<id>/open` | Märgib artikli loetuks artiklilingil klikkimisel. |
 | `POST` | `/api/articles/<id>/read` | Märgib üksiku artikli loetuks või lugemata olekusse (`{ is_read: true\|false }`). |
 | `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false }`). |
 | `POST` | `/api/articles/read-batch` | Märgib artiklite massiivi loetuks (kasutusel kerimisel, max 500 ID-d). |

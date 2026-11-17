@@ -142,13 +142,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const keywordChipsWrap = document.getElementById('keywordChipsWrap');
   let keywordFilters = [];
 
-  // Kasutaja statistika elemendid
-  const statOpenedCount = document.getElementById('statOpenedCount');
-  const statOpenedRate = document.getElementById('statOpenedRate');
-  const statScrolledReadCount = document.getElementById('statScrolledReadCount');
-  const statSourcesCount = document.getElementById('statSourcesCount');
-  const statCategoriesCount = document.getElementById('statCategoriesCount');
-
   const USER_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
   const USER_LARGE_ICON_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
 
@@ -1468,7 +1461,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const artObj = articlesData.find(a => a.id === numId);
     if (artObj) {
       artObj.is_read = 1;
-      artObj.is_opened = 1;
     }
 
     try {
@@ -1675,9 +1667,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
       await loadSources();
       await loadArticles();
-      if (userProfileModal && userProfileModal.classList.contains('open')) {
-        await loadUserStats();
-      }
       window.scrollTo({ top: 0, behavior: 'instant' });
     } catch (err) {
       console.error('Viga uuendamisel:', err);
@@ -3186,45 +3175,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  async function loadUserStats() {
-    if (!currentUser) return;
-    try {
-      const res = await fetch('/api/user/stats');
-      if (!res.ok) return;
-      const stats = await res.json();
-      if (!stats) return;
-
-      // 1. Tellitud allikad
-      if (statSourcesCount) {
-        statSourcesCount.textContent = Number(stats.sources_count || 0).toLocaleString('et-EE');
-      }
-
-      // 2. Kategooriad
-      if (statCategoriesCount) {
-        statCategoriesCount.textContent = Number(stats.categories_count || 0).toLocaleString('et-EE');
-      }
-
-      // 3. Läbi sirvitud (voos loetuks märgitud / mööda keritud)
-      if (statScrolledReadCount) {
-        statScrolledReadCount.textContent = Number(stats.scrolled_read_count || 0).toLocaleString('et-EE');
-      }
-
-      // 4. Loetud uudised (avatud lood) ja lugemise määr (%)
-      if (statOpenedCount) {
-        statOpenedCount.textContent = Number(stats.opened_count || 0).toLocaleString('et-EE');
-      }
-      if (statOpenedRate) {
-        statOpenedRate.textContent = `${stats.read_rate_percent || 0}%`;
-      }
-    } catch (e) {
-      console.warn('Viga kasutaja statistika laadimisel:', e);
-    }
-  }
-
   function openUserProfileModal() {
     if (userProfileModal) {
       updateUserUI();
-      loadUserStats();
       loadKeywordFilters();
       if (btnProfileRefresh) {
         if (isUpdating) {
@@ -3713,14 +3666,51 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function isAppInstalled() {
     return window.matchMedia('(display-mode: standalone)').matches ||
+           window.matchMedia('(display-mode: fullscreen)').matches ||
+           window.matchMedia('(display-mode: minimal-ui)').matches ||
            window.navigator.standalone === true ||
+           document.referrer.includes('android-app://') ||
            localStorage.getItem('pwa_installed') === '1';
   }
 
-  // Kui rakendus on juba paigaldatud, peidame nupu koheselt
-  if (isAppInstalled() && btnInstallPwa) {
-    btnInstallPwa.style.display = 'none';
+  function updateInstallButtonVisibility() {
+    if (!btnInstallPwa) return;
+    if (isAppInstalled() || !deferredInstallPrompt) {
+      btnInstallPwa.classList.remove('can-install');
+      btnInstallPwa.style.display = 'none';
+    } else {
+      btnInstallPwa.classList.add('can-install');
+      btnInstallPwa.style.display = 'inline-flex';
+    }
   }
+
+  // Algseisund: peidame nupu koheselt
+  updateInstallButtonVisibility();
+
+  // Kontrollime ka brauseri ametlikku getInstalledRelatedApps API-t, kui see on toetatud
+  if ('getInstalledRelatedApps' in navigator) {
+    navigator.getInstalledRelatedApps().then((relatedApps) => {
+      if (relatedApps && relatedApps.length > 0) {
+        localStorage.setItem('pwa_installed', '1');
+        deferredInstallPrompt = null;
+        updateInstallButtonVisibility();
+      }
+    }).catch(() => {});
+  }
+
+  // Jälgime kuvarežiimi muutust (nt kui kasutaja paigaldab ja avab eraldi aknas)
+  try {
+    const standaloneMedia = window.matchMedia('(display-mode: standalone)');
+    if (standaloneMedia && standaloneMedia.addEventListener) {
+      standaloneMedia.addEventListener('change', (e) => {
+        if (e.matches) {
+          localStorage.setItem('pwa_installed', '1');
+          deferredInstallPrompt = null;
+        }
+        updateInstallButtonVisibility();
+      });
+    }
+  } catch (err) {}
 
   // 1. Service Workeri registreerimine
   if ('serviceWorker' in navigator) {
@@ -3739,9 +3729,11 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    if (btnInstallPwa && !isAppInstalled()) {
-      btnInstallPwa.style.display = 'inline-flex';
+    // Kui brauser tekitab enne-paigaldamist sündmuse, pole äpp selles brauseris aktiivselt paigaldatud
+    if (!window.matchMedia('(display-mode: standalone)').matches && !window.navigator.standalone) {
+      localStorage.removeItem('pwa_installed');
     }
+    updateInstallButtonVisibility();
   });
 
   if (btnInstallPwa) {
@@ -3751,16 +3743,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const choiceResult = await deferredInstallPrompt.userChoice;
       if (choiceResult && choiceResult.outcome === 'accepted') {
         localStorage.setItem('pwa_installed', '1');
-        btnInstallPwa.style.display = 'none';
+        deferredInstallPrompt = null;
+        updateInstallButtonVisibility();
       }
-      deferredInstallPrompt = null;
     });
   }
 
   window.addEventListener('appinstalled', () => {
     localStorage.setItem('pwa_installed', '1');
-    if (btnInstallPwa) btnInstallPwa.style.display = 'none';
     deferredInstallPrompt = null;
+    updateInstallButtonVisibility();
   });
 
   // 3. Võrgu oleku jälgimine (Online / Offline teavitused)

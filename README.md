@@ -9,7 +9,7 @@ Kiire, kaasaegne ja minimalistlik tumeda teemaga veebirakendus ning Progressive 
 - **Universaalne uudiste tugi**: Standardne RSS/Atom voogude tugi ja automaatne veebikraapimine lehtedelt, millel voog puudub.
 - **Material You (M3) tume teema**: Kiire ja sujuv smaragdroheline M3 tonaalne kujundus töölauale ja mobiilile.
 - **PWA ja võrguühenduseta režiim**: Paigaldatav iseseisva rakendusena töölauale ja mobiili avaekraanile koos võrguühenduseta vahemäluga.
-- **Mitme kasutaja tugi ja statistika**: Turvaline sessioonihaldus, administraatori roll ning eluaegne lugemisstatistika.
+- **Mitme kasutaja tugi**: Turvaline sessioonihaldus, parooli taastamine ja administraatori roll.
 - **Pealkirjade filter**: Soovimatute teemade ja märksõnade automaatne peitmine uudisvoost.
 - **"Loe hiljem" ja kategooriad**: Teemapõhised kategooriad ja püsivad järjehoidjad.
 - **OPML 2.0 import ja eksport**: Lihtne tellimuste varundamine ja üleviimine teistest uudiselugejatest.
