@@ -974,8 +974,13 @@ def register_mcp_routes(app, db_getter, keyword_helpers: Dict[str, Any], parser_
             resp = Response(status=204)
             resp.headers["Access-Control-Allow-Origin"] = "*"
             resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID"
+            resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
             return resp
+
+        # Kui tegemist on SSE sündmuste vooga (Streamable HTTP GET päring)
+        if "text/event-stream" in request.headers.get("Accept", ""):
+            return mcp_sse_endpoint()
 
         # Kui küsitakse JSON-i
         if request.headers.get("Accept") == "application/json" or request.args.get("format") == "json":
@@ -983,16 +988,18 @@ def register_mcp_routes(app, db_getter, keyword_helpers: Dict[str, Any], parser_
                 "status": "online",
                 "name": "lugeja-mcp-server",
                 "version": "1.0.0",
+                "transport": "streamable-http",
                 "endpoints": {
+                    "http": "/mcp",
                     "sse": "/mcp/sse",
-                    "messages": "/mcp/messages",
-                    "jsonrpc_direct": "/mcp"
+                    "messages": "/mcp/messages"
                 },
                 "tools_count": len(MCP_TOOLS),
                 "tools": [t["name"] for t in MCP_TOOLS]
             })
 
         # Vaikimisi selgitav leht
+        base_url = request.host_url.rstrip('/')
         html_content = f"""<!DOCTYPE html>
 <html lang="et">
 <head>
@@ -1013,17 +1020,26 @@ def register_mcp_routes(app, db_getter, keyword_helpers: Dict[str, Any], parser_
   <h1>Lugeja MCP Server <span class="badge">Aktiivne</span></h1>
   <p>See otspunkt võimaldab tehisintellekti mudelitel (Claude Desktop, Cursor, Antigravity, jne) suhelda Lugeja veebirakendusega standardse <strong>Model Context Protocol (MCP)</strong> kaudu.</p>
 
-  <h2>Toetatud ühendusviisid</h2>
-  <ul>
-    <li><strong>HTTP/SSE Transport:</strong> <code>GET /mcp/sse</code> ja <code>POST /mcp/messages</code></li>
-    <li><strong>Otsene JSON-RPC:</strong> <code>POST /mcp</code> (päring-vastus ilma SSE ühenduseta)</li>
-  </ul>
-
-  <h2>Seadistamine AI klientides (nt Claude Desktop või Cursor)</h2>
+  <h2>1. Kaasaegne Streamable HTTP (Soovitatav)</h2>
+  <p>Kaasaegsed AI kliendid (Claude Desktop, Cursor, Claude Code) kasutavad ühtset HTTP otspunkti:</p>
   <pre><code>{{
   "mcpServers": {{
     "lugeja": {{
-      "url": "{request.host_url.rstrip('/')}/mcp/sse"
+      "type": "http",
+      "url": "{base_url}/mcp"
+    }}
+  }}
+}}</code></pre>
+  <p>Claude Code käsurida:</p>
+  <pre><code>claude mcp add --transport http lugeja {base_url}/mcp</code></pre>
+
+  <h2>2. Legacy HTTP+SSE (vanematele klientidele)</h2>
+  <p>Kui sinu klient nõuab eraldi SSE voogu:</p>
+  <pre><code>{{
+  "mcpServers": {{
+    "lugeja": {{
+      "type": "sse",
+      "url": "{base_url}/mcp/sse"
     }}
   }}
 }}</code></pre>
@@ -1036,19 +1052,34 @@ def register_mcp_routes(app, db_getter, keyword_helpers: Dict[str, Any], parser_
 </html>"""
         return Response(html_content, mimetype="text/html")
 
-    @app.route('/mcp', methods=['POST'])
+    @app.route('/mcp', methods=['POST', 'OPTIONS'])
     def mcp_direct_jsonrpc():
-        """Otsene JSON-RPC HTTP POST otspunkt."""
+        """Streamable HTTP / otsene JSON-RPC HTTP POST otspunkt."""
+        if request.method == 'OPTIONS':
+            resp = Response(status=204)
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID"
+            resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
+            return resp
+
         if not is_authorized_mcp_request(request.headers, request.args):
             return jsonify({"error": "Unauthorized"}), 401
 
+        session_id = request.headers.get("Mcp-Session-Id") or uuid.uuid4().hex
+
         req_data = request.get_json(silent=True)
         if not req_data:
-            return jsonify({
+            resp = jsonify({
                 "jsonrpc": "2.0",
                 "id": None,
                 "error": {"code": -32700, "message": "Parse error: kehtetu JSON"}
-            }), 400
+            })
+            resp.status_code = 400
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
+            resp.headers["Mcp-Session-Id"] = session_id
+            return resp
 
         # Kui tegemist on massiiviga (batch)
         if isinstance(req_data, list):
@@ -1057,14 +1088,32 @@ def register_mcp_routes(app, db_getter, keyword_helpers: Dict[str, Any], parser_
                 res = handle_jsonrpc_request(item, db_getter, keyword_helpers, parser_mod)
                 if res is not None:
                     responses.append(res)
-            return jsonify(responses)
+            resp = jsonify(responses)
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
+            resp.headers["Mcp-Session-Id"] = session_id
+            return resp
 
         res = handle_jsonrpc_request(req_data, db_getter, keyword_helpers, parser_mod)
         if res is None:
-            return Response("", status=204)
+            resp = Response("", status=204)
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
+            resp.headers["Mcp-Session-Id"] = session_id
+            return resp
 
-        resp = jsonify(res)
+        accept = request.headers.get("Accept", "")
+        if "text/event-stream" in accept and "application/json" not in accept:
+            sse_body = f"event: message\r\ndata: {json.dumps(res, ensure_ascii=False)}\r\n\r\n"
+            resp = Response(sse_body, mimetype="text/event-stream")
+            resp.headers["Cache-Control"] = "no-cache"
+            resp.headers["Connection"] = "keep-alive"
+        else:
+            resp = jsonify(res)
+
         resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
+        resp.headers["Mcp-Session-Id"] = session_id
         return resp
 
     @app.route('/mcp/sse', methods=['GET', 'OPTIONS'])
@@ -1074,7 +1123,8 @@ def register_mcp_routes(app, db_getter, keyword_helpers: Dict[str, Any], parser_
             resp = Response(status=204)
             resp.headers["Access-Control-Allow-Origin"] = "*"
             resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID"
+            resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
             return resp
 
         if not is_authorized_mcp_request(request.headers, request.args):
@@ -1128,7 +1178,8 @@ def register_mcp_routes(app, db_getter, keyword_helpers: Dict[str, Any], parser_
             resp = Response(status=204)
             resp.headers["Access-Control-Allow-Origin"] = "*"
             resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
-            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID"
+            resp.headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id"
             return resp
 
         # Autoriseerimise kontroll

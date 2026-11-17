@@ -11,7 +11,7 @@
   * **Modulaarne monoliit:** Backend koosneb selgetest moodulitest: server ja REST API (`lugeja.py`), võrgupõhine MCP server (`mcp_service.py`) ning voogude parsimise ja veebikraapimise mootor (`parser.py`).
   * **Hübriidne andmebaasikiht:** Lokaalses arenduses kasutatakse kohalikku SQLite andmebaasi (`PRAGMA journal_mode = WAL`), tootmiskeskkonnas (Render.com) Turso pilve-SQLite andmebaasi ametliku HTTPS Pipeline v2 API ja ühenduste basseini kaudu (*Connection Pooling*).
   * **Dark-Mode First Material Design 3 (Material You):** Smaragdroheline seemnevärv (`#358D4D`), ametlik M3 tonaalne pinnahierarhia, täisümarad komponendid ja 60fps jõudlus ilma seadmeid koormavate hägususfiltriteta.
-  * **Võrgupõhine MCP Server (Network-First):** Standardne Model Context Protocol üle HTTP/SSE (`/mcp/sse`, `/mcp/messages`) ja otsese JSON-RPC (`POST /mcp`), toetades tehisintellekti agente (Claude Desktop, Cursor, Antigravity) ilma kohaliku käsurea alamprotsessita.
+  * **Võrgupõhine MCP Server (Network-First):** Standardne Model Context Protocol kaasaegse Streamable HTTP (`POST /mcp`, `GET /mcp`) ja pärand-SSE (`GET /mcp/sse`, `POST /mcp/messages`) kaudu, toetades tehisintellekti agente (Claude Desktop, Cursor, Antigravity) ilma kohaliku käsurea alamprotsessita.
   * **Kahetasandiline Unicode-kindel märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise.
   * **Deterministlik ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
   * **Range turvalisus ja mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
@@ -118,11 +118,9 @@ gunicorn lugeja:app
 
 ### 5.3. Võrgupõhine Model Context Protocol (MCP) Server
 * **Arhitektuur:** MCP funktsionaalsus on integreeritud otse veebirakendusse (`mcp_service.py`), pakkudes täielikku tuge tehisintellekti mudelitele üle võrgu ilma lokaalse käsurea alamprotsessita.
-* **Protokollid:**
-  * **SSE (Server-Sent Events):** `GET /mcp/sse` avab sündmuste voo, genereerib unikaalse `sessionId` ja tagastab teadete otspunkti `endpoint: /mcp/messages?sessionId=<id>`.
-  * **Kliendi sõnumid:** `POST /mcp/messages?sessionId=<id>` võtab vastu JSON-RPC päringud ja edastab vastused kliendi avatud SSE voogu.
-  * **Otsene JSON-RPC:** `POST /mcp` toetab klassikalist päring-vastus režiimi.
-  * **Staatusleht:** `GET /mcp` kuvab brauseris HTML olekuakna ja `?format=json` tagastab teenuse JSON metainfo.
+* **Protokollid ja Transpordid:**
+  * **Streamable HTTP (Ametlik ja soovitatav standard):** `POST /mcp` võtab vastu JSON-RPC päringud (sh `initialize`, `tools/list`, `tools/call`) ja vastab kas JSON-i või vajadusel request-scoped SSE vooga. `GET /mcp` toetab pikaealist SSE sündmuste voogu (`Accept: text/event-stream`), brauseris HTML olekulehte ja `?format=json` JSON staatust.
+  * **Legacy HTTP+SSE (Pärandühilduvus vanematele klientidele):** `GET /mcp/sse` avab sündmuste voo ning tagastab `event: endpoint` viitega `POST /mcp/messages?sessionId=<id>`.
 * **Turvalisus ja Autentimine:**
   * Valikuline `MCP_API_KEY` (või `LUGEJA_MCP_KEY`) keskkonnamuutuja.
   * Toetab võtme esitamist päises (`Authorization: Bearer <key>`, `X-API-Key`) või URL-i parameetrina (`?api_key=<key>`).
@@ -354,10 +352,10 @@ erDiagram
 ### 7.5. Model Context Protocol (MCP Server API)
 | Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
-| `GET` | `/mcp` | MCP infoleht (HTML) ja teenuse olek (`?format=json`). |
-| `POST` | `/mcp` | Otsene JSON-RPC 2.0 päringu otspunkt (päring-vastus ilma SSE-ta). |
-| `GET` | `/mcp/sse` | MCP standardne Server-Sent Events (SSE) sündmuste voog. |
-| `POST` | `/mcp/messages?sessionId=<id>` | Kliendi JSON-RPC teadete vastuvõtt avatud SSE seansi jaoks. |
+| `GET` | `/mcp` | Streamable HTTP sündmuste voog (`Accept: text/event-stream`), MCP infoleht (HTML) ja teenuse olek (`?format=json`). |
+| `POST` | `/mcp` | Streamable HTTP / JSON-RPC 2.0 otspunkt (`initialize`, `tools/list`, `tools/call`). |
+| `GET` | `/mcp/sse` | Pärand-SSE (Legacy Server-Sent Events) sündmuste voog vanematele klientidele. |
+| `POST` | `/mcp/messages?sessionId=<id>` | Kliendi JSON-RPC teadete vastuvõtt avatud pärand-SSE seansi jaoks. |
 
 #### MCP Tööriistade Spetsifikatsioon (12 tööriista):
 1. `get_unread_articles(limit=20, source_name=None, category_name=None, username=None)` — Hangi lugemata uudised (arvestab automaatselt kasutaja märksõnafiltreid).

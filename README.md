@@ -35,13 +35,14 @@ Ava veebilehitsejas [http://localhost:5000](http://localhost:5000). Esimene regi
 
 ---
 
-## MCP Serveri seadistus
+## MCP Serveri seadistus (Claude Desktop, Cursor, Claude Code)
 
 ```json
 {
   "mcpServers": {
     "lugeja": {
-      "url": "https://lugeja.onrender.com/mcp/sse"
+      "type": "http",
+      "url": "https://lugeja.onrender.com/mcp"
     }
   }
 }
