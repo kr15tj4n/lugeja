@@ -1,212 +1,248 @@
-# Lugeja: Projekti Spetsifikatsioon ja Arendusjuhend
+# AGENTS.md — Lugeja: Koodibaasi Arhitektuur ja Agendi Blueprint
 
-See dokument kirjeldab veebirakenduse **Lugeja** täielikku tehnilist spetsifikatsiooni, arhitektuuri, funktsionaalsust, andmemudelit, API-sid ja arenduspõhimõtteid.
-
----
-
-## 1. Ülevaade ja Visioon
-
-* **Projekti nimi:** Lugeja
-* **Mis see on?** Kiire, kergekaaluline, minimalistlik ja kaasaegne tume veebirakendus ning Progressive Web App (PWA) RSS voogude ja veebiuudiste lehtede lugemiseks mitmele kasutajale.
-* **Disainifilosoofia (Google Material Design 3 / Material You):** 
-  * *Dark-Mode First* M3 (*Material You*) disainikeel smaragdrohelise seemnevärviga (`#358D4D`).
-  * **M3 tonaalne pinnahierarhia (Tonal Surface Containers):** sügav M3 tumeroheline-grafiit taust (`--md-sys-color-background: #0F1511`), madal konteiner (`--md-sys-color-surface-container-low: #171D19`), standardkonteiner (`--md-sys-color-surface-container: #1B211D`), kõrgem konteiner (`--md-sys-color-surface-container-high: #252B27`) ja kõrgeim konteiner (`--md-sys-color-surface-container-highest: #303632`).
-  * **M3 Primaarne ja Tertsiaarne värvipalett:** ere smaragdroheline aktsent (`--md-sys-color-primary: #8BD69E`) koos tonaalse konteineriga (`--md-sys-color-primary-container: #155229` ja `--md-sys-color-on-primary-container: #A6F2B8`) ning soe merevaigutoonis tertsiaarne palett (`--md-sys-color-tertiary: #FFB951` ja `--md-sys-color-tertiary-container: #633F00`) funktsioonidele "Loe hiljem" ja administraatori staatusele.
-  * **M3 geomeetria ja komponendid:** täisümarad (*pill-shaped*, `9999px`) nupud, navigatsioonisahtli aktiivsed indikaatorid ja märgised, `16px` ümarate nurkadega M3 uudistekaardid ning `28px` nurkadega M3 dialoogiaknad.
-  * **60fps jõudlus:** teadlikult on loobutud seadmeid koormavatest rasketest efektidest (nt `backdrop-filter: blur`, pidev reaalajas suumimine ja helendavad kuma-varjud), tagades maksimaalse sujuvuse ja välkkiire laadimise ka vanematel mobiilseadmetel.
-  * Selge visuaalne hierarhia ning ametlik M3 tüpograafia (`Roboto` ja `Roboto Mono`).
+> **Notice for AI Agents**: This document is the single source of truth for the technical architecture, operational commands, conventions, data models, REST/MCP APIs, and recreation blueprint for this project. When working on or rebuilding this codebase, strictly follow the patterns and constraints described herein.
 
 ---
 
-## 2. Projekti Struktuur
+## 1. Projekti Visioon ja Arhitektuurilised Põhimõtted
+
+* **Projekti eesmärk:** Kiire, minimalistlik, kergekaaluline ja kaasaegne tume veebirakendus ning Progressive Web App (PWA) RSS/Atom voogude ja veebiuudiste lehtede lugemiseks mitmele kasutajale koos sisseehitatud Model Context Protocol (MCP) serveriga üle võrgu.
+* **Põhilised arhitektuuripõhimõtted:**
+  * **Modulaarne monoliit:** Backend koosneb selgetest moodulitest: server ja REST API (`lugeja.py`), võrgupõhine MCP server (`mcp_service.py`) ning voogude parsimise ja veebikraapimise mootor (`parser.py`).
+  * **Hübriidne andmebaasikiht:** Lokaalses arenduses kasutatakse kohalikku SQLite andmebaasi (`PRAGMA journal_mode = WAL`), tootmiskeskkonnas (Render.com) Turso pilve-SQLite andmebaasi ametliku HTTPS Pipeline v2 API ja ühenduste basseini kaudu (*Connection Pooling*).
+  * **Dark-Mode First Material Design 3 (Material You):** Smaragdroheline seemnevärv (`#358D4D`), ametlik M3 tonaalne pinnahierarhia, täisümarad komponendid ja 60fps jõudlus ilma seadmeid koormavate hägususfiltriteta.
+  * **Võrgupõhine MCP Server (Network-First):** Standardne Model Context Protocol üle HTTP/SSE (`/mcp/sse`, `/mcp/messages`) ja otsese JSON-RPC (`POST /mcp`), toetades tehisintellekti agente (Claude Desktop, Cursor, Antigravity) ilma kohaliku käsurea alamprotsessita.
+  * **Kahetasandiline Unicode-kindel märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise.
+  * **Deterministlik ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
+  * **Range turvalisus ja mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
+
+---
+
+## 2. Tehnoloogiline Pinu (Tech Stack & Environment)
+
+| Komponent | Tehnoloogia | Versioon / Nõue | Roll ja Märkused |
+| :--- | :--- | :--- | :--- |
+| **Keel** | Python | `>= 3.12` (testitud `3.14`) | Peamine serveripoolne programmeerimiskeel |
+| **Veebiraamistik** | Flask | `>= 3.0.0` | REST API, staatiliste failide serveerimine, sessioonihaldus |
+| **WSGI Server** | Gunicorn | `>= 21.0.0` | Tootmisserver Render.com pilvekeskkonnas |
+| **Lokaalne Andmebaas** | SQLite | `3.x` (Python standard) | WAL režiim, välisvõtmed lubatud (`PRAGMA foreign_keys = ON`) |
+| **Pilveandmebaas** | Turso (libSQL) | HTTPS Pipeline v2 | Püsiv pilvesalvestus Renderis, ühenduste basseiniga HTTP klient |
+| **RSS/Atom Parsimine**| Feedparser | `>= 6.0.10` | Standardsete uudisvoogude parsimine ja metaandmete eraldamine |
+| **Veebikraapimine** | BeautifulSoup4 | `>= 4.12.0` | HTML lehtede kraapimine ja avastamine, kui RSS puudub |
+| **XML Turvalisus** | DefusedXML | `>= 0.7.1` | XXE- ja entiteedirünnete eest kaitstud OPML import |
+| **Võrgupäringud** | Requests | `>= 2.31.0` | Allikate tõmbamine (SSRF kontrolli ja 8 MB mälupiiranguga) |
+| **Keskkonnamuutujad**| Python-Dotenv | `>= 1.0.0` | Konfiguratsiooni laadimine `.env` failist |
+| **Frontend UI** | Vanilla CSS | CSS3 / M3 Tokens | Material Design 3 disainisüsteem, responsiivne paigutus |
+| **Frontend Loogika** | Vanilla JavaScript | ES2022+ | Ilma väliste teekideta, Fetch API, sünkroonimine, kerimine |
+| **PWA & Offline** | Service Worker | Cache API | Võrguühenduseta tugi, App Shell vahemälu strateegiad |
+
+---
+
+## 3. Projekti Struktuur ja Moodulite Vastutus
 
 ```text
 Lugeja/
-├── lugeja.py           # Flask backend server, autentimine, taustalõim ja REST API otspunktid
-├── parser.py           # RSS/Atom voogude parsimine ja HTML veebikraapimine (BeautifulSoup4)
+├── lugeja.py           # Flask backend server, autentimine, andmebaasikiht, taustalõim ja REST API otspunktid
+├── mcp_service.py      # Model Context Protocol (MCP) serveri loogika, tööriistad, SSE ja JSON-RPC otspunktid
+├── parser.py           # RSS/Atom voogude parsimine, HTML veebikraapimine (BS4), SSRF kaitse ja ajavööndi teisendus
 ├── lugeja.db           # Kohalik SQLite andmebaas (vaikimisi, kui Turso pole seadistatud)
-├── requirements.txt    # Pythoni sõltuvused (Flask, requests, feedparser, beautifulsoup4, gunicorn, defusedxml, python-dotenv)
-├── README.md           # Lihtne ja ülevaatlik projekti tutvustus ning käivitusjuhend (Render + Turso)
-├── AGENTS.md           # Käesolev projekti spetsifikatsioon ja arendusjuhend
-├── static/             # Kliendipoolsed staatilised failid
+├── requirements.txt    # Pythoni sõltuvuste loetelu
+├── README.md           # Inimestele suunatud lühike ülevaade ja kiirkäivitus
+├── AGENTS.md           # Käesolev projekti arhitektuurijuhend ja agendi blueprint
+├── static/             # Kliendipoolsed staatilised veebifailid
 │   ├── css/
-│   │   └── style.css   # Rakenduse CSS disainisüsteem, muutujad ja responsiivne paigutus
+│   │   └── style.css   # Rakenduse CSS disainisüsteem, M3 muutujad ja responsiivne paigutus
 │   ├── js/
 │   │   └── app.js      # Kliendirakenduse loogika, PWA tugi, sünkroonimine ja kerimismehaanika
 │   ├── icons/          # PWA ja mobiilirakenduse ikoonid (192px, 512px, maskable, apple)
 │   ├── manifest.json   # Web App Manifest konfiguratsioon
 │   ├── sw.js           # Service Worker võrguühenduseta toe ja vahemälu halduseks
-│   └── favicon.svg     # Lugeja ametlik smaragdroheline SVG ikoon
+│   └── favicon.svg     # Lugeja ametlik smaragdroheline SVG logoikoon
 └── templates/
-    └── index.html      # Jinja2 peamine HTML lehemall
+    └── index.html      # Jinja2 peamine HTML lehemall (modaalaknad, semantiline struktuur)
+```
+
+### Peamised Koodi Sisenemispunktid
+- **Veebirakenduse käivitamine:** `lugeja.py` (`app = Flask(...)`, `if __name__ == '__main__': app.run(...)`)
+- **MCP Teenuse registreerimine:** `mcp_service.py` (`register_mcp_routes(app, db_getter, keyword_helpers, parser_mod)`)
+- **Voogude ja Kraapimise Mootor:** `parser.py` (`parse_feed(url, ...)` ja `detect_feed(url)`)
+- **Andmebaasi Ühenduste Haldus:** `lugeja.py` (`get_db()`, `TursoHttpClient`, `TursoCursor`, `LibsqlRow`)
+- **Taustalõime Scheduler:** `lugeja.py` (`background_scheduler()`, `refresh_user_sources(user_id)`)
+
+---
+
+## 4. Käivitamine ja Verifitseerimine
+
+Enne koodimuudatuste kinnitamist või valmimise raporteerimist peavad AI agendid kontrollima koodi kehtivust järgmiste käskudega:
+
+```bash
+# 1. Virtuaalkeskkonna loomine ja aktiveerimine
+python3 -m venv .venv
+source .venv/bin/activate
+
+# 2. Sõltuvuste paigaldamine
+pip install -r requirements.txt
+
+# 3. Koodi süntaksi ja baitkoodi verifitseerimine (KÕIK failid peavad kompileeruma veata)
+.venv/bin/python -m py_compile lugeja.py mcp_service.py parser.py
+
+# 4. Lokaalne arenduskäivitus
+.venv/bin/python lugeja.py
+
+# 5. Tootmiskäivitus (Render.com / Gunicorn)
+gunicorn lugeja:app
 ```
 
 ---
 
-## 3. Põhifunktsioonid ja Kasutajaliides
+## 5. Arhitektuurilised Mustrid ja Konventsioonid
 
-### 3.1. Ühtne ülemine päiseriba (Top Bar)
-* **Fikseeritud 64px kõrgune tume päiseriba:** Püsib ekraani ülaservas ja hoiab lehe struktuuri stabiilsena.
-* **Vasakus servas:**
-  * Külgriba peitmise ja avamise nupp (`#btnToggleSidebar`).
-  * Lugeja ametlik smaragdroheline SVG logo ja pealkiri.
-* **Paremas servas (ikooninupud):**
-  * **Paigalda rakendus** (`#btnInstallPwa`, ekraan ja nool): kuvatakse dünaamiliselt brauserites, mis toetavad PWA paigaldamist (`beforeinstallprompt` sündmus).
-  * **Kuva ka loetud uudised** (`#btnToggleRead`, silma ikoon): lülitatav nupp, mis aktiivses olekus helendab roheliselt. Sisselülitatuna kuvatakse iga allika kohta kuni viimased 100 uudist.
-  * **Märgi kõik loetuks** (`#btnMarkAllRead`, linnukese ikoon): märgib hetkel kuvatavad uudised ühe klikiga loetuks.
-  * 🔄 **Uuenda** (`#btnRefresh`, pöörlevate noolte ikoon): käivitab allikate täieliku veebikraapimise ja RSS-kontrolli koos sujuva animatsiooniga (kiirklahv `r`).
-  * 👤 **Kasutajakonto ringikujuline nupp** (`#btnUserMenu`): kuvab kasutaja initsiaali rohelise äärisega ringi sees. Vajutamisel avaneb kasutajaprofiili ja statistika aken.
+### 5.1. Google Material Design 3 (Material You) Disainisüsteem
+* **Värvipalett:** Seemnevärv smaragdroheline (`#358D4D`).
+  * Taust: `--md-sys-color-background: #0F1511`
+  * Tonaalsed konteinerid:
+    * Madal: `--md-sys-color-surface-container-low: #171D19`
+    * Standard: `--md-sys-color-surface-container: #1B211D`
+    * Kõrgem: `--md-sys-color-surface-container-high: #252B27`
+    * Kõrgeim: `--md-sys-color-surface-container-highest: #303632`
+  * Primaarne aktsent: `--md-sys-color-primary: #8BD69E`, konteiner `--md-sys-color-primary-container: #155229`
+  * Tertsiaarne aktsent ("Loe hiljem", Admin): `--md-sys-color-tertiary: #FFB951`, konteiner `--md-sys-color-tertiary-container: #633F00`
+* **Geomeetria:** Täisümarad (*pill*, `9999px`) nupud ja indikaatorid, `16px` uudistekaardid, `28px` modaalaknad.
+* **Jõudlus:** 60fps reegel: mitte kasutada reaalajas suumiefekte, helendavaid kuma-varje ega `backdrop-filter: blur` filtreid, mis koormavad mobiilseadmete graafikakiirendit.
 
-### 3.2. Kasutajaprofiili ja Statistika aken (User Profile Modal)
-Avaneb päise kasutajanupule vajutades:
-* **Kasutaja info:** initsiaaliga avatar, kasutajanimi, rollimärgis (`Admin` või `Kasutaja`) ja konto loomise kuupäev.
-* **Statistika paneel:**
-  * **Tellitud:** tellitud allikate koguarv.
-  * **Kat.:** kasutaja loodud kategooriate koguarv.
-  * **Sirvitud:** voos loetuks märgitud ja mööda keritud uudiste koguarv.
-  * **Loetud ja lugemise määr (%):** reaalajas loendur uudistest, millel kasutaja on eraldi klikkinud, et artiklit avada ja lugeda (avatud lood) koos lugemise protsendiga kogu voost.
-  * **Aktiivseim ja Loetuim kõrvuti:** standardse 2-veerulise ruudustiku kastides kõrvuti (aktiivseim toob välja voogu enim panustava allika ning loetuim enim avatud allika). Kui allika nimi on pikem kui kast (nii mobiilis kui töölaual), kerib tekst kasti sees vaikselt ja sujuvalt edasi-tagasi (`marquee`), tagades kogu nime täieliku loetavuse.
-  * **Seadmete kasutus (Mobiil vs Arvuti) graafiline riba:**
-    * Vasakul mobiili ikoon ja kasutusprotsent, paremal arvuti ikoon ja kasutusprotsent.
-    * Riba kuvab sujuva mitmeastmelise värvigradiendi (`linear-gradient`), mis pehmelt hajub domineeriva seadme rohelisest aktsendist (`#358D4D`) tumedasse tooni.
-    * Reaalajas seadmetuvastus ja külastuste/avamiste registreerimine (`device_mobile_count` ja `device_desktop_count`).
-* **Alumised tegevusnupud (kõik kõrvuti ühes reas ja joondatud Statistika kasti järgi):**
-  * `[ Ekspordi ]` – laadib alla standardse `lugeja_tellimused.opml` XML faili.
-  * `[ Impordi ]` – võimaldab importida tellimusi mis tahes OPML/XML failist koos kategooriatega ning käivitab taustauuenduse (üleslaadimisel kuvab olekut `Impordin...`; igale uuele allikale imporditakse taustal **20 viimast uudist** lugemata olekus).
-  * `[ Logi välja ]` – lõpetab turvaliselt kasutajasessiooni ja suunab sisselogimisele.
-  * `[ Kustuta ]` (tavakonto puhul) – punane kustutamisnupp koos kinnitusaknaga, mis eemaldab konto ja kõik sellega seotud andmed. Administraatori (`Admin`) konto puhul seda nuppu ei kuvata ning ülejäänud kolm nuppu (`Ekspordi`, `Impordi`, `Logi välja`) jagavad omavahel võrdselt kogu rea laiuse ja joonduvad täpselt Statistika kasti järgi.
+### 5.2. Hübriidne Andmebaasi Arhitektuur (SQLite & Turso HTTP Pipeline)
+* **Automaatne režiimivalik:** Kui `TURSO_DATABASE_URL` puudub, kasutatakse kohalikku faili `lugeja.db` WAL režiimis. Kui URL on olemas, suunatakse päringud automaatselt Turso pilve-SQLite HTTPS Pipeline v2 otspunkti (`/v2/pipeline`).
+* **Miks mitte `libsql-python`?** Vlditakse C/Rust teegi mitmelõimelisi hangumisi (GitHub Issue #113). Turso HTTP Pipeline kasutab standardset HTTPS-i (`requests`), toetab rangeid ajalõppe (15 s) ja on 100% stabiilne.
+* **HTTP Ühenduste Bassein (Connection Pooling):** Failis `lugeja.py` hoiab `threading.local()` igas lõimes avatuna `requests.Session` objekti koos `requests.adapters.HTTPAdapter` basseiniga (*HTTP Keep-Alive*), hoides kokku 50–150 ms iga päringu kohta TCP ja TLS 1.3 kätluste arvelt.
+* **`LibsqlRow` & `TursoCursor`:** Tagavad standardse `sqlite3` API-ga identse liidese (`fetchone()`, `fetchall()`, `execute()`, sõnastiku teisendus `dict(row)`).
 
-### 3.3. Vasak külgriba (Sidebar) ja sujuv peitmine
-* **Täislaiuses olek (290px):**
-  * Ülaosas jaotis **"Allikad"** koos rippmenüüga nupuga **"+ Lisa"** (`#btnOpenAddDropdown`), millest saab mugavalt valida kas **"Lisa uus allikas"** või **"Lisa uus kategooria"**.
-  * Allikate loendi alguses on nupp **"Kõik allikad"** koos koondloenduriga.
-  * Vahetult selle all asub **"Loe hiljem"** link koos järjehoidja ikooniga ja loenduriga. Aktiivses olekus on nii ikoon kui ka tekst ühtses soojas M3 tertsiaarses toonis (`--md-sys-color-on-tertiary-container` / `--md-sys-color-tertiary`).
-  * **Kategooriate hierarhia:**
-    * Kasutaja loodud kategooriad kuvatakse teemaplokkidena koos kategooria nime, haldusnuppude ja selle alla kuuluvate allikate loeteluga.
-    * Ilma kategooriata allikad kuvatakse vahetult ja puhtalt otse kategooriate nimekirja järel (ilma vahepealkirjata).
-    * Iga andmeallika juures kuvatakse: allika nimi, lugemata uudiste loendur (`nav-badge`), allika muutmise pliiatsinupp ning kustutamise ristinupp (puhtad ilma taustaraamideta ikoonid). Kui allika nimi ei mahu ikooni ja lugemata loenduri vahele ära, kerib tekst rahulikult paremalt vasakule ja tagasi (`marquee`) koos pehme servahajutusega (`mask-image`), tagades nime täieliku loetavuse ilma *layout thrashing*uta (mõõdetakse otse `scrollWidth` väärtust ilma stiilide sünkroonse ümberlülitamiseta).
-* **Kokkuklapitud olek (72px rail):**
-  * Külgriba liigub sujuvalt vasakule (`0.3s cubic-bezier`) ja päise triibunupp lülitub roheliseks aktiivseks olekuks.
-  * Menüü peitu minemisel lülitub uudisvoog automaatselt kõigi allikate valikule.
-  * Kuvatakse keskele joondatult: **"+"** lisamisnupp, **Kõik allikad** RSS ikoon loenduriga ja **Loe hiljem** järjehoidja ikoon loenduriga.
-  * Eelistus salvestatakse veebilehitseja mällu (`localStorage`).
-* **Mobiilne sahtelmenüü:**
-  * Mobiilis avaneb külgriba hõljuva sahtlina koos taustakattega (`.sidebar-overlay`).
-  * Menüü sulgub automaatselt väljapoole menüüd vajutades, päise menüünupule vajutades või Escape-klahviga.
-  * Avatud menüüga on taustal asuva lehe kerimine lukustatud, samal ajal kui menüü enda sisu kerib sujuvalt.
+### 5.3. Võrgupõhine Model Context Protocol (MCP) Server
+* **Arhitektuur:** MCP funktsionaalsus on integreeritud otse veebirakendusse (`mcp_service.py`), pakkudes täielikku tuge tehisintellekti mudelitele üle võrgu ilma lokaalse käsurea alamprotsessita.
+* **Protokollid:**
+  * **SSE (Server-Sent Events):** `GET /mcp/sse` avab sündmuste voo, genereerib unikaalse `sessionId` ja tagastab teadete otspunkti `endpoint: /mcp/messages?sessionId=<id>`.
+  * **Kliendi sõnumid:** `POST /mcp/messages?sessionId=<id>` võtab vastu JSON-RPC päringud ja edastab vastused kliendi avatud SSE voogu.
+  * **Otsene JSON-RPC:** `POST /mcp` toetab klassikalist päring-vastus režiimi.
+  * **Staatusleht:** `GET /mcp` kuvab brauseris HTML olekuakna ja `?format=json` tagastab teenuse JSON metainfo.
+* **Turvalisus ja Autentimine:**
+  * Valikuline `MCP_API_KEY` (või `LUGEJA_MCP_KEY`) keskkonnamuutuja.
+  * Toetab võtme esitamist päises (`Authorization: Bearer <key>`, `X-API-Key`) või URL-i parameetrina (`?api_key=<key>`).
+  * Ajastusrünnete kaitseks kasutatakse rangelt `secrets.compare_digest`.
+* **Mitme kasutaja eraldatus (`resolve_user`):** Iga MCP päring on seotud konkreetse kasutajakontoga (vaikimisi administraator, või parameetriga `username`), tagades mitme kasutajaga süsteemis andmete range isolatsiooni.
 
-### 3.4. Andmeallikate ja kategooriate haldus (CRUD)
-* **Puhas algolek:** Uue andmebaasi loomisel ei lisata ühtegi demoallikat ega -kategooriat.
-* **Allika lisamine ja OPML import:** Tuvastab sisestatud URL-i põhjal automaatselt RSS-voo või kraabib veebilehe. Lisamisel või OPML-ist importimisel laaditakse iga uue allika kohta **20 viimast uudist** lugemata olekus. Allika lisamisel saab valida olemasoleva kategooria või luua uue kategooria rippmenüüst.
-* **Allika muutmine:** Pliiatsiikoon avab eeltäidetud akna nime, aadressi ja kategooria muutmiseks.
-* **Allika kustutamine:** Avab selge kinnitusdialoogi koos hoiatusega.
-* **Kategooriate haldus:** Kategooria kustutamisel jäävad selle allikad alles (liiguvad kategooriata allikateks).
+### 5.4. Kahetasandiline Pealkirjade Märksõnafilter (Dual-layer Keyword Filtering)
+* Kasutaja saab määrata ignoreeritavaid märksõnu (kuni 50 märksõna kasutaja kohta, max 80 tähemärki).
+* **Tasand 1 (SQL):** Päringusse lisatakse dünaamiliselt `AND (title NOT LIKE ? ESCAPE '\')` tingimused, kus metamärgid `%`, `_` ja `\` on korrektselt varjestatud.
+* **Tasand 2 (Python):** Pythonis kontrollitakse pealkirju `casefold()` meetodiga, mis toetab Unicode'i täielikku teisendust (sh eesti täpitähed `ä, ö, ü, õ, š, ž`).
+* Märksõna lisamine või eemaldamine värskendab koheselt uudisvoo ja külgriba lugemata loendurid ilma lehte uuesti laadimata.
 
-### 3.5. Uudistevoog, pisipildid ja loetuks märkimise mehaanika
-* **Struktureeritud esitus ja ajavöönd:** Uudised kuvatakse rühmitatuna andmeallikate kaupa ning allika sees kronoloogiliselt kuupäeva ja kellaaja järgi (`PP.KK.AAAA TT:MM`, Eesti kohalikus ajas). Nii serveri taustalõimes kui parseris ([`parser.py`](file:///home/kristjan/Scripts/Lugeja/parser.py)) konverteeritakse avaldamisajad deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), tagades identse kellaaja sõltumata sellest, kas server asub UTC pilves (Render.com) või arendaja lokaalses masinas. Frontend ([`app.js`](file:///home/kristjan/Scripts/Lugeja/static/js/app.js)) vormindab kuupäeva otse ilma brauseripoolse topelt-nihketa, toetades ka murdsekunditega ja ISO formaadis ajatempleid. Allikagrupi päises kuvatakse allika ikoon puhtalt ilma ümbritseva taustaraamita ning allika nimi on ikooniga samas elegantses rohelises aktsenttoonis (`--md-sys-color-primary`, `#8BD69E`).
-* **Kompaktsed vahed:** Allikagruppide vaheline tühi ala on viidud kompaktseks (`0.75rem` töölaual, `0.5rem` mobiilis).
-* **Mobiilivaate lai uudisvoog:** Uudisvoo konteineri (`.feed-container`) külgmised servavahed mobiilis on `0.375rem` (~6px), tänu millele ulatuvad uudistekaardid peaaegu ekraani servadeni, jättes vaid minimaalse ja puhta vahe ekraani äärega.
-* **Pisipildid (Thumbnails):** Artiklite juures kuvatakse kvaliteetseid pisipilte (pärit RSS-voost `media:content`/`enclosure` või veebikraapimisest `og:image`). Pildi puudumisel või laadimisveal peidetakse pisipildi plokk automaatselt, et hoida uudise paigutus kompaktne ja puhas.
-* **"Loe hiljem" funktsionaalsus:**
-  * Iga uudise juures on merevaigukollaselt helendav järjehoidja nupp (`.btn-read-later`).
-  * Külgmenüüs "Loe hiljem" lingile vajutades kuvatakse voos kõik hiljem lugemiseks salvestatud uudised.
-  * **Andmebaasi säilimise garantii:** Hiljem lugemiseks märgitud lood (`is_read_later = 1`) säilivad andmebaasis alati ega kustu automaatse puhastuse käigus.
-* **Piirangud ja andmemahu haldus:** Iga allika kohta hoitakse andmebaasis alles maksimaalselt kuni 500 lugemata uudist ja kuni 100 loetud uudist (uute lisandumisel puhastatakse vanemad tagantpoolt). Loetud uudiste vaates kuvatakse iga allika kohta viimased 100 uudist. Hiljem lugemiseks märgitud uudised (`is_read_later = 1`) säilivad alati ega kuulu kärpimisele.
-* **Loetuks märkimine kerimisel ja tühja voo vaade:** Uudis märgitakse automaatselt loetuks ainult siis, kui see on vaateväljast ülespoole päise alla välja keritud (`rect.bottom <= 50px`) või lehe lõppu jõudes (`rect.top <= 100px`). Uudisvoo lõpus on vaba kerimisruum (`calc(100vh - 20px)` / `calc(100svh - 20px)`), tagades viimase uudise sujuva liikumise üle päiseriba ilma hüplemiseta. Kui uudisvoo kerimine on jõudnud lõppu ning keritakse tagasi lehe algusesse või vajutatakse tagasi üles hüppavale noolenupule (`#btnScrollTop`), kuvatakse automaatselt standardne tühja voo vaade ("Uudiseid pole praegu kuvada"), vältides juba läbiloetud vanade uudiste kuvamist.
-* **Tagasi algusesse kerimise nool (Scroll-to-top FAB):** Uudisvoo lõpu poole ilmub all paremas nurgas diskreetne noolenupp (`#btnScrollTop`), mis libistab vaate sujuvalt tagasi üles ja kuvab loetud voo järel tühja oleku lehe.
-* **Tühja voo vaade ja "Värskenda kohe":** Tühja voo korral kuvatakse teade koos nupuga "Värskenda kohe", mis teeb kiire andmebaasipäringu.
-* **Allika vahetamisel kerimisasendi lähtestamine:** Teisele allikale või kategooriale klikkides lähtestatakse kerimisriba alati lehe päisesse (`window.scrollTo({ top: 0, behavior: 'instant' })`), vältides eelmise allika kerimisasendist tulenevat uudiste tahtmatut loetuks märkimist.
-* **Klaviatuuri kiirklahvid:**
-  * `r` – Käivitab uudisvoo täieliku veebikraapimise ja uuendamise (ainult ilma fookuseta tekstiväljadel ning ilma modifikaatoriteta, et mitte segada brauseri tavapärast lehe värskendamist Ctrl+R / Cmd+R).
-  * `Escape` – Sulgeb kõik avatud modaalaknad, lisamise rippmenüü ja mobiilse külgmenüü.
+### 5.5. Deterministlik Ajavööndite Haldus
+* Avaldamisajad teisendatakse serveris alati deterministlikult ajavööndisse `Europe/Tallinn` (`zoneinfo.ZoneInfo("Europe/Tallinn")`), sõltumata sellest, kas server asub UTC pilves (Render.com) või arendaja lokaalses masinas.
+* Kliendirakendus (`app.js`) vormindab kuupäeva otse kujule `PP.KK.AAAA TT:MM` ilma brauseripoolse lisanduva ajavööndi nihketa.
+
+### 5.6. Turvalisus ja Töökindlus
+* **SSRF Kaitse (`parser.is_safe_url`):** Enne mis tahes välise URL-i pärimist lahendatakse domeeni IP-aadress DNS-tasemel. Blokeeritakse RFC 1918 privaatsed võrgud (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), tagasisideaadressid (`127.0.0.1`, `localhost`, `::1`), multisaated ja pilve metaandmete otspunktid (`169.254.169.254`, `metadata.google.internal`).
+* **Teenusetõkestusrünnete (DoS) vältimine (`parser.safe_http_get`):** Välisallikate vastuse maht on piiratud 8 MB-ga (`MAX_RESPONSE_BYTES`). Üle 8 MB vastused katkestatakse koheselt. Andmed loetakse 32 KB voogedastuse tükkidena range 7–10 s ajalõpuga.
+* **XXE Kaitse:** OPML XML failide parsimisel kasutatakse eranditult turvalist `defusedxml.ElementTree` parserit koos täiendava `<!ENTITY` ja `<!DOCTYPE` kontrolliga.
+* **XSS ja CSP:** Kõik URL-id puhastatakse lubatud protokollide (`http://`, `https://`) kontrolliga. HTML mallis rakendatakse ranget `Content-Security-Policy` päist.
+
+### 5.7. Uudisvoo ja Kerimise Mehaanika
+* **Loetuks märkimine kerimisel:** Uudis märgitakse automaatselt loetuks ainult siis, kui see on vaateväljast ülespoole päise alla välja keritud (`rect.bottom <= 50px`) või lehe lõppu jõudes (`rect.top <= 100px`).
+* **Uudiste säilimine:** Läbiloetud uudised säilivad voos (`is-read` olekus) ka tagasi üles kerides, võimaldades kasutajal sirvitud uudiseid uuesti lugeda.
+* **Sujuv Marquee:** Kui allika nimi külgribal või statistikaaknas ei mahu kasti, kerib tekst sujuvalt edasi-tagasi ilma *layout thrashing*uta (mõõdetakse otse `scrollWidth` väärtust ilma stiilide sünkroonse ümberlülitamiseta).
 
 ---
 
-## 4. Tehnoloogiad ja Arhitektuur
+## 6. Andmemudelid ja Andmebaasi Skeem
 
-* **Backend:**
-  * **Python (Flask, Gunicorn):** REST API otspunktid, OPML genereerimine/parsimine ja staatiliste failide serveerimine.
-  * **Andmebaas:** Hübriidne tugi: lokaalselt SQLite (`lugeja.db`, WAL režiim) ja pilves (Render.com) **Turso** pilve-SQLite ametliku HTTP Pipeline API kaudu.
-  * **Andmete hankimine:** `requests`, `feedparser` (RSS/Atom), `BeautifulSoup4` (HTML veebikraapimine) ja `defusedxml` (turvaline OPML XML parsimine).
-  * **Taustatööd ja kahetasandiline värskendamine:**
-    * **Väline veebikraapimine ja RSS-kontroll:** Serveri taustalõim (`background_scheduler`) kontrollib allikaid iga 30 minuti järel (1800 s) ning käsitsi päisenupu vajutamisel või klahviga `r` (`POST /api/refresh`).
-    * **Paralleelne hankimine ja lõimeturvalisus:** Allikate pärimine toimub asünkroonselt `ThreadPoolExecutor` abil (kuni 12 paralleelset lõime). Kasutajapõhine olekuhaldus (`active_user_refreshes`) hoiab ära sama kasutaja paralleelsed kattuvad värskendused, samas kui erinevad kasutajad saavad värskendada sõltumatult.
-    * **Kiire andmebaasi sünkroonimine (`syncFeedFromDb()`):** Tühja vaate "Värskenda kohe" nupp, brauseri 5 min automaattaimer ja rakenduse taustalt naasmine sünkroonivad uudised koheselt andmebaasist (<100 ms) ilma väliseid portaale korduvalt pärimata. Lisaks tagab `syncSidebarUnreadCountsFromArticles()`, et külgriba loendurid uuenevad koheselt koos uudisvooga.
-* **Frontend:**
-  * **Struktuur:** Jinja2 mall (`templates/index.html`).
-  * **Stiilid:** Puhas Vanilla CSS (`static/css/style.css`), CSS muutujad, responsiivne disain ilma Tailwindita ja väliste teekideta.
-  * **Loogika:** Puhas Vanilla JavaScript (`static/js/app.js`), Fetch API, IntersectionObserver, klaviatuuri kiirklahvid (`Escape`, `r`).
-* **PWA & Offline:**
-  * Web App Manifest (`static/manifest.json`).
-  * Service Worker (`static/sw.js`) vahemälustrateegiatega.
-  * Kõrgresolutsioonilised ikoonid (`static/icons/`).
+### 6.1. Olemite ja Seoste Diagramm (Entity-Relationship)
 
----
+```mermaid
+erDiagram
+    users ||--o{ categories : "omab"
+    users ||--o{ sources : "tellib"
+    users ||--o{ keyword_filters : "seadistab"
+    users ||--o{ password_resets : "algatab"
+    categories ||--o{ sources : "grupeerib"
+    sources ||--o{ articles : "sisaldab"
 
-## 5. REST API Otspunktid
+    users {
+        int id PK
+        string username UK
+        string password_hash
+        string email
+        int is_admin
+        int total_scrolled_count
+        int total_opened_count
+        datetime created_at
+    }
+    categories {
+        int id PK
+        int user_id FK
+        string name
+        datetime created_at
+    }
+    sources {
+        int id PK
+        int user_id FK
+        string name
+        string url
+        int is_rss
+        string logo_url
+        int category_id FK
+        datetime last_polled_at
+        int total_articles_count
+        int total_opened_count
+        int total_read_count
+        datetime created_at
+    }
+    articles {
+        int id PK
+        int source_id FK
+        string title
+        string url
+        string image_url
+        datetime published_at
+        int is_read
+        int is_opened
+        int is_read_later
+        datetime created_at
+    }
+    keyword_filters {
+        int id PK
+        int user_id FK
+        string keyword
+        datetime created_at
+    }
+    password_resets {
+        int id PK
+        int user_id FK
+        string token_hash
+        datetime expires_at
+        datetime used_at
+        datetime created_at
+    }
+```
 
-### 5.1. Autentimine ja Kasutajahaldus
-| Meetod | Otspunkt | Kirjeldus |
-|---|---|---|
-| `GET` | `/api/auth/me` | Kontrollib praeguse kasutaja seansi olekut, kasutajanime ja admini staatust. |
-| `POST` | `/api/auth/register` | Registreerib uue kasutaja (esimene registreerija saab automaatselt adminiks). |
-| `POST` | `/api/auth/login` | Logib kasutaja sisse ja seab püsiva HttpOnly seansiküpsise (`lugeja_session`). |
-| `POST` | `/api/auth/logout` | Lõpetab kasutaja seansi. |
-| `POST` | `/api/auth/delete-account` | Kustutab kasutajakonto ja kõik temaga seotud andmed (admini konto on kaitstud 403 veaga). |
-| `POST` | `/api/auth/forgot-password` | Algatab parooli taastamise (genereerib ühekordse tokeni ja saadab e-kirja lingiga). |
-| `POST` | `/api/auth/reset-password` | Kinnitab parooli taastamise kehtiva tokeni alusel ja määrab uue salasõna. |
-| `PUT` | `/api/user/email` | Uuendab või määrab sisselogitud kasutaja e-posti aadressi profiiliaknas. |
-| `GET` | `/api/user/stats` | Tagastab konto vanuse, avatud lood (`opened_count`), sirvitud uudised, aktiivseima ja loetuima allika ning seadmete statistika. |
-| `POST` | `/api/user/device` | Salvestab seansi seadmetüübi külastuse (`{ "device": "mobile" \| "desktop" }`). |
+### 6.2. Tabelite Spetsifikatsioon
 
-### 5.2. Allikad, Kategooriad ja Tellimused
-| Meetod | Otspunkt | Kirjeldus |
-|---|---|---|
-| `GET` | `/api/sources` | Tagastab kasutaja andmeallikad koos lugemata uudiste arvu ja kategooriaga. |
-| `POST` | `/api/sources` | Lisab uue andmeallika (URL, nimi, valikuline `category_id`). |
-| `PUT` | `/api/sources/<id>` | Uuendab andmeallika nime, URL-i ja kategooriat. |
-| `DELETE` | `/api/sources/<id>` | Eemaldab andmeallika ja sellega seotud artiklid. |
-| `GET` | `/api/categories` | Tagastab kasutaja kategooriad koos allikate arvuga. |
-| `POST` | `/api/categories` | Loob uue kategooria (`{ "name": "Uudised" }`). |
-| `PUT` | `/api/categories/<id>` | Muudab olemasoleva kategooria nime. |
-| `DELETE` | `/api/categories/<id>` | Kustutab kategooria (selle allikad jäävad alles ilma kategooriata). |
-| `GET` | `/api/export/opml` | Genereerib ja laadib alla kasutaja tellimused OPML 2.0 XML failina. |
-| `POST` | `/api/import/opml` | Impordib tellimused ja kategooriad OPML failist ning käivitab taustauuenduse (iga uue allika kohta laaditakse 20 viimast uudist). |
-
-### 5.3. Artiklid ja Uudistevoog
-| Meetod | Otspunkt | Kirjeldus |
-|---|---|---|
-| `GET` | `/api/articles` | Tagastab artiklid (`source_id`, `category_id`, `include_read=0\|1`, `read_later=0\|1`). |
-| `POST` | `/api/articles/<id>/open` | Märgib artikli avatuks (`is_opened = 1`), loetuks ja registreerib seadmetüübi. |
-| `POST` | `/api/articles/<id>/read` | Märgib üksiku artikli loetuks või lugemata olekusse (`{ is_read: true\|false }`). |
-| `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false }`). |
-| `POST` | `/api/articles/read-batch` | Märgib artiklite massiivi loetuks (kasutusel kerimisel). |
-| `POST` | `/api/articles/read-all` | Märgib kõik või kindla allika artiklid loetuks (`?source_id=<id>`). |
-| `POST` | `/api/refresh` | Käivitab väliste allikate kraapimise taustalõimes (päisenupust või kiirklahviga `r`). |
-| `GET` | `/api/refresh/status` | Tagastab hetkel käimasoleva taustauuenduse staatuse (`{ is_refreshing: true\|false }`). |
-
----
-
-## 6. Andmebaasi Struktuur
-
-### Tabel `users`
+#### Tabel `users`
 * `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 * `username` (TEXT UNIQUE NOT NULL)
 * `password_hash` (TEXT NOT NULL)
 * `email` (TEXT)
 * `is_admin` (INTEGER DEFAULT 0)
+* `total_scrolled_count` (INTEGER DEFAULT 0) – eluaegne sirvitud uudiste loendur.
+* `total_opened_count` (INTEGER DEFAULT 0) – eluaegne avatud lugude loendur.
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
-* `device_mobile_count` (INTEGER DEFAULT 0)
-* `device_desktop_count` (INTEGER DEFAULT 0)
 
-### Tabel `categories`
+#### Tabel `categories`
 * `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 * `user_id` (INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE)
 * `name` (TEXT NOT NULL)
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 * *Unikaalsus:* `UNIQUE(user_id, name)`
 
-### Tabel `sources`
+#### Tabel `sources`
 * `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 * `user_id` (INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE)
 * `name` (TEXT NOT NULL)
@@ -215,10 +251,13 @@ Avaneb päise kasutajanupule vajutades:
 * `logo_url` (TEXT)
 * `category_id` (INTEGER REFERENCES categories(id) ON DELETE SET NULL)
 * `last_polled_at` (DATETIME)
+* `total_articles_count` (INTEGER DEFAULT 0) – eluaegne lisandunud artiklite loendur.
+* `total_opened_count` (INTEGER DEFAULT 0) – eluaegne avatud artiklite loendur.
+* `total_read_count` (INTEGER DEFAULT 0) – eluaegne loetuks märgitud artiklite loendur.
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 * *Unikaalsus:* `UNIQUE(user_id, url)`
 
-### Tabel `articles`
+#### Tabel `articles`
 * `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 * `source_id` (INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE)
 * `title` (TEXT NOT NULL)
@@ -231,7 +270,14 @@ Avaneb päise kasutajanupule vajutades:
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 * *Unikaalsus:* `UNIQUE(source_id, url)`
 
-### Tabel `password_resets`
+#### Tabel `keyword_filters`
+* `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
+* `user_id` (INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE)
+* `keyword` (TEXT NOT NULL)
+* `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
+* *Unikaalsus:* `UNIQUE(user_id, keyword)`
+
+#### Tabel `password_resets`
 * `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 * `user_id` (INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE)
 * `token_hash` (TEXT NOT NULL)
@@ -239,7 +285,7 @@ Avaneb päise kasutajanupule vajutades:
 * `used_at` (DATETIME)
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 
-### Andmebaasi Indeksid (Performance & Kiirpärimine)
+### 6.3. Andmebaasi Indeksid
 * `idx_categories_user` – `categories(user_id)`
 * `idx_categories_user_name` – `categories(user_id, name COLLATE NOCASE)`
 * `idx_sources_user` – `sources(user_id)`
@@ -253,157 +299,158 @@ Avaneb päise kasutajanupule vajutades:
 * `idx_users_username_nocase` – `users(username COLLATE NOCASE)`
 * `idx_password_resets_token` – `password_resets(token_hash)`
 * `idx_password_resets_user` – `password_resets(user_id)`
+* `idx_keyword_filters_user` – `keyword_filters(user_id)`
 
 ---
 
-## 7. Andmebaasi Arhitektuur ja Pilveintegratsioon (SQLite & Turso)
+## 7. REST API ja MCP Serveri Spetsifikatsioon
 
-Lugeja kasutab **hübriidset andmebaasilahendust**, mis võimaldab rakendust käivitada sujuvalt nii kohalikus masinas kui ka pilveteenustes (nt Render.com):
-
-### 7.1. Automaatne andmebaasi valik
-* **Kohalik režiim (vaikimisi):** Kui keskkonnamuutujat `TURSO_DATABASE_URL` ei ole määratud, kasutatakse kohalikku faili `lugeja.db` Pythoni standardse `sqlite3` mooduli kaudu. Ühendustele rakendatakse automaatselt `PRAGMA journal_mode = WAL` ja `PRAGMA foreign_keys = ON`, mis tagab paralleelsed mittelukustuvad lugemised taustauuenduste ajal.
-* **Pilverežiim (Turso):** Kui `TURSO_DATABASE_URL` ja `TURSO_AUTH_TOKEN` on määratud, suhtleb rakendus otse Turso pilve-SQLite andmebaasiga ametliku HTTPS Pipeline API kaudu (`/v2/pipeline`).
-
-### 7.2. Miks Turso pilves (Render.com) vajalik on?
-* Render.com tasuta plaanidel on ajutine kettasüsteem (*ephemeral storage*), mis lähtestatakse iga uue koodiversiooni paigaldamisel (*deploy*) või serveri unest ärkamisel.
-* Turso pilve-SQLite tagab andmete (kasutajad, allikad, kategooriad, loetud staatused ja järjehoidjad) püsiva säilimise sõltumata serveri unetsüklitest või koodiuuendustest.
-
-### 7.3. Koodi ühilduvuskiht (`TursoHttpClient` ja `TursoCursor`)
-Failis `lugeja.py` on implementeeritud kergekaaluline ja stabiilne HTTP klient Turso ametliku `/v2/pipeline` otspunktiga suhtlemiseks:
-* **Miks mitte `libsql-python` teek?** LibSQL-i C/Rust teegis esineb teadaolev viga (GitHub Issue #113), kus kaugühenduse voog ja kursorid võivad mitmelõimelises keskkonnas või puhverserverite taga hanguda. Turso HTTP Pipeline kasutab standardset HTTPS-i (`requests` teek), toetab rangeid ajalõppe (`timeout=15s`) ja ei hangu kunagi.
-* **`LibsqlRow`:** Tagab tõstutundetu veergude lugemise, indeksi järgi lugemise, turvalise `.get()` meetodi ning sõnastikuks teisendamise.
-* **`TursoCursor` ja `TursoHttpClient`:** Pakuvad standardse `sqlite3` API-ga identseid meetodeid (`cursor()`, `execute()`, `executemany()`, `fetchone()`, `fetchall()`, `commit()`, `close()`).
-* **Veakindlus ja `RETURNING id`:** Haldab ohutult tehingute olekuid ning kasutab `RETURNING id` lauseid uute kirjete ID-de koheseks kättesaamiseks.
-* **HTTP ühenduste bassein (Connection Pooling):** Kasutab lõimepõhist `requests.Session` seanssi (`threading.local()`) koos `requests.adapters.HTTPAdapter` ühenduste basseiniga. See hoiab HTTPS ühenduse Turso pilveserveriga avatuna (*HTTP Keep-Alive*), elimineerides korduvad TCP ja TLS 1.3 kätlused ning kiirendades andmebaasipäringuid 50–150 ms võrra iga päringu kohta.
-
----
-
-## 8. Progressive Web App (PWA) ja Offline Arhitektuur
-
-### 8.1. Service Worker ja vahemälustrateegiad (`/sw.js`)
-Service Worker tagab välkkiire avanemise ja võrguühenduseta toe:
-1. **App Shell (Cache First):**
-   * Rakenduse tuumikfailid (`/`, CSS, JS, manifest, ikoonid) vahemälustatakse paigaldamisel (`lugeja-shell-v22`).
-   * Staatilised failid (`style.css`, `app.js`) kasutavad HTML-is dünaamilist versiooniparameetrit (`?v=22`), mis tagab uute koodiversioonide paigaldamisel vahemälu kohese värskendamise.
-   * Lehe avamisel tagastatakse need koheselt lokaalsest vahemälust.
-2. **API andmed (Network First with Cache Fallback & No-Cache päised):**
-   * Server (`lugeja.py`) tagastab kõigile `/api/` otspunktidele `Cache-Control: no-cache, no-store, must-revalidate, max-age=0` päised.
-   * Service Worker ja kliendi Fetch API sooritavad päringud `cache: 'no-store'` režiimis ja ajatempliga, välistades vananenud loendurite kuvamise.
-   * Võrguühenduse puudumisel (*offline*) tagastatakse vahemälust viimati edukalt laaditud andmed (`lugeja-data`).
-3. **Staatilised ressursid (Stale-While-Revalidate):**
-   * Pildid ja ikoonid kuvatakse koheselt vahemälust ning uuendatakse taustal.
-
-### 8.2. Web App Manifest ja Ikoonid
-* `/manifest.json` määrab: `display: "standalone"`, `start_url: "/"`, `theme_color: "#0F1511"`, `background_color: "#0F1511"`.
-* Ikoonid kataloogis `static/icons/`:
-  * `icon-192.png` ja `icon-512.png` (standardne töölaua ja mobiili avaekraan).
-  * `icon-maskable-192.png` ja `icon-maskable-512.png` (Androidi adaptiivsed ikoonid).
-  * `apple-touch-icon.png` (iOS Safari jaoks).
-
----
-
-## 9. Paigaldamine ja Arendusjuhised
-
-### 9.1. Virtuaalkeskkonna loomine ja sõltuvused
-```bash
-# Virtuaalkeskkonna loomine
-python3 -m venv .venv
-source .venv/bin/activate
-
-# Sõltuvuste paigaldamine
-pip install -r requirements.txt
-```
-
-### 9.2. Rakenduse käivitamine kohapeal
-```bash
-python3 lugeja.py
-```
-Rakendus on kättesaadav aadressil: `http://127.0.0.1:5000`
-
-### 9.3. Keskkonnamuutujad
-| Muutuja | Vaikimisi | Kirjeldus |
+### 7.1. Autentimine ja Kasutajahaldus
+| Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
-| `TURSO_DATABASE_URL` | *puudub* | Turso andmebaasi aadress (nt `libsql://lugeja-org.turso.io`). Vajalik tootmises. |
-| `TURSO_AUTH_TOKEN` | *puudub* | Turso andmebaasi autentimistoken. Vajalik tootmises. |
-| `SECRET_KEY` | *dünaamiline `secrets.token_hex(32)`* | Flaski seansiküpsiste krüptovõti (soovitatav määrata püsivaks tootmises). |
-| `PORT` | `5000` | Veebiserveri kuulamise port. |
-| `APP_URL` | *puudub* | Rakenduse avalik baas-URL parooli taastamise linkide jaoks. |
-| `ALLOWED_HOSTS` | *puudub* | Komaga eraldatud lubatud Host-päiste loend Host Header Injection rünnete tõkestamiseks. |
-| `TRUST_CLOUDFLARE` | `false` | Cloudflare'i `CF-Connecting-IP` päise usaldamine kiiruspiirangutes (`true`/`false`). |
-| `TRUST_PROXY` | `false` (Renderis automaatselt `true`) | Pöördpuhverserveri `X-Forwarded-For` päise usaldamine kiiruspiirangutes. |
-| `SESSION_COOKIE_SECURE` | *automaatne Renderis / HTTPS keskkonnas* | Määrab HttpOnly seansiküpsisele `Secure` lipu. |
-| `SMTP_HOST` | *puudub* | SMTP serveri aadress parooli taastamise kirjade saatmiseks (puudumisel logitakse link konsooli). |
-| `SMTP_PORT` | `587` | SMTP port (587 TLS jaoks, 465 SSL jaoks). |
-| `SMTP_USER` | *puudub* | SMTP kasutajanimi / e-post. |
-| `SMTP_PASSWORD` | *puudub* | SMTP salasõna / rakenduse parool. |
-| `SMTP_FROM` | `SMTP_USER` / `noreply@lugeja.app` | Saatja aadress e-kirjades. |
-| `SMTP_TLS` | `true` | Kasutatakse STARTTLS krüpteeringut (`true`/`false`). |
-| `SMTP_SSL` | `false` | Kasutatakse otsest SSL ühendust pordil 465 (`true`/`false`). |
+| `GET` | `/api/auth/me` | Kontrollib praeguse kasutaja seansi olekut, kasutajanime ja admini staatust. |
+| `POST` | `/api/auth/register` | Registreerib uue kasutaja (esimene registreeruja saab automaatselt adminiks). |
+| `POST` | `/api/auth/login` | Logib kasutaja sisse ja seab püsiva HttpOnly seansiküpsise (`lugeja_session`). |
+| `POST` | `/api/auth/logout` | Lõpetab kasutaja seansi. |
+| `POST` | `/api/auth/delete-account` | Kustutab kasutajakonto ja kõik sellega seotud andmed (admini konto on kaitstud 403 veaga). |
+| `POST` | `/api/auth/forgot-password` | Algatab parooli taastamise (genereerib ühekordse tokeni ja saadab e-kirja lingiga). |
+| `POST` | `/api/auth/reset-password` | Kinnitab parooli taastamise kehtiva tokeni alusel ja määrab uue salasõna. |
+| `PUT` | `/api/user/email` | Uuendab või määrab sisselogitud kasutaja e-posti aadressi profiiliaknas. |
+| `GET` | `/api/user/stats` | Tagastab konto vanuse, avatud lood (`opened_count`), sirvitud uudised ning aktiivseima ja loetuima allika. |
 
-### 9.4. Paigaldamine Renderis ja Tursos (Tootmiskeskkond)
-1. **Turso andmebaas:**
-   * Loo andmebaas: `turso db create lugeja`
-   * Hangi URL: `turso db show lugeja --url`
-   * Loo autentimistoken: `turso db tokens create lugeja`
-2. **Render.com Web Service:**
+### 7.2. Allikad, Kategooriad ja Tellimused
+| Meetod | Otspunkt | Kirjeldus |
+|---|---|---|
+| `GET` | `/api/sources` | Tagastab kasutaja andmeallikad koos lugemata uudiste arvu ja kategooriaga. |
+| `POST` | `/api/sources` | Lisab uue andmeallika (URL, nimi, valikuline `category_id`). Tõmbab 20 viimast lugu. |
+| `PUT` | `/api/sources/<id>` | Uuendab andmeallika nime, URL-i ja kategooriat. |
+| `DELETE` | `/api/sources/<id>` | Eemaldab andmeallika ja sellega seotud artiklid. |
+| `GET` | `/api/categories` | Tagastab kasutaja kategooriad koos allikate arvuga. |
+| `POST` | `/api/categories` | Loob uue kategooria (`{ "name": "Uudised" }`). |
+| `PUT` | `/api/categories/<id>` | Muudab olemasoleva kategooria nime. |
+| `DELETE` | `/api/categories/<id>` | Kustutab kategooria (selle allikad liiguvad kategooriata allikateks). |
+| `GET` | `/api/export/opml` | Genereerib ja laadib alla kasutaja tellimused OPML 2.0 XML failina. |
+| `POST` | `/api/import/opml` | Impordib tellimused ja kategooriad OPML failist ning käivitab taustauuenduse (iga uue allika kohta laaditakse 20 viimast uudist). |
+
+### 7.3. Pealkirjade Märksõnafiltrid (Keyword Filters)
+| Meetod | Otspunkt | Kirjeldus |
+|---|---|---|
+| `GET` | `/api/filters/keywords` | Tagastab sisselogitud kasutaja aktiivsed märksõnafiltrid. |
+| `POST` | `/api/filters/keywords` | Lisab uue ignoreeritava märksõna (`{ "keyword": "..." }`, max 80 märki, limiit 50). |
+| `DELETE` | `/api/filters/keywords/<id>` | Kustutab märksõnafiltri identifikaatori järgi. |
+
+### 7.4. Artiklid ja Uudistevoog
+| Meetod | Otspunkt | Kirjeldus |
+|---|---|---|
+| `GET` | `/api/articles` | Tagastab artiklid (`source_id`, `category_id`, `include_read=0\|1`, `read_later=0\|1`). |
+| `POST` | `/api/articles/<id>/open` | Märgib artikli avatuks (`is_opened = 1`) ja loetuks. |
+| `POST` | `/api/articles/<id>/read` | Märgib üksiku artikli loetuks või lugemata olekusse (`{ is_read: true\|false }`). |
+| `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false }`). |
+| `POST` | `/api/articles/read-batch` | Märgib artiklite massiivi loetuks (kasutusel kerimisel, max 500 ID-d). |
+| `POST` | `/api/articles/read-all` | Märgib kõik või kindla allika artiklid loetuks (`?source_id=<id>`). |
+| `POST` | `/api/refresh` | Käivitab väliste allikate kraapimise taustalõimes (päisenupust või kiirklahviga `r`). |
+| `GET` | `/api/refresh/status` | Tagastab hetkel käimasoleva taustauuenduse staatuse (`{ is_refreshing: true\|false }`). |
+
+### 7.5. Model Context Protocol (MCP Server API)
+| Meetod | Otspunkt | Kirjeldus |
+|---|---|---|
+| `GET` | `/mcp` | MCP infoleht (HTML) ja teenuse olek (`?format=json`). |
+| `POST` | `/mcp` | Otsene JSON-RPC 2.0 päringu otspunkt (päring-vastus ilma SSE-ta). |
+| `GET` | `/mcp/sse` | MCP standardne Server-Sent Events (SSE) sündmuste voog. |
+| `POST` | `/mcp/messages?sessionId=<id>` | Kliendi JSON-RPC teadete vastuvõtt avatud SSE seansi jaoks. |
+
+#### MCP Tööriistade Spetsifikatsioon (12 tööriista):
+1. `get_unread_articles(limit=20, source_name=None, category_name=None, username=None)` — Hangi lugemata uudised (arvestab automaatselt kasutaja märksõnafiltreid).
+2. `get_read_later_articles(limit=20, username=None)` — Hangi "Loe hiljem" nimekirja kuuluvad artiklid.
+3. `search_articles(query, limit=20, include_read=True, username=None)` — Otsi artikleid pealkirja või URL-i järgi.
+4. `list_sources(username=None)` — Tellitud uudisallikate nimekiri koos lugemata artiklite arvuga ja kategooriaga.
+5. `list_categories(username=None)` — Kasutaja loodud kategooriate nimekiri koos allikate arvuga.
+6. `mark_article_read(article_id=None, article_url=None, is_read=True, username=None)` — Märgi artikkel loetuks või lugemata olekusse.
+7. `save_for_later(article_id=None, article_url=None, is_read_later=True, username=None)` — Lisa lugu "Loe hiljem" nimekirja või eemalda sealt.
+8. `add_feed_source(url, name=None, category_name=None, username=None)` — Telli uus RSS voog või veebileht ja laadi 20 viimast lugu.
+9. `get_user_stats(username=None)` — Kasutaja lugemisstatistika koondvaade (tellitud, kategooriad, sirvitud, avatud lood, aktiivseim ja loetuim allikas).
+10. `get_keyword_filters(username=None)` — Kasutaja aktiivsed pealkirjade märksõnafiltrid.
+11. `add_keyword_filter(keyword, username=None)` — Lisa uus märksõnafilter (max 80 märki).
+12. `delete_keyword_filter(filter_id=None, keyword=None, username=None)` — Eemalda märksõnafilter.
+
+---
+
+## 8. Samm-sammuline Taasloomise Juhend (Recreation Runbook)
+
+Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI agent järgima järgmist sammude järjestust:
+
+1. **Keskkond ja Sõltuvused:**
+   - Loo fail `requirements.txt` järgmiste pakettidega: `flask>=3.0.0`, `requests>=2.31.0`, `feedparser>=6.0.10`, `beautifulsoup4>=4.12.0`, `gunicorn>=21.0.0`, `defusedxml>=0.7.1`, `python-dotenv>=1.0.0`.
+   - Loo virtuaalkeskkond `.venv` ja paigalda paketid.
+2. **Voogude Parsimise ja Kraapimise Mootor (`parser.py`):**
+   - Loo `is_safe_url(url)` funktsioon DNS kontrolliga (blokeeri RFC 1918, loopback, multisaated).
+   - Loo `safe_http_get(url)` voogedastusega (max 8 MB limiit, ajalõpp 7–10 s).
+   - Implementeeri RSS/Atom parsimine ja HTML veebikraapimine BeautifulSoup4 abil koos `Europe/Tallinn` ajavööndi teisendamisega.
+3. **Andmebaasikiht ja Server (`lugeja.py`):**
+   - Implementeeri `TursoHttpClient`, `TursoCursor` ja `LibsqlRow` koos `requests.Session` ühenduste basseiniga.
+   - Loo `init_db()` funktsioon tabelite (`users`, `categories`, `sources`, `articles`, `keyword_filters`, `password_resets`) ja indeksite initsialiseerimiseks.
+   - Implementeeri seansipõhine autentimine, paroolide räsimine PBKDF2 abil ja parooli taastamine tokeniga.
+   - Implementeeri taustalõim `background_scheduler()` allikate perioodiliseks pärimiseks `ThreadPoolExecutor` abil (kuni 12 paralleelset lõime).
+4. **Model Context Protocol Server (`mcp_service.py`):**
+   - Implementeeri JSON-RPC 2.0 protokoll (`initialize`, `ping`, `tools/list`, `tools/call`).
+   - Implementeeri 12 tööriista koos `resolve_user()` kasutaja eraldatusega.
+   - Loo SSE sündmuste voog (`GET /mcp/sse`), teadete otspunkt (`POST /mcp/messages`) ja otsene JSON-RPC (`POST /mcp`).
+   - Lisa `MCP_API_KEY` autentimise kontroll `secrets.compare_digest` funktsiooniga.
+5. **Kasutajaliides (Frontend):**
+   - Loo `templates/index.html` Jinja2 mall semantilise struktuuri, modaalakende ja ligipääsetavusega.
+   - Loo `static/css/style.css` Material Design 3 disainisüsteemi tokenite, tonaalsete konteinerite ja responsiivse paigutusega.
+   - Loo `static/js/app.js` uudisvoo renderdamise, kerimisel loetuks märkimise, marquee ja sünkroonimisega.
+6. **PWA ja Offline Tugi:**
+   - Loo `static/manifest.json` ja ikoonid kataloogis `static/icons/`.
+   - Loo `static/sw.js` App Shell ja andmete vahemälustrateegiatega.
+7. **Verifitseerimine:**
+   - Käivita `.venv/bin/python -m py_compile lugeja.py mcp_service.py parser.py`.
+   - Käivita testserver `.venv/bin/python lugeja.py` ja kontrolli kõiki otspunkte.
+
+---
+
+## 9. Paigaldamine ja Pilvekeskkond (Render.com + Turso)
+
+### 9.1. Turso Pilve-SQLite Seadistamine (turso.tech)
+1. Loo tasuta konto aadressil [turso.tech](https://turso.tech).
+2. Loo andmebaas ja genereeri püsiv autentimistoken:
+   ```bash
+   turso db create lugeja
+   turso db show lugeja --url
+   # URL on kujul: libsql://lugeja-[sinu-tiim].turso.io
+   turso db tokens create lugeja
+   ```
+
+### 9.2. Render.com Web Service Seadistamine
+1. Loo tasuta konto aadressil [render.com](https://render.com) ja ühenda oma Git repositoorium.
+2. Vali **New +** -> **Web Service**.
+3. Seadista parameetrid:
+   * **Runtime:** `Python 3`
    * **Build Command:** `pip install -r requirements.txt`
    * **Start Command:** `gunicorn lugeja:app`
-   * **Environment Variables:**
-     * `TURSO_DATABASE_URL` = `<turso_url>`
-     * `TURSO_AUTH_TOKEN` = `<turso_token>`
-     * `SECRET_KEY` = `<suvaline_pikk_turvavõti>`
-     * `SMTP_HOST` = `smtp.gmail.com`
-     * `SMTP_PORT` = `587`
-     * `SMTP_USER` = `<sinu_email@gmail.com>`
-     * `SMTP_PASSWORD` = `<16_kohaline_rakenduse_parool>`
-     * `SMTP_FROM` = `<sinu_email@gmail.com>`
-     * `SMTP_TLS` = `true`
+4. Lisa keskkonnamuutujad (**Environment Variables**):
+
+| Muutuja | Kohustuslik | Kirjeldus / Näidisväärtus |
+| :--- | :--- | :--- |
+| `TURSO_DATABASE_URL` | Jah (pilves) | Turso andmebaasi URL (`libsql://lugeja-[tiim].turso.io`). |
+| `TURSO_AUTH_TOKEN` | Jah (pilves) | Turso autentimistoken. |
+| `SECRET_KEY` | Jah (pilves) | Pikk juhuslik turvavõti seansiküpsiste krüpteerimiseks. |
+| `MCP_API_KEY` | Ei | Valikuline turvavõti MCP serveri kaitseks üle avaliku interneti. |
+| `APP_URL` | Ei | Rakenduse avalik baas-URL parooli taastamise linkide jaoks (nt `https://lugeja.onrender.com`). |
+| `ALLOWED_HOSTS` | Ei | Komaga eraldatud lubatud Host-päiste loend Host Header Injection tõkestamiseks. |
+| `SMTP_HOST` | Ei | SMTP serveri aadress paroolitaaste meilide saatmiseks (nt `smtp.gmail.com`). |
+| `SMTP_PORT` | Ei | SMTP port (tavaliselt `587`). |
+| `SMTP_USER` | Ei | SMTP kasutajanimi / e-post. |
+| `SMTP_PASSWORD` | Ei | SMTP parool / Google App Password. |
+| `SMTP_FROM` | Ei | Saatja aadress e-kirjades. |
+| `SMTP_TLS` | Ei | STARTTLS krüpteering (`true`). |
 
 ---
 
-## 10. Turvalisus ja Töökindlus (Security & Robustness)
+## 10. Agendi Piirangud ja Kokkulepped (Agent Boundaries)
 
-Rakenduses on koodiauditi käigus juurutatud mitmetasandiline turva- ja stabiilsusarhitektuur:
-
-### 10.1. Päringute valideerimine ja SSRF kaitse (`parser.is_safe_url`)
-* Veebikraapimisel ja RSS-allikate lisamisel valideeritakse URL-i sihtkoht DNS-tasemel enne võrguühenduse loomist.
-* **Täielikult blokeeritud:**
-  * Privaatsed võrguaadressid (RFC 1918: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`).
-  * Kohalikud tagasisideaadressid (loopback: `127.0.0.1`, `::1`, `localhost`).
-  * Link-local ja multisaate aadressid (`169.254.0.0/16`, `224.0.0.0/4`).
-  * Pilveteenuste sisemised metainfo otspunktid (`metadata.google.internal`, AWS/GCP `instance-data`).
-
-### 10.2. Mälukaitse ja teenusetõkestusrünnete (DoS) vältimine (`parser.safe_http_get`)
-* **Vastuse mahupiirang:** Välisallikate allalaadimisel on kehtestatud range 8 MB ülempiir (`MAX_RESPONSE_BYTES`). Üle 8 MB vastused katkestatakse koheselt, vältides serveri mälu (RAM) ammendumist.
-* **Voogedastusega lugemine:** Andmed loetakse 32 KB tükkidena (`stream=True`), hoides mälukasutuse minimaalsena.
-* **Ajalõpud:** Rangelt piiratud päringuajalõpp (7 sekundit tavalisel pärimisel, 10 sekundit avastamisel).
-
-### 10.3. Turvaline XML parsimine (XXE kaitse)
-* OPML failide importimisel kasutatakse turvalist `defusedxml.ElementTree` parserit, mis kaitseb XML External Entity (XXE), XML Entity Expansion ("Billion Laughs") ja DTD rünnete eest.
-* Täiendavalt kontrollitakse enne parsimist faili toorandmetes `<!ENTITY` ja `<!DOCTYPE` deklaratsioone ning faili maksimaalne maht on piiratud 10 MB-ga.
-
-### 10.4. Seansiturvalisus, turvapäised ja krüptograafia
-* **HTTP Turvapäised:** Rakenduses on seadistatud range `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` ja `Referrer-Policy: strict-origin-when-cross-origin`.
-* **Küpsiste lipud:** `SESSION_COOKIE_HTTPONLY = True` (kaitse XSS rünnakute vastu) ja `SESSION_COOKIE_SAMESITE = 'Lax'` (CSRF leevendus). `SESSION_COOKIE_SECURE` lülitatakse automaatselt sisse Renderi pilvekeskkonnas (`RENDER` keskkonnamuutuja olemasolul) või kui `SESSION_COOKIE_SECURE=true`, samas kui lokaalsel arendusel lubatakse turvalist seansi hoidmist üle HTTP ilma brauseripoolse küpsiste hülgamiseta.
-* **Paroolide räsimine ja poliitika:** Kasutatakse standardset `werkzeug.security` (PBKDF2/scrypt) soolaga räsimist minimaalse pikkusega 8 tähemärki.
-* **Seansside tühistamine (Session Revocation):** Parooli muutmisel valideeritakse igal päringul kasutaja parooli räsi versioon (`pwd_version`), muutes kõik varasemad seansid teistes seadmetes koheselt kehtetuks.
-* **Püsiv turvavõti mitme töötajaga serveris:** Kui `SECRET_KEY` pole määratud, salvestatakse genereeritud võti faili `.secret_key`, tagades mitme Gunicorni töölõime vahel seansside stabiilse säilimise.
-
-### 10.5. Salvestatud XSS ja Host Header Injection tõkestamine
-* **URL-ide range puhastamine (Sanitization):** Kõik RSS-voogudest ja kraapimisest hangitud artiklite ning piltide lingid valideeritakse nii backendis (`parser.py`) kui ka frontendis (`sanitizeUrl` ja `sanitizeImageUrl`), lubades ainult `http://` ja `https://` protokolle ning blokeerides `javascript:` ja teised potentsiaalselt ohtlikud skeemid.
-* **Usaldusväärne baas-URL (Host Header Injection kaitse):** Parooli taastamislingid genereeritakse turvaliselt funktsiooniga `get_trusted_base_url()`, mis eelistab keskkonnamuutujat `APP_URL` ja valideerib päringu hosti lubatud domeenide loendi vastu.
-* **Päringute kiirusepiirang (Rate Limiting):** Sisselogimisel, registreerimisel ja parooli taastamisel rakendatakse IP-põhist kiirusepiirangut (5–10 katset minutis), hoides ära jõuründeid ja meilisüsteemi ülekoormamist.
-
-### 10.6. Andmebaasi terviklikkus ja rünnete ennetus
-* **Aatomilised transaktsioonid Turso pilves:** `TursoHttpClient.execute_transaction()` koondab mitmeosalised tehingud (nt konto kustutamine) ühte aatomilisse `BEGIN ... COMMIT` torujuhtmesse, tagades andmete terviklikkuse võrguhäirete korral.
-* **Parameetriseeritud päringud:** Kõik SQL päringud (nii kohalikus SQLite-is kui ka Turso Pipeline API-s) kasutavad parameetreid (`?`), välistades SQL-süstimise.
-* **Andmebaasivigade maskeerimine:** 500 veavastustes logitakse tehnilised vead turvaliselt serveripoolsesse logisse, kuvades kliendile üldise ja turvalise teate ilma andmebaasistruktuuri lekitamata.
-* **Päringumahtude piiramine:** Mass-loetuks märkimise otspunktis (`/api/articles/read-batch`) valideeritakse ID-d rangelt täisarvudeks ning piiratakse päring korraga kuni 500 ID-ga, vältides SQLite muutujate ülempiiri (`SQLITE_MAX_VARIABLE_NUMBER`) ületamist.
-* **SQLite WAL režiim:** Lokaalne režiim kasutab Write-Ahead Loggingut ja välisvõtmete kontrolle (`PRAGMA foreign_keys = ON`), tagades andmete terviklikkuse kaskaadkustutamisel.
-
-### 10.7. Parooli taastamise turvalisus (Password Recovery)
-* **Kasutajate loetlemise (User Enumeration) vältimine:** Otspunkt `/api/auth/forgot-password` tagastab alati identse üldise eduteate sõltumata sellest, kas kasutajanimi või e-post eksisteerib või kas kontol on e-posti aadress määratud.
-* **Tokeni räsimine andmebaasis:** Taastamislinkides kasutatavat 32-baidist turvalist koodi (`secrets.token_urlsafe(32)`) ei salvestata andmebaasis kunagi lihttekstina, vaid ainult SHA-256 räsi kujul (`token_hash`), kaitstes kasutajaid andmebaasi lekke korral.
-* **Ajaliselt piiratud kehtivus ja ühekordne kasutus:** Taastamislink aegub automaatselt 1 tunni möödumisel ning märgitakse pärast edukat paroolivahetust koheselt kasutatuks (`used_at = CURRENT_TIMESTAMP`), välistades korduskasutuse rünnakud (*replay attack*).
-* **SMTP arenduse fallback:** Kui keskkonnamuutujat `SMTP_HOST` pole seadistatud, prinditakse taastamislink selgelt serveri konsooli/terminali, vältides e-kirja saatmise tõrkeid kohalikus arenduses.
-
+* **Dokumentatsiooni Sünkroonsus:** Iga kord, kui lisatakse või muudetakse andmemudeleid, REST/MCP API otspunkte, keskkonnamuutujaid või arhitektuurilisi mustreid, **tuleb koheselt uuendada nii `README.md` kui ka `AGENTS.md`**.
+* **`README.md` Piirangud:** `README.md` peab jääma lühikeseks, inimestele suunatuks (eesmärk ~40–70 rida, rangelt alla 80 rea) ega tohi sisaldada koodisisest lekkeinfot (muutujate nimesid, DOM ID-sid, tehnilisi siseklasse). Kõik detailid kuuluvad eranditult faili `AGENTS.md`.
+* **Sõltuvuste Poliitika:** Ära lisa uusi kolmandate osapoolte teeke ilma otsese põhjenduseta. Eelista alati standardteeke (`sqlite3`, `zoneinfo`, `secrets`, `threading`).
+* **Koodistiil ja Ligipääsetavus:** Säilita puhas Vanilla JavaScript ja Vanilla CSS ilma raamistiketa (Tailwind, React, jQuery). CSS klassid peavad järgima M3 disainikeelt.
+* **Turvalisus:** Ära kunagi salvesta ega avalikusta paroole, API võtmeid ega tootmissaladusi dokumentatsioonis või repositooriumi failides.

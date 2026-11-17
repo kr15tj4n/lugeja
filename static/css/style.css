@@ -119,7 +119,6 @@
 html {
   -webkit-text-size-adjust: 100%;
   overscroll-behavior-y: none;
-  scrollbar-gutter: stable;
   color-scheme: dark;
 }
 
@@ -197,11 +196,13 @@ body {
   color: var(--md-sys-color-on-surface);
   border-radius: var(--md-sys-shape-corner-small);
   padding: 0.2rem 0.35rem 0.2rem 0.15rem;
-  transition: background-color 0.18s var(--md-sys-motion-standard);
+  background: transparent;
 }
 
-.app-brand:hover {
-  background: var(--md-sys-state-hover);
+.app-brand:hover,
+.app-brand:focus,
+.app-brand:active {
+  background: transparent;
 }
 
 .brand-logo {
@@ -1010,7 +1011,6 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  width: 100%;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -1673,10 +1673,6 @@ select.form-select option {
   background: var(--md-sys-color-surface-container-high);
 }
 
-#btnAddSourceImportOpml {
-  margin-right: auto;
-}
-
 /* Kinnituse modaalaken (M3 Confirmation Dialog) */
 .modal-dialog-confirm {
   max-width: 440px;
@@ -1874,12 +1870,146 @@ select.form-select option {
    ========================================================================== */
 
 @media (max-width: 900px) {
+  /* Lehe ülaosa paigutus: menüü liigub ekraani alaserva, eemaldame ülemise 64px päisetühiku */
+  .app-container {
+    padding-top: env(safe-area-inset-top, 0px) !important;
+  }
+
+  /* M3 Bottom App Bar / Navigation Bar mobiilis */
+  .top-bar {
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0 0.35rem env(safe-area-inset-bottom, 0px) 0.35rem !important;
+    border-bottom: none !important;
+    border-top: 1px solid var(--va-line) !important;
+    background: var(--md-sys-color-surface-container) !important;
+    z-index: 100 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-around !important;
+    box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.42) !important;
+    transition: transform 0.28s var(--md-sys-motion-standard) !important;
+    will-change: transform;
+  }
+
+  /* Sujuv peitmine ekraani alla kerimisel */
+  .top-bar.bar-hidden {
+    transform: translateY(calc(100% + 14px)) !important;
+  }
+
+  /* Laotame nuppude konteinerid otse ribale */
+  .top-bar-left,
+  .top-bar-right {
+    display: contents !important;
+  }
+
+  /* Peidame logo mobiili alumiselt menüüribalt */
+  .app-brand {
+    display: none !important;
+  }
+
+  /* Nuppude täpne järjekord kasutaja spetsifikatsiooni alusel */
+  .top-bar #btnToggleSidebar {
+    order: 1 !important;
+  }
+  .top-bar #btnToggleRead {
+    order: 2 !important;
+  }
+  .top-bar #btnMarkAllRead {
+    order: 3 !important;
+  }
+  .top-bar #btnRefresh {
+    order: 4 !important;
+  }
+  .top-bar #btnUserMenu {
+    order: 5 !important;
+  }
+  .top-bar #btnInstallPwa {
+    order: 6 !important;
+  }
+
+  /* Nupud võrdselt joondatud üle terve riba laiuse */
+  .top-bar .btn-icon-only,
+  .top-bar .btn-user-avatar {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    height: 42px !important;
+    max-height: 42px !important;
+    max-width: 56px !important;
+    margin: 0 auto !important;
+    border-radius: var(--md-sys-shape-corner-full) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border: none !important;
+    background: transparent;
+    color: var(--md-sys-color-on-surface-variant);
+    padding: 0 !important;
+  }
+
+  .top-bar .btn-icon-only:hover,
+  .top-bar .btn-icon-only:active {
+    background: var(--md-sys-state-hover);
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .top-bar .btn-icon-only svg {
+    width: 20px !important;
+    height: 20px !important;
+    flex-shrink: 0;
+  }
+
+  /* Kasutaja avatari nupp mobiiliribal */
+  .top-bar .btn-user-avatar {
+    background: transparent !important;
+    border: none !important;
+  }
+
+  .top-bar .btn-user-avatar .user-avatar-initial {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--md-sys-color-primary-container);
+    border: 1.5px solid rgba(139, 214, 158, 0.4);
+    color: var(--md-sys-color-on-primary-container);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-family: var(--va-mono);
+    font-weight: 600;
+  }
+
+  /* Aktiivsed nupud saavad M3 tonaalse tausta */
+  .top-bar #btnToggleRead.active,
+  .top-bar #btnToggleSidebar.active,
+  .top-bar #btnMarkAllRead.active {
+    background: var(--md-sys-color-primary-container) !important;
+    color: var(--md-sys-color-on-primary-container) !important;
+  }
+
+  .top-bar #btnToggleRead.active svg,
+  .top-bar #btnToggleSidebar.active svg,
+  .top-bar #btnMarkAllRead.active svg {
+    stroke: var(--md-sys-color-on-primary-container) !important;
+  }
+
   /* M3 Modal Navigation Drawer */
   .sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+    height: 100dvh !important;
     width: var(--sidebar-width) !important;
     transform: translateX(-100%);
     border-radius: 0 var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0;
     box-shadow: var(--md-sys-elevation-4);
+    z-index: 250 !important;
+    padding-top: max(0.65rem, env(safe-area-inset-top, 0px));
   }
 
   .sidebar.mobile-open {
@@ -1889,12 +2019,12 @@ select.form-select option {
   .sidebar-overlay {
     display: block;
     position: fixed;
-    top: var(--header-height);
-    bottom: 0;
+    top: 0 !important;
+    bottom: 0 !important;
     left: 0;
     right: 0;
     background: rgba(0, 0, 0, 0.65);
-    z-index: 90;
+    z-index: 240 !important;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s var(--md-sys-motion-standard);
@@ -1921,7 +2051,20 @@ select.form-select option {
 
   .feed-container.has-empty-state,
   .feed-container:has(.empty-state) {
-    padding-bottom: 1.5rem;
+    padding-bottom: calc(75px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Kerimise nool üles (FAB) asetseb mugavalt alumise menüüriba kohal */
+  .btn-scroll-top {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+    right: calc(1rem + env(safe-area-inset-right, 0px)) !important;
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  /* Teated (toast) asetsevad samuti mugavalt menüüriba kohal */
+  .toast-container {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .source-group {
@@ -2411,103 +2554,168 @@ select.form-select option {
   flex-shrink: 0;
 }
 
-/* Seadmete kasutusriba (Mobiil vs Arvuti) */
-.user-device-usage-card {
+/* Kasutaja pealkirjade filtri sektsioon (Keyword filters) */
+.keyword-filters-section {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding: 0.75rem 0.85rem;
-  background: var(--md-sys-color-surface-container-high);
-  border: 1px solid rgba(138, 147, 139, 0.14);
-  border-radius: var(--md-sys-shape-corner-medium);
-  transition: all 0.25s var(--md-sys-motion-standard);
-  --mob-pct: 50%;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(64, 73, 66, 0.55);
 }
 
-.user-device-usage-card:hover {
-  background: var(--md-sys-color-surface-container-highest);
-  border-color: rgba(138, 147, 139, 0.28);
-}
-
-.user-device-usage-header {
+.keyword-filters-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.device-stat-side {
-  display: flex;
+.keyword-filters-title-row {
+  display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.78rem;
-  color: var(--md-sys-color-on-surface);
-}
-
-.device-stat-side .device-icon {
-  flex-shrink: 0;
-  color: var(--md-sys-color-primary);
-}
-
-.device-stat-side .device-name {
-  font-weight: 500;
-  color: var(--md-sys-color-on-surface);
-}
-
-.device-stat-side .device-percent {
-  font-family: var(--va-mono);
+  font-family: var(--va-sans);
   font-size: 0.75rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.keyword-filters-badge {
+  font-family: var(--va-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
   color: var(--md-sys-color-primary);
-}
-
-.user-device-bar-track {
-  height: 8px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(139, 214, 158, 0.12);
+  padding: 0.12rem 0.55rem;
   border-radius: var(--md-sys-shape-corner-full);
-  overflow: hidden;
-  position: relative;
+}
+
+.keyword-filters-desc {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
+  margin: 0;
+}
+
+.keyword-add-form {
+  display: flex;
+  gap: 0.5rem;
   width: 100%;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-  transition: background 0.45s ease, box-shadow 0.45s ease;
 }
 
-/* Sujuv värvide üleminek ribal (kui mobiil juhib) */
-.user-device-usage-card.dominant-mobile .user-device-bar-track {
-  background: linear-gradient(
-    90deg,
-    var(--md-sys-color-primary-seed) 0%,
-    rgba(53, 141, 77, 0.85) calc(var(--mob-pct, 50%) - 20%),
-    rgba(53, 141, 77, 0.45) var(--mob-pct, 50%),
-    rgba(53, 141, 77, 0.16) calc(var(--mob-pct, 50%) + 18%),
-    rgba(255, 255, 255, 0.07) calc(var(--mob-pct, 50%) + 35%),
-    rgba(255, 255, 255, 0.06) 100%
-  );
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 5px rgba(53, 141, 77, 0.12);
+.keyword-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  font-size: 0.84rem;
+  padding: 0.45rem 0.85rem;
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(64, 73, 66, 0.65);
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-on-surface);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-/* Sujuv värvide üleminek ribal (kui arvuti juhib) */
-.user-device-usage-card.dominant-desktop .user-device-bar-track {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(255, 255, 255, 0.07) calc(var(--mob-pct, 50%) - 35%),
-    rgba(53, 141, 77, 0.16) calc(var(--mob-pct, 50%) - 18%),
-    rgba(53, 141, 77, 0.45) var(--mob-pct, 50%),
-    rgba(53, 141, 77, 0.85) calc(var(--mob-pct, 50%) + 20%),
-    var(--md-sys-color-primary-seed) 100%
-  );
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 5px rgba(53, 141, 77, 0.12);
+.keyword-input:focus {
+  outline: none;
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 2px rgba(139, 214, 158, 0.2);
 }
 
-/* Kui kasutus on võrdne */
-.user-device-usage-card.dominant-equal .user-device-bar-track {
-  background: linear-gradient(
-    90deg,
-    rgba(53, 141, 77, 0.7) 0%,
-    var(--md-sys-color-primary-seed) 50%,
-    rgba(53, 141, 77, 0.7) 100%
-  );
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 5px rgba(53, 141, 77, 0.10);
+.btn-keyword-add {
+  height: 38px;
+  padding: 0 0.95rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  gap: 0.35rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  flex-shrink: 0;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition-fast), transform 0.1s ease;
+}
+
+.btn-keyword-add:hover {
+  background: #1c6634;
+}
+
+.btn-keyword-add:active {
+  transform: scale(0.98);
+}
+
+.btn-keyword-add:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.keyword-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-height: 28px;
+  align-items: center;
+}
+
+.keyword-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(64, 73, 66, 0.7);
+  border-radius: var(--md-sys-shape-corner-full);
+  padding: 0.25rem 0.55rem 0.25rem 0.75rem;
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.2;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.keyword-chip:hover {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.keyword-chip-text {
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.keyword-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.keyword-chip-remove:hover {
+  color: #FF8585;
+  background: rgba(255, 99, 99, 0.15);
+}
+
+.keyword-empty-hint {
+  font-size: 0.76rem;
+  color: var(--md-sys-color-on-surface-variant);
+  font-style: italic;
+  padding: 0.2rem 0;
 }
 
 .user-menu-actions {
@@ -2515,6 +2723,49 @@ select.form-select option {
   flex-direction: column;
   gap: 0.75rem;
   width: 100%;
+}
+
+.btn-profile-refresh {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.72rem 1rem;
+  font-size: 0.84rem;
+  font-weight: 500;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid rgba(138, 147, 139, 0.22);
+  transition: all 0.15s var(--md-sys-motion-standard);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.btn-profile-refresh:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  color: #FFFFFF;
+  border-color: rgba(138, 147, 139, 0.4);
+}
+
+.btn-profile-refresh .profile-refresh-icon {
+  color: var(--md-sys-color-primary);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.btn-profile-refresh.loading {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+  pointer-events: none;
+}
+
+.btn-profile-refresh.loading .profile-refresh-icon {
+  animation: spin 0.8s linear infinite;
+  color: var(--md-sys-color-on-primary-container);
+  stroke: var(--md-sys-color-on-primary-container);
 }
 
 .user-actions-row {
@@ -2555,6 +2806,11 @@ select.form-select option {
 }
 
 @media (max-width: 480px) {
+  .btn-profile-refresh {
+    padding: 0.62rem 0.75rem;
+    font-size: 0.78rem;
+  }
+
   .user-actions-row {
     gap: 0.35rem;
   }

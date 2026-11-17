@@ -81,7 +81,7 @@
         </svg>
       </button>
 
-      <button class="btn btn-secondary btn-icon-only" id="btnRefresh" title="Uuenda uudisvoogu kohe" aria-label="Uuenda uudisvoogu kohe">
+      <button class="btn btn-secondary btn-icon-only" id="btnRefresh" title="Värskenda kohe" aria-label="Värskenda kohe">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
           id="refreshIcon">
           <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
@@ -234,14 +234,6 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" id="btnCancelAddSource">Loobu</button>
-          <button type="button" class="btn btn-secondary" id="btnAddSourceImportOpml" title="Impordi tellimused OPML failist">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-            <span>Impordi OPML</span>
-          </button>
           <button type="submit" class="btn btn-primary" id="btnSubmitSource">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="20 6 9 17 4 12"></polyline>
@@ -596,33 +588,46 @@
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- Seadmete kasutus (Mobiil vs Arvuti) graafiline riba -->
-          <div class="user-device-usage-card dominant-equal" id="userDeviceUsageCard">
-            <div class="user-device-usage-header">
-              <div class="device-stat-side device-stat-mobile" id="deviceStatMobile">
-                <svg class="device-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                  <line x1="12" y1="18" x2="12.01" y2="18"></line>
-                </svg>
-                <span class="device-name">Mobiil</span>
-                <span class="device-percent" id="deviceMobilePercent">50%</span>
-              </div>
-              <div class="device-stat-side device-stat-desktop" id="deviceStatDesktop">
-                <span class="device-percent" id="deviceDesktopPercent">50%</span>
-                <span class="device-name">Arvuti</span>
-                <svg class="device-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                  <line x1="8" y1="21" x2="16" y2="21"></line>
-                  <line x1="12" y1="17" x2="12" y2="21"></line>
-                </svg>
-              </div>
+        <!-- Pealkirjade filter (märksõnade välistamine voost) -->
+        <div class="user-profile-section keyword-filters-section" id="keywordFiltersSection">
+          <div class="keyword-filters-header">
+            <div class="keyword-filters-title-row">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span class="keyword-filters-title">Pealkirjade filter</span>
             </div>
-            <div class="user-device-bar-track" id="deviceBarTrack"></div>
+            <span class="keyword-filters-badge" id="keywordFilterCount">0</span>
+          </div>
+          <p class="keyword-filters-desc">Märksõnu sisaldavad uudised peidetakse voost automaatselt.</p>
+
+          <form class="keyword-add-form" id="keywordAddForm">
+            <input type="text" class="form-input keyword-input" id="keywordInput" placeholder="Sisesta märksõna mida ignoreerida..." maxlength="80" autocomplete="off">
+            <button type="submit" class="btn btn-secondary btn-keyword-add" id="btnAddKeyword" title="Lisa märksõna filter">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Lisa</span>
+            </button>
+          </form>
+
+          <div class="keyword-chips-wrap" id="keywordChipsWrap">
+            <!-- Dünaamilised kiibid -->
           </div>
         </div>
 
         <div class="user-menu-actions">
+          <!-- Uuenda uudisvoogu kohe (kogu voo veebikraapimine) -->
+          <button type="button" class="btn btn-secondary btn-profile-refresh" id="btnProfileRefresh" title="Uuenda uudisvoogu kohe" aria-label="Uuenda uudisvoogu kohe">
+            <svg class="profile-refresh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"></path>
+            </svg>
+            <span id="btnProfileRefreshText">Uuenda uudisvoogu kohe</span>
+          </button>
+
           <!-- Tellimuste eksport, import, välja logimine ja konto kustutamine ühes reas -->
           <div class="user-actions-row">
             <a href="/api/export/opml" class="btn btn-secondary btn-user-action" id="btnProfileExportOpml" title="Ekspordi tellimused OPML failina" download="lugeja_tellimused.opml">

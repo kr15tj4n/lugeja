@@ -127,10 +127,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnProfileExportOpml = document.getElementById('btnProfileExportOpml');
   const btnProfileImportOpml = document.getElementById('btnProfileImportOpml');
   const btnProfileImportOpmlText = document.getElementById('btnProfileImportOpmlText');
-  const btnAddSourceImportOpml = document.getElementById('btnAddSourceImportOpml');
+  const btnProfileRefresh = document.getElementById('btnProfileRefresh');
+  const btnProfileRefreshText = document.getElementById('btnProfileRefreshText');
   const opmlFileInput = document.getElementById('opmlFileInput');
   const btnLogout = document.getElementById('btnLogout');
   const btnOpenDeleteAccountModal = document.getElementById('btnOpenDeleteAccountModal');
+
+  // Pealkirjade märksõnafiltrite elemendid
+  const keywordFiltersSection = document.getElementById('keywordFiltersSection');
+  const keywordFilterCount = document.getElementById('keywordFilterCount');
+  const keywordAddForm = document.getElementById('keywordAddForm');
+  const keywordInput = document.getElementById('keywordInput');
+  const btnAddKeyword = document.getElementById('btnAddKeyword');
+  const keywordChipsWrap = document.getElementById('keywordChipsWrap');
+  let keywordFilters = [];
 
   // Kasutaja statistika elemendid
   const statOpenedCount = document.getElementById('statOpenedCount');
@@ -142,10 +152,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const statMostActiveSourceName = document.getElementById('statMostActiveSourceName');
   const statFavoriteSourceRow = document.getElementById('statFavoriteSourceRow');
   const statFavoriteSourceName = document.getElementById('statFavoriteSourceName');
-  const userDeviceUsageCard = document.getElementById('userDeviceUsageCard');
-  const deviceBarTrack = document.getElementById('deviceBarTrack');
-  const deviceMobilePercent = document.getElementById('deviceMobilePercent');
-  const deviceDesktopPercent = document.getElementById('deviceDesktopPercent');
 
   const USER_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
   const USER_LARGE_ICON_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
@@ -155,35 +161,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (savedInitial) {
     if (userAvatarInitial) userAvatarInitial.textContent = savedInitial;
     if (userProfileAvatarInitial) userProfileAvatarInitial.textContent = savedInitial;
-  }
-
-  // Seadmetüübi tuvastamine ja statistika
-  function isMobileDevice() {
-    const ua = navigator.userAgent || '';
-    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-    const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    const isSmallScreen = window.innerWidth <= 900;
-    return isMobileUA || (hasTouch && isSmallScreen);
-  }
-
-  async function pingDeviceUsage() {
-    if (!currentUser) return;
-    const sessionKey = 'lugeja_device_pinged_' + (currentUser.id || currentUser.username);
-    if (sessionStorage.getItem(sessionKey)) return;
-    try {
-      const device = isMobileDevice() ? 'mobile' : 'desktop';
-      await fetch('/api/user/device', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Device-Type': device
-        },
-        body: JSON.stringify({ device })
-      });
-      sessionStorage.setItem(sessionKey, '1');
-    } catch (e) {
-      // Ignore
-    }
   }
 
   // Kasutaja kustutamise kinnitusmodaal
@@ -321,25 +298,19 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   let scrollCheckTimeout = null;
   let activeViewKey = ''; // Aktiivse vaate unikaalne võti vaatevahetuse tuvastamiseks
-  let scrollTopArrivalRaf = null;
-  let scrollTopTimeout = null;
 
   function resetFeedScrollPosition() {
     flushReadQueue();
     if (articleObserver) {
       articleObserver.disconnect();
     }
-    if (scrollTopArrivalRaf) {
-      cancelAnimationFrame(scrollTopArrivalRaf);
-      scrollTopArrivalRaf = null;
-    }
-    if (scrollTopTimeout) {
-      clearTimeout(scrollTopTimeout);
-      scrollTopTimeout = null;
-    }
     clearTimeout(scrollCheckTimeout);
     feedReachedEnd = false;
     lastActiveScrollY = 0;
+    lastNavScrollY = 0;
+    if (topBarEl) {
+      topBarEl.classList.remove('bar-hidden');
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (btnScrollTop) {
       btnScrollTop.classList.remove('visible');
@@ -360,43 +331,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function triggerEmptyFeedState() {
-    if (!feedReachedEnd) return;
-    feedReachedEnd = false;
-
-    if (articleObserver) {
-      articleObserver.disconnect();
-    }
-
-    flushReadQueue();
-
-    // Tühjendame mälus artiklid, sest kogu uudisvoog on loetud
-    articlesData = [];
-
-    // Renderdame standardse tühja voo vaate ("Uudiseid pole praegu kuvada")
-    renderFeed();
-
-    // Viime kerimise puhtalt lehe päisesse
-    window.scrollTo({ top: 0, behavior: 'instant' });
-
-    // Värskendame loendurid külgribal
-    if (currentSourceId) {
-      const src = sourcesData.find((s) => s.id === currentSourceId);
-      if (src) src.unread_count = 0;
-    } else if (currentCategoryId) {
-      sourcesData.forEach((s) => {
-        if (s.category_id === currentCategoryId) s.unread_count = 0;
-      });
-    } else {
-      sourcesData.forEach((s) => s.unread_count = 0);
-    }
-    renderSources();
-
-    if (btnScrollTop) {
-      btnScrollTop.classList.remove('visible');
-    }
-  }
-
   function checkFeedScrollPosition(deepCheck = false) {
     if (document.hidden || document.body.classList.contains('modal-open')) return;
     if (showReadArticles || isReadLaterView) return;
@@ -407,7 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const scrollY = window.scrollY || document.documentElement.scrollTop;
     const distanceToBottom = scrollHeight - (scrollY + windowHeight);
 
-    // 1. Kas uudisvoo kerimine on jõudnud lõppu?
+    // Kas uudisvoo kerimine on jõudnud lõppu?
     const isAtBottom = scrollHeight > windowHeight && (
       distanceToBottom <= 100 ||
       (deepCheck && distanceToBottom <= windowHeight * 0.8 && feedContainerEl.querySelectorAll('.article-item:not(.is-read)').length === 0)
@@ -418,11 +352,8 @@ document.addEventListener('DOMContentLoaded', () => {
         feedReachedEnd = true;
         markAllRemainingFeedArticlesAsRead();
       }
-    }
-
-    // 2. Kui varem jõuti voo lõppu ja nüüd keriti tagasi lehe algusesse
-    if (feedReachedEnd && scrollY <= 30) {
-      triggerEmptyFeedState();
+    } else if (distanceToBottom > 200) {
+      feedReachedEnd = false;
     }
   }
 
@@ -508,6 +439,65 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==========================================================================
+  // Mobiilse alaserva menüüriba kerimismehaanika (peida alla / too nähtavale)
+  // ==========================================================================
+  const topBarEl = document.querySelector('.top-bar');
+  let lastNavScrollY = 0;
+
+  function handleMobileNavScroll() {
+    if (!topBarEl) return;
+    if (window.innerWidth > 900) {
+      if (topBarEl.classList.contains('bar-hidden')) {
+        topBarEl.classList.remove('bar-hidden');
+      }
+      return;
+    }
+
+    // Ära peida menüüd, kui avatud on mobiilne külgriba või modaalaken
+    if (document.body.classList.contains('modal-open') || (sidebar && sidebar.classList.contains('mobile-open'))) {
+      if (topBarEl.classList.contains('bar-hidden')) {
+        topBarEl.classList.remove('bar-hidden');
+      }
+      return;
+    }
+
+    const currentScrollY = Math.max(0, window.scrollY || document.documentElement.scrollTop);
+    const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+    // Lehe päises (kuni 15px) olgu menüü alati nähtaval
+    if (currentScrollY <= 15) {
+      if (topBarEl.classList.contains('bar-hidden')) {
+        topBarEl.classList.remove('bar-hidden');
+      }
+      lastNavScrollY = currentScrollY;
+      return;
+    }
+
+    // Väldime elastse tagasipõrke (rubber-banding) anomaaliaid lehe lõpus
+    if (maxScrollY > 0 && currentScrollY >= maxScrollY - 10) {
+      lastNavScrollY = currentScrollY;
+      return;
+    }
+
+    const scrollDelta = currentScrollY - lastNavScrollY;
+
+    // Allapoole kerimine (vähemalt 8px liikumist) -> menüü sujuvalt ekraani alla peitu
+    if (scrollDelta > 8) {
+      if (!topBarEl.classList.contains('bar-hidden')) {
+        topBarEl.classList.add('bar-hidden');
+      }
+    }
+    // Ülespoole kerimine (vähemalt 8px liikumist) -> menüü sujuvalt tagasi nähtavale
+    else if (scrollDelta < -8) {
+      if (topBarEl.classList.contains('bar-hidden')) {
+        topBarEl.classList.remove('bar-hidden');
+      }
+    }
+
+    lastNavScrollY = currentScrollY;
+  }
+
+  // ==========================================================================
   // Tagasi üles kerimise noole haldus (Scroll to Top FAB)
   // ==========================================================================
   function updateScrollTopButton() {
@@ -548,52 +538,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const isUnreadFeedActive = (!showReadArticles && !isReadLaterView && articlesData && articlesData.length > 0 && !feedContainerEl.classList.contains('has-empty-state'));
 
       if (isUnreadFeedActive) {
-        feedReachedEnd = true;
         markAllRemainingFeedArticlesAsRead();
+      }
+
+      if (topBarEl) {
+        topBarEl.classList.remove('bar-hidden');
       }
 
       window.scrollTo({
         top: 0,
         behavior: 'smooth'
       });
-
-      if (isUnreadFeedActive) {
-        if (scrollTopArrivalRaf) cancelAnimationFrame(scrollTopArrivalRaf);
-        if (scrollTopTimeout) clearTimeout(scrollTopTimeout);
-
-        const checkArrival = () => {
-          const y = window.scrollY || document.documentElement.scrollTop;
-          if (y <= 30) {
-            if (scrollTopArrivalRaf) cancelAnimationFrame(scrollTopArrivalRaf);
-            scrollTopArrivalRaf = null;
-            if (scrollTopTimeout) {
-              clearTimeout(scrollTopTimeout);
-              scrollTopTimeout = null;
-            }
-            triggerEmptyFeedState();
-          } else {
-            scrollTopArrivalRaf = requestAnimationFrame(checkArrival);
-          }
-        };
-        scrollTopArrivalRaf = requestAnimationFrame(checkArrival);
-
-        scrollTopTimeout = setTimeout(() => {
-          if (scrollTopArrivalRaf) {
-            cancelAnimationFrame(scrollTopArrivalRaf);
-            scrollTopArrivalRaf = null;
-          }
-          scrollTopTimeout = null;
-          if (feedReachedEnd) {
-            window.scrollTo({ top: 0, behavior: 'instant' });
-            triggerEmptyFeedState();
-          }
-        }, 900);
-      }
     });
   }
 
   // Lisakontroll kerimisel: kiirel kerimisel debounce'ime loetuks märkimise, et kerimine oleks 100% sujuv
   window.addEventListener('scroll', () => {
+    handleMobileNavScroll();
     updateScrollTopButton();
     checkFeedScrollPosition(false);
     clearTimeout(scrollCheckTimeout);
@@ -1305,34 +1266,13 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="empty-desc">${emptyDesc}</div>
           ${hasNoSources 
             ? '<button class="btn btn-primary" id="btnEmptyAddSource" style="margin-top: 14px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Lisa allikas</button>' 
-            : (!isReadLaterView ? '<button class="btn btn-secondary" id="btnEmptyRefresh" style="margin-top: 14px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--md-sys-color-primary);"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg> Värskenda kohe</button>' : '')}
+            : ''}
         </div>
       `;
       const btnEmptyAddSource = feedContainerEl.querySelector('#btnEmptyAddSource');
       if (btnEmptyAddSource) {
         btnEmptyAddSource.addEventListener('click', () => {
           document.getElementById('btnAddSourceChoice')?.click() || document.getElementById('btnOpenAddDropdown')?.click();
-        });
-      }
-      const btnEmptyRefresh = feedContainerEl.querySelector('#btnEmptyRefresh');
-      if (btnEmptyRefresh) {
-        btnEmptyRefresh.addEventListener('click', async () => {
-          btnEmptyRefresh.disabled = true;
-          const origHtml = btnEmptyRefresh.innerHTML;
-          btnEmptyRefresh.innerHTML = `
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite; color: var(--md-sys-color-primary);">
-              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-            </svg>
-            Sünkroonin...
-          `;
-          try {
-            await syncFeedFromDb({ showFeedback: true });
-          } finally {
-            if (btnEmptyRefresh) {
-              btnEmptyRefresh.disabled = false;
-              btnEmptyRefresh.innerHTML = origHtml;
-            }
-          }
         });
       }
       updateScrollTopButton();
@@ -1391,16 +1331,9 @@ document.addEventListener('DOMContentLoaded', () => {
       groupEl.querySelector('.btn-group-mark-read').addEventListener('click', async (e) => {
         const sId = e.currentTarget.dataset.sourceId;
         if (isReadLaterView) {
-          const res = await fetch(`/api/articles/read-all?source_id=${sId}&read_later=1`, { method: 'POST' });
-          const data = await res.json();
-          if (data.affected > 0) {
-            showToast(`Allika "${group.source_name}" salvestatud lood märgitud loetuks (${data.affected})`);
-          } else {
-            showToast(`Kõik allika "${group.source_name}" salvestatud lood on juba loetud`);
-          }
+          await fetch(`/api/articles/read-all?source_id=${sId}&read_later=1`, { method: 'POST' });
         } else {
           await fetch(`/api/articles/read-all?source_id=${sId}`, { method: 'POST' });
-          showToast(`Allika "${group.source_name}" lood märgitud loetuks`);
         }
         await loadSources();
         await loadArticles();
@@ -1512,14 +1445,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
-      const dev = isMobileDevice() ? 'mobile' : 'desktop';
       await fetch(`/api/articles/${articleId}/open`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Device-Type': dev
-        },
-        body: JSON.stringify({ device: dev })
+        method: 'POST'
       });
     } catch (err) {
       console.warn('Viga artikli avatuks märkimisel:', err);
@@ -1623,7 +1550,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (data.read_later_count !== undefined) {
         updateReadLaterBadge(data.read_later_count);
       }
-      showToast(newStatus ? 'Lisatud hiljem lugemiseks' : 'Eemaldatud hiljem lugemisest');
     } catch (err) {
       console.warn('Viga hiljem lugemiseks märkimisel:', err);
     }
@@ -1631,11 +1557,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ==========================================================================
   // Kiire andmebaasi sünkroonimine (SQLite / Turso) ilma veebikraapimiseta
-  // Kasutatakse Pull-to-refresh žestil, tühja vaate nupust ja automaatsel intervallil
+  // Kasutatakse päisenupust "Värskenda kohe", Pull-to-refresh žestil ja automaatsel intervallil
   // ==========================================================================
-  async function syncFeedFromDb({ showFeedback = true, scrollToTop = false } = {}) {
+  async function syncFeedFromDb({ showFeedback = false, scrollToTop = false } = {}) {
     if (isUpdating) return;
     isUpdating = true;
+    if (btnRefresh) btnRefresh.classList.add('loading');
 
     try {
       await Promise.all([loadCategories(), loadSources()]);
@@ -1644,9 +1571,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (scrollToTop) {
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
-      if (showFeedback) {
-        showToast('Andmebaas sünkroonitud');
-      }
     } catch (err) {
       console.error('Viga andmebaasi sünkroonimisel:', err);
       if (showFeedback) {
@@ -1654,10 +1578,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } finally {
       isUpdating = false;
+      if (btnRefresh) btnRefresh.classList.remove('loading');
     }
   }
 
-  // Täielik allikate veebikraapimine (Käsitsi päisenupust või 'r' klahviga)
+  // Täielik allikate veebikraapimine (Kasutajakonto aknast või 'r' klahviga)
   async function handleRefresh() {
     feedReachedEnd = false;
     if (!sourcesData || sourcesData.length === 0) {
@@ -1667,7 +1592,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isUpdating) return;
     isUpdating = true;
 
-    btnRefresh.classList.add('loading');
+    if (btnRefresh) btnRefresh.classList.add('loading');
+    if (btnProfileRefresh) {
+      btnProfileRefresh.classList.add('loading');
+      btnProfileRefresh.disabled = true;
+      if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuendan uudisvoogu...';
+    }
 
     try {
       let refreshUrl = '/api/refresh';
@@ -1700,7 +1630,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       // Ootame kuni taustauuendus lõpeb (esimesed korrad tihedamalt 600ms, et reageerida koheselt)
-      let finalResult = null;
       for (let i = 0; i < 40; i++) {
         const delay = i < 6 ? 600 : 1200;
         await new Promise(r => setTimeout(r, delay));
@@ -1709,7 +1638,6 @@ document.addEventListener('DOMContentLoaded', () => {
           if (stRes.ok) {
             const stData = await stRes.json();
             if (!stData.is_refreshing) {
-              finalResult = stData.last_result;
               break;
             }
           }
@@ -1720,19 +1648,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
       await loadSources();
       await loadArticles();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-
-      if (finalResult && finalResult.new_articles > 0) {
-        showToast(`Leitud ${finalResult.new_articles} uut uudist!`);
-      } else {
-        showToast('Kõik allikad on ajakohased');
+      if (userProfileModal && userProfileModal.classList.contains('open')) {
+        await loadUserStats();
       }
+      window.scrollTo({ top: 0, behavior: 'instant' });
     } catch (err) {
       console.error('Viga uuendamisel:', err);
       showToast(err.message || 'Uuendamine ebaõnnestus', 'error');
     } finally {
       isUpdating = false;
-      btnRefresh.classList.remove('loading');
+      if (btnRefresh) btnRefresh.classList.remove('loading');
+      if (btnProfileRefresh) {
+        btnProfileRefresh.classList.remove('loading');
+        btnProfileRefresh.disabled = false;
+        if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuenda uudisvoogu kohe';
+      }
     }
   }
 
@@ -1756,30 +1686,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       if (isReadLaterView) {
-        let unreadCount = 0;
         try {
-          const res = await fetch('/api/articles/read-all?read_later=1', { method: 'POST' });
-          const data = await res.json();
-          unreadCount = data.affected || 0;
+          await fetch('/api/articles/read-all?read_later=1', { method: 'POST' });
         } catch (e) {
           // Varulahendusena read-batch
           const unreadIds = articlesData.filter(a => !a.is_read).map(a => a.id);
           if (unreadIds.length > 0) {
-            const bRes = await fetch('/api/articles/read-batch', {
+            await fetch('/api/articles/read-batch', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ article_ids: unreadIds, ids: unreadIds })
             });
-            const bData = await bRes.json();
-            unreadCount = bData.affected || unreadIds.length;
           }
         }
 
-        if (unreadCount > 0) {
-          showToast(`Märgitud ${unreadCount} salvestatud uudist loetuks`);
-        } else {
-          showToast('Kõik salvestatud uudised on juba loetud');
-        }
         await loadSources();
         await loadArticles();
         return;
@@ -1792,14 +1712,7 @@ document.addEventListener('DOMContentLoaded', () => {
         url += `?category_id=${currentCategoryId}`;
       }
 
-      const res = await fetch(url, { method: 'POST' });
-      const data = await res.json();
-
-      if (data.affected === 0) {
-        showToast('0 uudist loetuks märgitud');
-      } else {
-        showToast(`Märgitud ${data.affected} uudist loetuks`);
-      }
+      await fetch(url, { method: 'POST' });
       await loadSources();
       await loadArticles();
     } catch (err) {
@@ -1915,6 +1828,9 @@ document.addEventListener('DOMContentLoaded', () => {
                          (authOverlay && authOverlay.style.display !== 'none') ||
                          isMobileMenuOpen;
     if (hasOpenModal) {
+      if (topBarEl && window.innerWidth <= 900) {
+        topBarEl.classList.remove('bar-hidden');
+      }
       if (!document.body.classList.contains('modal-open')) {
         document.body.classList.add('modal-open');
         document.documentElement.classList.add('modal-open');
@@ -2462,6 +2378,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (sidebarOverlay) {
       sidebarOverlay.classList.remove('active');
     }
+    if (topBarEl && window.innerWidth <= 900) {
+      topBarEl.classList.remove('bar-hidden');
+    }
     updateModalScrollLock();
   }
 
@@ -2513,7 +2432,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  btnRefresh.addEventListener('click', handleRefresh);
+  // Päisenupp "Värskenda kohe" (kiire andmebaasipäring ilma välise kraapimiseta)
+  btnRefresh.addEventListener('click', () => {
+    syncFeedFromDb({ scrollToTop: true });
+  });
+
+  // Kasutajakonto aknas "Uuenda uudisvoogu kohe" (väliste allikate täielik kraapimine)
+  if (btnProfileRefresh) {
+    btnProfileRefresh.addEventListener('click', handleRefresh);
+  }
   btnMarkAllRead.addEventListener('click', handleMarkAllRead);
 
   // Toggle "Näita loetud artikleid"
@@ -2627,8 +2554,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Ekraani laiuse muutumisel korrasta mobiilimenüü, kerimislukk ja allikate kerimine
   window.addEventListener('resize', () => {
-    if (window.innerWidth > 900 && sidebar && sidebar.classList.contains('mobile-open')) {
-      closeMobileSidebar();
+    if (window.innerWidth > 900) {
+      if (topBarEl) topBarEl.classList.remove('bar-hidden');
+      if (sidebar && sidebar.classList.contains('mobile-open')) {
+        closeMobileSidebar();
+      }
     } else {
       updateModalScrollLock();
     }
@@ -2689,7 +2619,6 @@ document.addEventListener('DOMContentLoaded', () => {
       btnProfileImportOpmlText.textContent = 'Impordin...';
     }
     if (btnProfileImportOpml) btnProfileImportOpml.disabled = true;
-    if (btnAddSourceImportOpml) btnAddSourceImportOpml.disabled = true;
 
     showToast('Impordin OPML faili...');
 
@@ -2723,7 +2652,6 @@ document.addEventListener('DOMContentLoaded', () => {
         btnProfileImportOpmlText.textContent = originalText;
       }
       if (btnProfileImportOpml) btnProfileImportOpml.disabled = false;
-      if (btnAddSourceImportOpml) btnAddSourceImportOpml.disabled = false;
       if (opmlFileInput) opmlFileInput.value = '';
     }
 
@@ -2751,12 +2679,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnProfileImportOpml && opmlFileInput) {
     btnProfileImportOpml.addEventListener('click', () => {
-      opmlFileInput.click();
-    });
-  }
-
-  if (btnAddSourceImportOpml && opmlFileInput) {
-    btnAddSourceImportOpml.addEventListener('click', () => {
       opmlFileInput.click();
     });
   }
@@ -2873,6 +2795,22 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast('Ühenduse viga e-posti salvestamisel.', 'error');
       } finally {
         if (btnSave) btnSave.disabled = false;
+      }
+    });
+  }
+
+  // Pealkirjade märksõnafiltrite sündmused
+  if (keywordAddForm) {
+    keywordAddForm.addEventListener('submit', handleAddKeyword);
+  }
+  if (keywordChipsWrap) {
+    keywordChipsWrap.addEventListener('click', (e) => {
+      const removeBtn = e.target.closest('.keyword-chip-remove');
+      if (removeBtn) {
+        const id = removeBtn.getAttribute('data-id');
+        if (id) {
+          handleDeleteKeyword(id);
+        }
       }
     });
   }
@@ -3001,7 +2939,6 @@ document.addEventListener('DOMContentLoaded', () => {
       localStorage.setItem('lugeja_username', currentUser.username);
     }
     if (userProfileUsername) userProfileUsername.textContent = currentUser.username;
-    pingDeviceUsage();
 
     if (userProfileRoleBadge) {
       if (currentUser.is_admin) {
@@ -3304,26 +3241,6 @@ document.addEventListener('DOMContentLoaded', () => {
       requestAnimationFrame(() => {
         updateAllStatMarquees();
       });
-
-      // 7. Seadmete kasutus (mobiil vs arvuti sujuv graafiline riba)
-      if (stats.device_stats && userDeviceUsageCard) {
-        const ds = stats.device_stats;
-        const mobPct = typeof ds.mobile_percent === 'number' ? ds.mobile_percent : 50;
-        const dskPct = typeof ds.desktop_percent === 'number' ? ds.desktop_percent : (100 - mobPct);
-
-        if (deviceMobilePercent) deviceMobilePercent.textContent = `${mobPct}%`;
-        if (deviceDesktopPercent) deviceDesktopPercent.textContent = `${dskPct}%`;
-
-        userDeviceUsageCard.style.setProperty('--mob-pct', `${mobPct}%`);
-        userDeviceUsageCard.classList.remove('dominant-mobile', 'dominant-desktop', 'dominant-equal');
-        if (ds.dominant === 'mobile') {
-          userDeviceUsageCard.classList.add('dominant-mobile');
-        } else if (ds.dominant === 'desktop') {
-          userDeviceUsageCard.classList.add('dominant-desktop');
-        } else {
-          userDeviceUsageCard.classList.add('dominant-equal');
-        }
-      }
     } catch (e) {
       console.warn('Viga kasutaja statistika laadimisel:', e);
     }
@@ -3333,6 +3250,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (userProfileModal) {
       updateUserUI();
       loadUserStats();
+      loadKeywordFilters();
       userProfileModal.classList.add('open');
       requestAnimationFrame(() => {
         updateAllStatMarquees();
@@ -3343,6 +3261,105 @@ document.addEventListener('DOMContentLoaded', () => {
   function closeUserProfileModal() {
     if (userProfileModal) {
       userProfileModal.classList.remove('open');
+    }
+  }
+
+  // ==========================================================================
+  // Pealkirjade märksõnafiltrite loogika (Keyword Filters)
+  // ==========================================================================
+
+  async function loadKeywordFilters() {
+    if (!currentUser) return;
+    try {
+      const res = await fetch('/api/filters/keywords');
+      if (!res.ok) return;
+      const data = await res.json();
+      keywordFilters = data.keywords || [];
+      renderKeywordChips();
+    } catch (err) {
+      console.warn('Viga märksõnafiltrite laadimisel:', err);
+    }
+  }
+
+  function renderKeywordChips() {
+    if (!keywordChipsWrap) return;
+    if (keywordFilterCount) {
+      keywordFilterCount.textContent = keywordFilters.length;
+    }
+
+    if (!keywordFilters || keywordFilters.length === 0) {
+      keywordChipsWrap.innerHTML = '<span class="keyword-empty-hint">Filtreid pole lisatud. Sisesta märksõna, et peita seda sisaldavad uudised.</span>';
+      return;
+    }
+
+    keywordChipsWrap.innerHTML = keywordFilters.map((kw) => {
+      const safeKw = escapeHtml(kw.keyword);
+      return `
+        <div class="keyword-chip" data-id="${kw.id}" title="${safeKw}">
+          <span class="keyword-chip-text">${safeKw}</span>
+          <button type="button" class="keyword-chip-remove" data-id="${kw.id}" title="Eemalda märksõna &quot;${safeKw}&quot;" aria-label="Eemalda märksõna ${safeKw}">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="18" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function handleAddKeyword(e) {
+    if (e) e.preventDefault();
+    if (!keywordInput) return;
+    const val = keywordInput.value.trim();
+    if (!val) {
+      keywordInput.focus();
+      return;
+    }
+
+    if (btnAddKeyword) btnAddKeyword.disabled = true;
+    try {
+      const res = await fetch('/api/filters/keywords', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keyword: val })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Märksõna lisamine ebaõnnestus');
+      }
+
+      keywordInput.value = '';
+      await loadKeywordFilters();
+      // Uuenda koheselt uudisvoogu ja külgriba allikaid/kategooriaid/loendureid
+      await Promise.all([loadCategories(), loadSources(), loadArticles()]);
+      renderSources();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      if (btnAddKeyword) btnAddKeyword.disabled = false;
+      if (keywordInput) keywordInput.focus();
+    }
+  }
+
+  async function handleDeleteKeyword(filterId) {
+    if (!filterId) return;
+    try {
+      const res = await fetch(`/api/filters/keywords/${filterId}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Märksõna eemaldamine ebaõnnestus');
+      }
+
+      await loadKeywordFilters();
+      // Uuenda koheselt uudisvoogu ja külgriba allikaid/kategooriaid/loendureid
+      await Promise.all([loadCategories(), loadSources(), loadArticles()]);
+      renderSources();
+      showToast('Märksõna eemaldatud', 'info');
+    } catch (err) {
+      showToast(err.message, 'error');
     }
   }
 

@@ -479,9 +479,10 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,
+            email TEXT,
             is_admin BOOLEAN DEFAULT 0,
-            device_mobile_count INTEGER DEFAULT 0,
-            device_desktop_count INTEGER DEFAULT 0,
+            total_scrolled_count INTEGER DEFAULT 0,
+            total_opened_count INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -508,6 +509,9 @@ def init_db():
             logo_url TEXT,
             category_id INTEGER REFERENCES categories (id) ON DELETE SET NULL,
             last_polled_at DATETIME,
+            total_articles_count INTEGER DEFAULT 0,
+            total_opened_count INTEGER DEFAULT 0,
+            total_read_count INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(user_id, url)
         )
@@ -536,15 +540,92 @@ def init_db():
     except Exception:
         pass
     try:
-        cursor.execute("ALTER TABLE users ADD COLUMN device_mobile_count INTEGER DEFAULT 0")
-    except Exception:
-        pass
-    try:
-        cursor.execute("ALTER TABLE users ADD COLUMN device_desktop_count INTEGER DEFAULT 0")
-    except Exception:
-        pass
-    try:
         cursor.execute("ALTER TABLE users ADD COLUMN email TEXT")
+    except Exception:
+        pass
+    # Migratsioon: eemaldame vajadusel vanad seadmete loendurite veerud
+    try:
+        cursor.execute("ALTER TABLE users DROP COLUMN device_mobile_count")
+    except Exception:
+        pass
+    try:
+        cursor.execute("ALTER TABLE users DROP COLUMN device_desktop_count")
+    except Exception:
+        pass
+
+    # Migratsioon: lisame eluaegsed püsivad statistika loendurid kasutajate tabelisse
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN total_scrolled_count INTEGER DEFAULT 0")
+    except Exception:
+        pass
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN total_opened_count INTEGER DEFAULT 0")
+    except Exception:
+        pass
+
+    # Migratsioon: lisame eluaegsed püsivad statistika loendurid allikate tabelisse
+    try:
+        cursor.execute("ALTER TABLE sources ADD COLUMN total_articles_count INTEGER DEFAULT 0")
+    except Exception:
+        pass
+    try:
+        cursor.execute("ALTER TABLE sources ADD COLUMN total_opened_count INTEGER DEFAULT 0")
+    except Exception:
+        pass
+    try:
+        cursor.execute("ALTER TABLE sources ADD COLUMN total_read_count INTEGER DEFAULT 0")
+    except Exception:
+        pass
+
+    # Algseisundi täitmine olemasolevate andmete põhjal (kui eluaegne loendur on veel 0)
+    try:
+        cursor.execute("""
+            UPDATE users
+            SET total_scrolled_count = (
+                SELECT COUNT(*)
+                FROM articles a
+                JOIN sources s ON a.source_id = s.id
+                WHERE s.user_id = users.id AND a.is_read = 1
+            )
+            WHERE total_scrolled_count IS NULL OR total_scrolled_count = 0
+        """)
+        cursor.execute("""
+            UPDATE users
+            SET total_opened_count = (
+                SELECT COUNT(*)
+                FROM articles a
+                JOIN sources s ON a.source_id = s.id
+                WHERE s.user_id = users.id AND a.is_opened = 1
+            )
+            WHERE total_opened_count IS NULL OR total_opened_count = 0
+        """)
+        cursor.execute("""
+            UPDATE sources
+            SET total_articles_count = (
+                SELECT COUNT(*)
+                FROM articles a
+                WHERE a.source_id = sources.id
+            )
+            WHERE total_articles_count IS NULL OR total_articles_count = 0
+        """)
+        cursor.execute("""
+            UPDATE sources
+            SET total_opened_count = (
+                SELECT COUNT(*)
+                FROM articles a
+                WHERE a.source_id = sources.id AND a.is_opened = 1
+            )
+            WHERE total_opened_count IS NULL OR total_opened_count = 0
+        """)
+        cursor.execute("""
+            UPDATE sources
+            SET total_read_count = (
+                SELECT COUNT(*)
+                FROM articles a
+                WHERE a.source_id = sources.id AND a.is_read = 1
+            )
+            WHERE total_read_count IS NULL OR total_read_count = 0
+        """)
     except Exception:
         pass
 
@@ -557,6 +638,17 @@ def init_db():
             expires_at DATETIME NOT NULL,
             used_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # 5. Keyword filters tabel (kasutajapõhised pealkirjade märksõnafiltrid)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS keyword_filters (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+            keyword TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, keyword)
         )
     """)
 
@@ -576,6 +668,7 @@ def init_db():
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token_hash)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_keyword_filters_user ON keyword_filters(user_id)")
     except Exception as e:
         print(f"Hoiatus indeksite loomisel: {e}")
 
@@ -859,17 +952,6 @@ def login_required(f):
         return f(user, *args, **kwargs)
     return decorated_function
 
-def is_mobile_request(req):
-    """Tuvastab User-Agent päise või kohandatud päise põhjal, kas päring tehti mobiiliseadmest."""
-    client_hint = req.headers.get('X-Device-Type', '').strip().lower()
-    if client_hint in ('mobile', 'desktop'):
-        return client_hint == 'mobile'
-    ua = (req.headers.get('User-Agent') or '').lower()
-    mobile_keywords = ['mobile', 'android', 'iphone', 'ipod', 'blackberry', 'iemobile', 'opera mini', 'webos']
-    if 'ipad' in ua:
-        return True
-    return any(k in ua for k in mobile_keywords)
-
 
 def prune_unread_articles(cursor, source_id, max_unread=500, max_read=100):
     """
@@ -1038,20 +1120,34 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
             except Exception as src_err:
                 print(f"Viga allika andmete ettevalmistamisel ({s['name']}): {src_err}")
 
-        # Salvestame kõikide allikate uued artiklid andmebaasi korraga
+        # Salvestame kõikide allikate uued artiklid andmebaasi ja uuendame allikapõhiseid eluaegseid loendureid
         if all_rows_to_insert:
+            from collections import defaultdict
+            rows_by_source = defaultdict(list)
+            for r in all_rows_to_insert:
+                rows_by_source[r[0]].append(r)
+
             insert_sql = """
                 INSERT OR IGNORE INTO articles (source_id, title, url, image_url, published_at, is_read)
                 VALUES (?, ?, ?, ?, ?, 0)
             """
-            if IS_TURSO:
-                cursor.executemany(insert_sql, all_rows_to_insert)
-                if cursor.rowcount and cursor.rowcount > 0:
-                    new_articles_count += cursor.rowcount
-            else:
-                before_changes = conn.total_changes
-                cursor.executemany(insert_sql, all_rows_to_insert)
-                new_articles_count += (conn.total_changes - before_changes)
+            for s_id, s_rows in rows_by_source.items():
+                if IS_TURSO:
+                    cursor.executemany(insert_sql, s_rows)
+                    added = cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
+                else:
+                    before_changes = conn.total_changes
+                    cursor.executemany(insert_sql, s_rows)
+                    added = max(0, conn.total_changes - before_changes)
+
+                if added > 0:
+                    new_articles_count += added
+                    sources_with_new_articles.add(s_id)
+                    cursor.execute("""
+                        UPDATE sources
+                        SET total_articles_count = COALESCE(total_articles_count, 0) + ?
+                        WHERE id = ?
+                    """, (added, s_id))
 
         # Kärbime vanu artikleid ainult nendes allikates, kuhu reaalselt lisandus uusi lugusid
         sources_to_prune = [s for s in sources if s['id'] in sources_with_new_articles]
@@ -1527,6 +1623,7 @@ def auth_delete_account(current_user):
                 ("DELETE FROM sources WHERE user_id = ?", (user_id,)),
                 ("DELETE FROM categories WHERE user_id = ?", (user_id,)),
                 ("DELETE FROM password_resets WHERE user_id = ?", (user_id,)),
+                ("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,)),
                 ("DELETE FROM users WHERE id = ?", (user_id,))
             ])
         else:
@@ -1538,6 +1635,8 @@ def auth_delete_account(current_user):
             cursor.execute("DELETE FROM categories WHERE user_id = ?", (user_id,))
             # Kustutame kasutaja paroolitaastamised
             cursor.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
+            # Kustutame kasutaja märksõnafiltrid
+            cursor.execute("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,))
             # Kustutame kasutaja kirje
             cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
             conn.commit()
@@ -1602,32 +1701,33 @@ def get_user_stats(current_user):
         except Exception as e:
             print(f"Hoiatus konto vanuse arvutamisel: {e}")
 
-    # 2. Loetud uudised (avatud lood, millel kasutaja on eraldi klikkinud)
-    cursor.execute("""
-        SELECT COUNT(*) FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_opened = 1
-    """, (user_id,))
-    opened_count = cursor.fetchone()[0] or 0
+    # 2. Kasutaja püsivad eluaegsed loendurid tabelist users
+    cursor.execute("SELECT total_scrolled_count, total_opened_count FROM users WHERE id = ?", (user_id,))
+    u_row = cursor.fetchone()
+    total_scrolled = (u_row[0] if u_row and u_row[0] is not None else 0) or 0
+    total_opened = (u_row[1] if u_row and u_row[1] is not None else 0) or 0
 
-    # 3. Läbi sirvitud (voos loetuks märgitud / mööda keritud)
+    # Arvestame ka hetkel andmebaasis olevaid loetud artikleid (varuks ja algväärtuseks)
     cursor.execute("""
-        SELECT COUNT(*) FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_read = 1
-    """, (user_id,))
-    scrolled_read_count = cursor.fetchone()[0] or 0
-
-    # 4. Artikleid kokku
-    cursor.execute("""
-        SELECT COUNT(*) FROM articles a
+        SELECT 
+            COUNT(CASE WHEN a.is_opened = 1 THEN 1 END),
+            COUNT(CASE WHEN a.is_read = 1 THEN 1 END),
+            COUNT(*)
+        FROM articles a
         JOIN sources s ON a.source_id = s.id
         WHERE s.user_id = ?
     """, (user_id,))
-    total_articles = cursor.fetchone()[0] or 0
+    art_stats = cursor.fetchone()
+    current_opened = (art_stats[0] or 0) if art_stats else 0
+    current_read = (art_stats[1] or 0) if art_stats else 0
+    total_articles = (art_stats[2] or 0) if art_stats else 0
 
-    # Lugemise määr (%)
-    read_rate_percent = round((opened_count / total_articles * 100), 1) if total_articles > 0 else 0.0
+    opened_count = max(total_opened, current_opened)
+    scrolled_read_count = max(total_scrolled, current_read)
+
+    # Lugemise määr (%) - avatud lugude osakaal eluaegsest sirvimisest
+    denom = max(scrolled_read_count, opened_count, total_articles)
+    read_rate_percent = min(100.0, round((opened_count / denom * 100), 1)) if denom > 0 else 0.0
 
     # 5. Tellitud allikad ja kategooriad
     cursor.execute("SELECT COUNT(*) FROM sources WHERE user_id = ?", (user_id,))
@@ -1636,13 +1736,12 @@ def get_user_stats(current_user):
     cursor.execute("SELECT COUNT(*) FROM categories WHERE user_id = ?", (user_id,))
     categories_count = cursor.fetchone()[0] or 0
 
-    # 6. Kõige aktiivsem allikas (kust tuleb voogu enim uudiseid)
+    # 6. Kõige aktiivsem allikas (eluaegne püsiv loendur, kaitstud artiklite kärpimise eest)
     cursor.execute("""
-        SELECT s.name, COUNT(a.id) as art_count
+        SELECT s.name, 
+               MAX(COALESCE(s.total_articles_count, 0), (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id)) as art_count
         FROM sources s
-        LEFT JOIN articles a ON a.source_id = s.id
         WHERE s.user_id = ?
-        GROUP BY s.id, s.name
         ORDER BY art_count DESC, s.name COLLATE NOCASE ASC
         LIMIT 1
     """, (user_id,))
@@ -1652,13 +1751,12 @@ def get_user_stats(current_user):
         'count': active_row[1] if active_row else 0
     }
 
-    # 7. Lemmikallikas / Enim loetud allikas (kust on enim avatud lugusid; varulahendusena enim läbi sirvitud)
+    # 7. Lemmikallikas / Enim loetud allikas (eluaegsed püsivad avatud ja loetud loendurid, kaitstud kärpimise eest)
     cursor.execute("""
-        SELECT s.name, COUNT(a.id) as op_count
+        SELECT s.name, 
+               MAX(COALESCE(s.total_opened_count, 0), (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id AND a.is_opened = 1)) as op_count
         FROM sources s
-        JOIN articles a ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_opened = 1
-        GROUP BY s.id, s.name
+        WHERE s.user_id = ?
         ORDER BY op_count DESC, s.name COLLATE NOCASE ASC
         LIMIT 1
     """, (user_id,))
@@ -1671,11 +1769,10 @@ def get_user_stats(current_user):
         }
     else:
         cursor.execute("""
-            SELECT s.name, COUNT(a.id) as rd_count
+            SELECT s.name, 
+                   MAX(COALESCE(s.total_read_count, 0), (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id AND a.is_read = 1)) as rd_count
             FROM sources s
-            JOIN articles a ON a.source_id = s.id
-            WHERE s.user_id = ? AND a.is_read = 1
-            GROUP BY s.id, s.name
+            WHERE s.user_id = ?
             ORDER BY rd_count DESC, s.name COLLATE NOCASE ASC
             LIMIT 1
         """, (user_id,))
@@ -1693,35 +1790,6 @@ def get_user_stats(current_user):
                 'type': 'none'
             }
 
-    # 8. Seadmete kasutus (Mobiil vs Arvuti)
-    cursor.execute("SELECT device_mobile_count, device_desktop_count FROM users WHERE id = ?", (user_id,))
-    dev_row = cursor.fetchone()
-    mobile_count = (dev_row[0] if dev_row and dev_row[0] is not None else 0) or 0
-    desktop_count = (dev_row[1] if dev_row and dev_row[1] is not None else 0) or 0
-    total_dev = mobile_count + desktop_count
-
-    if total_dev > 0:
-        mobile_pct = round((mobile_count / total_dev) * 100)
-        desktop_pct = 100 - mobile_pct
-        if mobile_pct > desktop_pct:
-            dominant = 'mobile'
-        elif desktop_pct > mobile_pct:
-            dominant = 'desktop'
-        else:
-            dominant = 'equal'
-    else:
-        mobile_pct = 50
-        desktop_pct = 50
-        dominant = 'equal'
-
-    device_stats = {
-        'mobile_count': mobile_count,
-        'desktop_count': desktop_count,
-        'mobile_percent': mobile_pct,
-        'desktop_percent': desktop_pct,
-        'dominant': dominant
-    }
-
     conn.close()
 
     return jsonify({
@@ -1734,26 +1802,158 @@ def get_user_stats(current_user):
         'sources_count': sources_count,
         'categories_count': categories_count,
         'most_active_source': most_active_source,
-        'favorite_source': favorite_source,
-        'device_stats': device_stats
+        'favorite_source': favorite_source
     })
 
-@app.route('/api/user/device', methods=['POST'])
-@login_required
-def record_user_device(current_user):
-    """Salvestab seadme kasutuse (mobiil vs arvuti) kasutajakonto statistikas."""
-    data = request.get_json(silent=True) or {}
-    device = data.get('device')
-    if device not in ('mobile', 'desktop'):
-        device = 'mobile' if is_mobile_request(request) else 'desktop'
 
-    col = 'device_mobile_count' if device == 'mobile' else 'device_desktop_count'
+# ==============================================================================
+# Pealkirjade märksõnafiltrite marsruudid ja abifunktsioonid (Keyword Filters API)
+# ==============================================================================
+
+def get_user_keyword_filters(cursor, user_id):
+    """Tagastab kasutaja aktiivsed märksõnafiltrid objektide loendina [{'id': id, 'keyword': kw}]."""
+    try:
+        cursor.execute("SELECT id, keyword, created_at FROM keyword_filters WHERE user_id = ? ORDER BY id ASC", (user_id,))
+        rows = cursor.fetchall()
+        result = []
+        for r in rows:
+            if isinstance(r, dict):
+                kw_id = r['id']
+                kw_val = r['keyword']
+                created = r.get('created_at')
+            elif hasattr(r, '__getitem__'):
+                kw_id = r[0]
+                kw_val = r[1]
+                created = r[2] if len(r) > 2 else None
+            else:
+                continue
+            if kw_val and str(kw_val).strip():
+                result.append({'id': kw_id, 'keyword': str(kw_val).strip(), 'created_at': str(created) if created else None})
+        return result
+    except Exception as e:
+        print(f"Hoiatus get_user_keyword_filters: {e}")
+        return []
+
+def escape_sql_like(val: str) -> str:
+    """Varjestab SQL LIKE metamärgid (%, _, \\)."""
+    return val.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+def build_keyword_sql_conditions(keywords, table_prefix='a.'):
+    """
+    Genereerib SQL tingimused ja parameetrid märksõnade välistamiseks.
+    Toetab suuri ja väikesi algustähti ning eesti täpitähti.
+    Piirab SQL tingimusi maksimaalselt 50 märksõnani.
+    """
+    conditions = []
+    params = []
+    for item in keywords[:50]:
+        kw = item['keyword'] if isinstance(item, dict) else str(item)
+        kw = kw.strip()
+        if not kw:
+            continue
+        variants = {kw, kw.lower(), kw.upper(), kw.capitalize()}
+        for v in variants:
+            escaped_v = escape_sql_like(v)
+            conditions.append(f"{table_prefix}title NOT LIKE ? ESCAPE '\\'")
+            params.append(f"%{escaped_v}%")
+    return conditions, params
+
+def filter_articles_by_keywords(articles, keywords):
+    """
+    Tagab 100% kindla tõstutundetu (Unicode casefold) filtreerimise Pythonis,
+    sealhulgas kõigi eesti täpitähtede (ä, ö, ü, õ, š, ž) puhul.
+    """
+    clean_kws = [
+        (item['keyword'] if isinstance(item, dict) else str(item)).strip().casefold()
+        for item in keywords
+        if (item['keyword'] if isinstance(item, dict) else str(item)).strip()
+    ]
+    if not clean_kws:
+        return articles
+    filtered = []
+    for art in articles:
+        title = (art.get('title') or '').casefold()
+        if not any(kw in title for kw in clean_kws):
+            filtered.append(art)
+    return filtered
+
+@app.route('/api/filters/keywords', methods=['GET'])
+@login_required
+def get_keyword_filters(current_user):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute(f"UPDATE users SET {col} = COALESCE({col}, 0) + 1 WHERE id = ?", (current_user['id'],))
+    filters = get_user_keyword_filters(cursor, current_user['id'])
+    conn.close()
+    return jsonify({'keywords': filters, 'count': len(filters)})
+
+@app.route('/api/filters/keywords', methods=['POST'])
+@login_required
+def add_keyword_filter(current_user):
+    data = request.get_json(silent=True) or {}
+    keyword = (data.get('keyword') or '').strip()
+    if not keyword:
+        return jsonify({'error': 'Märksõna on kohustuslik!'}), 400
+    if len(keyword) > 80:
+        return jsonify({'error': 'Märksõna pikkus võib olla maksimaalselt 80 tähemärki!'}), 400
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("SELECT id, keyword FROM keyword_filters WHERE user_id = ?", (current_user['id'],))
+        existing_rows = cursor.fetchall()
+        if len(existing_rows) >= 50:
+            conn.close()
+            return jsonify({'error': 'Maksimaalne märksõnade limiit (50) on saavutatud!'}), 400
+
+        for r in existing_rows:
+            ex_kw = r['keyword'] if hasattr(r, 'keys') else r[1]
+            if str(ex_kw).strip().casefold() == keyword.casefold():
+                conn.close()
+                return jsonify({'error': f'Märksõna "{keyword}" on juba lisatud!'}), 400
+
+        cursor.execute("""
+            INSERT INTO keyword_filters (user_id, keyword)
+            VALUES (?, ?)
+            RETURNING id, created_at
+        """, (current_user['id'], keyword))
+        ret_row = cursor.fetchone()
+        new_id = ret_row[0] if ret_row else cursor.lastrowid
+        conn.commit()
+        conn.close()
+
+        return jsonify({
+            'success': True,
+            'id': new_id,
+            'keyword': keyword,
+            'message': f'Märksõna "{keyword}" lisatud!'
+        }), 201
+    except Exception as e:
+        conn.close()
+        return jsonify({'error': f'Viga märksõna lisamisel: {str(e)}'}), 500
+
+@app.route('/api/filters/keywords/<int:filter_id>', methods=['DELETE'])
+@login_required
+def delete_keyword_filter(current_user, filter_id):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT id, keyword FROM keyword_filters WHERE id = ? AND user_id = ?", (filter_id, current_user['id']))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'error': 'Märksõnafiltrit ei leitud!'}), 404
+
+    kw_name = row['keyword'] if hasattr(row, 'keys') else row[1]
+    cursor.execute("DELETE FROM keyword_filters WHERE id = ? AND user_id = ?", (filter_id, current_user['id']))
     conn.commit()
     conn.close()
-    return jsonify({'success': True, 'device': device})
+
+    return jsonify({
+        'success': True,
+        'id': filter_id,
+        'message': f'Märksõna "{kw_name}" eemaldatud!'
+    })
 
 
 # ==============================================================================
@@ -1765,17 +1965,26 @@ def record_user_device(current_user):
 def get_categories(current_user):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("""
+    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+    join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+
+    query_params = [current_user['id']]
+    if kw_params:
+        query_params.extend(kw_params)
+    query_params.append(current_user['id'])
+
+    cursor.execute(f"""
         SELECT c.id, c.name, c.created_at,
                COUNT(DISTINCT s.id) as source_count,
                COUNT(CASE WHEN a.is_read = 0 THEN 1 END) as unread_count
         FROM categories c
         LEFT JOIN sources s ON c.id = s.category_id AND s.user_id = ?
-        LEFT JOIN articles a ON s.id = a.source_id
+        LEFT JOIN articles a ON s.id = a.source_id{join_kw_clause}
         WHERE c.user_id = ?
         GROUP BY c.id
         ORDER BY c.name COLLATE NOCASE ASC
-    """, (current_user['id'], current_user['id']))
+    """, query_params)
     rows = cursor.fetchall()
     categories = [dict(r) for r in rows]
     conn.close()
@@ -1869,27 +2078,40 @@ def delete_category(current_user, category_id):
 def get_sources(current_user):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("""
+    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+    join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+
+    query_params = list(kw_params)
+    query_params.append(current_user['id'])
+
+    cursor.execute(f"""
         SELECT s.id, s.name, s.url, s.is_rss, s.logo_url, s.last_polled_at, s.category_id,
                c.name as category_name,
                COUNT(CASE WHEN a.is_read = 0 THEN 1 END) as unread_count,
                COUNT(a.id) as total_count
         FROM sources s
         LEFT JOIN categories c ON s.category_id = c.id
-        LEFT JOIN articles a ON s.id = a.source_id
+        LEFT JOIN articles a ON s.id = a.source_id{join_kw_clause}
         WHERE s.user_id = ?
         GROUP BY s.id
         ORDER BY s.name COLLATE NOCASE ASC
-    """, (current_user['id'],))
+    """, query_params)
     rows = cursor.fetchall()
     sources = [dict(r) for r in rows]
 
-    cursor.execute("""
+    rl_params = [current_user['id']]
+    rl_kw_clause = ""
+    if kw_conditions:
+        rl_kw_clause = " AND " + " AND ".join(kw_conditions)
+        rl_params.extend(kw_params)
+
+    cursor.execute(f"""
         SELECT COUNT(*)
         FROM articles a
         JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_read_later = 1
-    """, (current_user['id'],))
+        WHERE s.user_id = ? AND a.is_read_later = 1{rl_kw_clause}
+    """, rl_params)
     rl_row = cursor.fetchone()
     read_later_count = rl_row[0] if rl_row else 0
 
@@ -2402,6 +2624,9 @@ def get_articles(current_user):
     conn = get_db_connection()
     cursor = conn.cursor()
 
+    # Kasutaja märksõnafiltrid
+    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+
     # Päringu koostamine kasutaja skoobis
     conditions = ["s.user_id = ?"]
     params = [current_user['id']]
@@ -2418,6 +2643,11 @@ def get_articles(current_user):
     elif category_id:
         conditions.append("s.category_id = ?")
         params.append(category_id)
+
+    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+    if kw_conditions:
+        conditions.extend(kw_conditions)
+        params.extend(kw_params)
 
     where_clause = "WHERE " + " AND ".join(conditions)
 
@@ -2457,6 +2687,10 @@ def get_articles(current_user):
     rows = cursor.fetchall()
     articles = [dict(r) for r in rows]
     conn.close()
+
+    # 100% tõstutundetu Unicode casefold tagatis Pythonis
+    if user_keywords:
+        articles = filter_articles_by_keywords(articles, user_keywords)
 
     return jsonify({'articles': articles, 'count': len(articles)})
 
@@ -2515,7 +2749,7 @@ def mark_article_read(current_user, article_id):
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT a.id, a.source_id
+        SELECT a.id, a.source_id, a.is_read
         FROM articles a
         JOIN sources s ON a.source_id = s.id
         WHERE a.id = ? AND s.user_id = ?
@@ -2525,7 +2759,15 @@ def mark_article_read(current_user, article_id):
         conn.close()
         return jsonify({'error': 'Artiklit ei leitud'}), 404
 
+    source_id = row['source_id'] if 'source_id' in row else row[1]
+    was_read = bool(row['is_read'] if 'is_read' in row else row[2])
     cursor.execute("UPDATE articles SET is_read = ? WHERE id = ?", (is_read, article_id))
+    if is_read and not was_read:
+        cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + 1 WHERE id = ?", (current_user['id'],))
+        cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + 1 WHERE id = ?", (source_id,))
+    elif not is_read and was_read:
+        cursor.execute("UPDATE users SET total_scrolled_count = MAX(0, COALESCE(total_scrolled_count, 0) - 1) WHERE id = ?", (current_user['id'],))
+        cursor.execute("UPDATE sources SET total_read_count = MAX(0, COALESCE(total_read_count, 0) - 1) WHERE id = ?", (source_id,))
     conn.commit()
     conn.close()
 
@@ -2538,7 +2780,7 @@ def mark_article_opened(current_user, article_id):
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT a.id, a.source_id
+        SELECT a.id, a.source_id, a.is_read, a.is_opened
         FROM articles a
         JOIN sources s ON a.source_id = s.id
         WHERE a.id = ? AND s.user_id = ?
@@ -2548,20 +2790,22 @@ def mark_article_opened(current_user, article_id):
         conn.close()
         return jsonify({'error': 'Artiklit ei leitud'}), 404
 
-    cursor.execute("UPDATE articles SET is_opened = 1, is_read = 1 WHERE id = ?", (article_id,))
+    source_id = row['source_id'] if 'source_id' in row else row[1]
+    was_opened = bool(row['is_opened'] if 'is_opened' in row else row[3])
+    was_read = bool(row['is_read'] if 'is_read' in row else row[2])
 
-    # Registreerime ka seadme kasutuse (mobiil vs arvuti)
-    data = request.get_json(silent=True) or {}
-    device = data.get('device')
-    if device not in ('mobile', 'desktop'):
-        device = 'mobile' if is_mobile_request(request) else 'desktop'
-    dev_col = 'device_mobile_count' if device == 'mobile' else 'device_desktop_count'
-    cursor.execute(f"UPDATE users SET {dev_col} = COALESCE({dev_col}, 0) + 1 WHERE id = ?", (current_user['id'],))
+    cursor.execute("UPDATE articles SET is_opened = 1, is_read = 1 WHERE id = ?", (article_id,))
+    if not was_opened:
+        cursor.execute("UPDATE users SET total_opened_count = COALESCE(total_opened_count, 0) + 1 WHERE id = ?", (current_user['id'],))
+        cursor.execute("UPDATE sources SET total_opened_count = COALESCE(total_opened_count, 0) + 1 WHERE id = ?", (source_id,))
+    if not was_read:
+        cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + 1 WHERE id = ?", (current_user['id'],))
+        cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + 1 WHERE id = ?", (source_id,))
 
     conn.commit()
     conn.close()
 
-    return jsonify({'success': True, 'article_id': article_id, 'is_opened': 1, 'is_read': 1, 'device': device})
+    return jsonify({'success': True, 'article_id': article_id, 'is_opened': 1, 'is_read': 1})
 
 @app.route('/api/articles/read-batch', methods=['POST'])
 @login_required
@@ -2585,13 +2829,34 @@ def mark_articles_batch(current_user):
     conn = get_db_connection()
     cursor = conn.cursor()
     placeholders = ','.join('?' for _ in valid_ids)
+
+    # Allikate kaupa loendamiseks enne uuendamist
+    cursor.execute(f"""
+        SELECT a.source_id, COUNT(a.id)
+        FROM articles a
+        JOIN sources s ON a.source_id = s.id
+        WHERE a.id IN ({placeholders})
+          AND a.is_read = 0
+          AND s.user_id = ?
+        GROUP BY a.source_id
+    """, valid_ids + [current_user['id']])
+    source_counts = cursor.fetchall()
+
     cursor.execute(f"""
         UPDATE articles
         SET is_read = 1
         WHERE id IN ({placeholders})
+          AND is_read = 0
           AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
     """, valid_ids + [current_user['id']])
     affected = cursor.rowcount
+    if affected > 0:
+        cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + ? WHERE id = ?", (affected, current_user['id']))
+        for sc in source_counts:
+            s_id = sc[0]
+            s_cnt = sc[1]
+            if s_cnt > 0:
+                cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + ? WHERE id = ?", (s_cnt, s_id))
     conn.commit()
     conn.close()
 
@@ -2605,6 +2870,57 @@ def mark_all_read(current_user):
     read_later = request.args.get('read_later', '0') == '1'
     conn = get_db_connection()
     cursor = conn.cursor()
+
+    if read_later:
+        if source_id:
+            count_sql = """
+                SELECT source_id, COUNT(*)
+                FROM articles
+                WHERE source_id = ? AND is_read_later = 1 AND is_read = 0
+                  AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+                GROUP BY source_id
+            """
+            count_params = (source_id, current_user['id'])
+        else:
+            count_sql = """
+                SELECT source_id, COUNT(*)
+                FROM articles
+                WHERE is_read_later = 1 AND is_read = 0
+                  AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+                GROUP BY source_id
+            """
+            count_params = (current_user['id'],)
+    elif source_id:
+        count_sql = """
+            SELECT source_id, COUNT(*)
+            FROM articles
+            WHERE source_id = ? AND is_read = 0
+              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+            GROUP BY source_id
+        """
+        count_params = (source_id, current_user['id'])
+    elif category_id:
+        count_sql = """
+            SELECT source_id, COUNT(*)
+            FROM articles
+            WHERE source_id IN (SELECT id FROM sources WHERE category_id = ? AND user_id = ?)
+              AND is_read = 0
+            GROUP BY source_id
+        """
+        count_params = (category_id, current_user['id'])
+    else:
+        count_sql = """
+            SELECT source_id, COUNT(*)
+            FROM articles
+            WHERE is_read = 0
+              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+            GROUP BY source_id
+        """
+        count_params = (current_user['id'],)
+
+    cursor.execute(count_sql, count_params)
+    source_counts = cursor.fetchall()
+
     if read_later:
         if source_id:
             cursor.execute("""
@@ -2642,6 +2958,13 @@ def mark_all_read(current_user):
               AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
         """, (current_user['id'],))
     affected = cursor.rowcount
+    if affected > 0:
+        cursor.execute("UPDATE users SET total_scrolled_count = COALESCE(total_scrolled_count, 0) + ? WHERE id = ?", (affected, current_user['id']))
+        for sc in source_counts:
+            s_id = sc[0]
+            s_cnt = sc[1]
+            if s_cnt > 0:
+                cursor.execute("UPDATE sources SET total_read_count = COALESCE(total_read_count, 0) + ? WHERE id = ?", (s_cnt, s_id))
     if affected > 0 and not read_later:
         # Kärbime loetud uudised (kuni 100 viimast allika kohta)
         if source_id:
@@ -2758,6 +3081,21 @@ def handle_general_exception(e):
             'message': 'Serveri viga päringu töötlemisel.'
         }), 500
     raise e
+
+# ==============================================================================
+# Model Context Protocol (MCP) Serveri marsruutide registreerimine
+# ==============================================================================
+import mcp_service
+mcp_service.register_mcp_routes(
+    app=app,
+    db_getter=get_db_connection,
+    keyword_helpers={
+        'get_user_keyword_filters': get_user_keyword_filters,
+        'build_keyword_sql_conditions': build_keyword_sql_conditions,
+        'filter_articles_by_keywords': filter_articles_by_keywords,
+    },
+    parser_mod=parser
+)
 
 # Taustalõime käivitamine
 def start_background_thread():
