@@ -1810,8 +1810,8 @@ select.form-select option {
     right: 0.85rem !important;
     max-width: 460px !important;
     margin: 0 auto !important;
-    height: 60px !important;
-    padding: 0 0.35rem !important;
+    height: 66px !important;
+    padding: 0 0.4rem !important;
     border-radius: var(--md-sys-shape-corner-full) !important;
     border: 1px solid var(--va-line) !important;
     background: var(--md-sys-color-surface-container) !important;
@@ -1884,10 +1884,10 @@ select.form-select option {
   /* Nuppudena käsitletakse ainult ikoone (vajutamisel natuke elliptiline ring/kapsel) */
   .top-bar .btn-icon-only,
   .top-bar .btn-user-avatar {
-    width: 50px !important;
-    height: 30px !important;
-    min-width: 50px !important;
-    max-width: 50px !important;
+    width: 54px !important;
+    height: 32px !important;
+    min-width: 54px !important;
+    max-width: 54px !important;
     border-radius: var(--md-sys-shape-corner-full) !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -1928,19 +1928,19 @@ select.form-select option {
     stroke: var(--md-sys-color-on-primary-container) !important;
   }
 
-  /* Ikoonid natuke suuremaks säilitades tsentraalsuse */
+  /* Ikoonid proportsionaalselt suuremaks säilitades tsentraalsuse */
   .top-bar .btn-icon-only svg {
-    width: 20px !important;
-    height: 20px !important;
+    width: 22px !important;
+    height: 22px !important;
     flex-shrink: 0;
   }
 
-  /* Nuppude sildid mobiilsel navigeerimisribal - väike vahe ikooni all */
+  /* Nuppude sildid mobiilsel navigeerimisribal - proportsionaalselt kohandatud */
   .top-bar .nav-btn-label {
     display: block !important;
-    font-size: 0.62rem !important;
+    font-size: 0.67rem !important;
     font-weight: 500 !important;
-    line-height: 1 !important;
+    line-height: 1.1 !important;
     letter-spacing: 0.01em !important;
     color: var(--md-sys-color-on-surface-variant) !important;
     white-space: nowrap !important;
@@ -1948,7 +1948,7 @@ select.form-select option {
     overflow: hidden !important;
     max-width: 100% !important;
     text-align: center !important;
-    margin: 1.5px auto 0 auto !important;
+    margin: 2px auto 0 auto !important;
     padding: 0 !important;
     box-sizing: border-box !important;
     user-select: none;
@@ -1965,8 +1965,8 @@ select.form-select option {
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial {
-    width: 24px !important;
-    height: 24px !important;
+    width: 26px !important;
+    height: 26px !important;
     border-radius: 50% !important;
     background: var(--md-sys-color-primary-container) !important;
     border: 1.5px solid rgba(139, 214, 158, 0.4) !important;
@@ -1974,7 +1974,7 @@ select.form-select option {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 0.72rem !important;
+    font-size: 0.78rem !important;
     font-family: var(--va-mono) !important;
     font-weight: 600 !important;
     flex-shrink: 0 !important;
@@ -1983,8 +1983,8 @@ select.form-select option {
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial svg {
-    width: 14px !important;
-    height: 14px !important;
+    width: 15px !important;
+    height: 15px !important;
     display: block !important;
     margin: 0 auto !important;
   }
