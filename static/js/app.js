@@ -23,7 +23,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let sourcesLoaded = false;
   let articlesLoaded = false;
   let isUpdating = false;
-  let isMarkingAllRead = false;
   let feedReachedEnd = false; // Tähistab, et uudisvoo kerimine on jõudnud lõppu
 
   // IntersectionObserver loetuks märkimiseks
@@ -39,7 +38,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const readLaterBadgeEl = document.getElementById('readLaterBadge');
   const btnRefresh = document.getElementById('btnRefresh');
   const refreshIcon = document.getElementById('refreshIcon');
-  const btnMarkAllRead = document.getElementById('btnMarkAllRead');
   const btnToggleRead = document.getElementById('btnToggleRead');
   const btnScrollTop = document.getElementById('btnScrollTop');
 
@@ -1614,7 +1612,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnProfileRefresh) {
       btnProfileRefresh.classList.add('loading');
       btnProfileRefresh.disabled = true;
-      if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuendan...';
+      if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskendan...';
     }
 
     try {
@@ -1676,70 +1674,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnProfileRefresh) {
         btnProfileRefresh.classList.remove('loading');
         btnProfileRefresh.disabled = false;
-        if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuenda';
+        if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskenda';
       }
-    }
-  }
-
-  // Märgi kõik loetuks
-  async function handleMarkAllRead() {
-    if (!sourcesData || sourcesData.length === 0) {
-      if (btnMarkAllRead) {
-        btnMarkAllRead.classList.add('shake');
-        setTimeout(() => btnMarkAllRead.classList.remove('shake'), 400);
-      }
-      showToast('Ühtegi allikat ei leitud', 'error');
-      return;
-    }
-    if (isMarkingAllRead) return;
-    isMarkingAllRead = true;
-
-    // Õrn värviline tagasiside nupule (sarnaselt teiste päisenuppudega)
-    if (btnMarkAllRead) {
-      btnMarkAllRead.classList.add('active');
-    }
-
-    try {
-      if (isReadLaterView) {
-        try {
-          await fetch('/api/articles/read-all?read_later=1', { method: 'POST' });
-        } catch (e) {
-          // Varulahendusena read-batch
-          const unreadIds = articlesData.filter(a => !a.is_read).map(a => a.id);
-          if (unreadIds.length > 0) {
-            await fetch('/api/articles/read-batch', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ article_ids: unreadIds, ids: unreadIds })
-            });
-          }
-        }
-
-        await loadSources();
-        await loadArticles();
-        return;
-      }
-
-      let url = '/api/articles/read-all';
-      if (currentSourceId) {
-        url += `?source_id=${currentSourceId}`;
-      } else if (currentCategoryId) {
-        url += `?category_id=${currentCategoryId}`;
-      }
-
-      await fetch(url, { method: 'POST' });
-      await loadSources();
-      await loadArticles();
-    } catch (err) {
-      console.error('Viga kõigi loetuks märkimisel:', err);
-      showToast('Viga kõigi loetuks märkimisel', 'error');
-    } finally {
-      setTimeout(() => {
-        if (btnMarkAllRead) {
-          btnMarkAllRead.classList.remove('active');
-        }
-      }, 300);
-      isMarkingAllRead = false;
     }
   }
 
@@ -2017,7 +1953,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resetFeedScrollPosition();
         if (btnToggleRead) {
           btnToggleRead.classList.remove('active');
-          btnToggleRead.title = 'Kuva ka loetud uudised';
+          btnToggleRead.title = 'Vaadatud';
         }
         await loadSources();
         await loadArticles({ scrollToTop: true });
@@ -2401,7 +2337,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const isCollapsed = sidebar.classList.toggle('collapsed');
       if (btnToggleSidebar) {
         btnToggleSidebar.classList.toggle('active', isCollapsed);
-        btnToggleSidebar.title = isCollapsed ? 'Näita menüüd' : 'Peida menüü';
+        btnToggleSidebar.title = 'Allikad';
       }
       localStorage.setItem('lugeja_sidebar_collapsed', isCollapsed ? '1' : '0');
 
@@ -2437,7 +2373,7 @@ document.addEventListener('DOMContentLoaded', () => {
     sidebar.classList.add('collapsed');
     if (btnToggleSidebar) {
       btnToggleSidebar.classList.add('active');
-      btnToggleSidebar.title = 'Näita menüüd';
+      btnToggleSidebar.title = 'Allikad';
     }
   }
 
@@ -2489,13 +2425,12 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnProfileRefresh) {
     btnProfileRefresh.addEventListener('click', handleRefresh);
   }
-  btnMarkAllRead.addEventListener('click', handleMarkAllRead);
 
   // Toggle "Näita loetud artikleid"
   btnToggleRead.addEventListener('click', () => {
     showReadArticles = !showReadArticles;
     btnToggleRead.classList.toggle('active', showReadArticles);
-    btnToggleRead.title = showReadArticles ? 'Peida juba loetud uudised' : 'Kuva ka loetud uudised';
+    btnToggleRead.title = 'Vaadatud';
     resetFeedScrollPosition();
     loadArticles({ scrollToTop: true });
   });
@@ -3009,7 +2944,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <line x1="10" y1="11" x2="10" y2="17"></line>
             <line x1="14" y1="11" x2="14" y2="17"></line>
           </svg>
-          <span id="btnDeleteAccountText">Kustuta</span>
+          <span id="btnDeleteAccountText">Kustuta konto</span>
         `;
       }
     }
@@ -3196,11 +3131,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isUpdating) {
           btnProfileRefresh.classList.add('loading');
           btnProfileRefresh.disabled = true;
-          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuendan...';
+          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskendan...';
         } else {
           btnProfileRefresh.classList.remove('loading');
           btnProfileRefresh.disabled = false;
-          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Uuenda';
+          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskenda';
         }
       }
       userProfileModal.classList.add('open');

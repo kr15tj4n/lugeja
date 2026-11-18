@@ -105,8 +105,9 @@ gunicorn lugeja:app
   * Primaarne aktsent: `--md-sys-color-primary: #8BD69E`, konteiner `--md-sys-color-primary-container: #155229`
   * Tertsiaarne aktsent ("Loe hiljem", Admin): `--md-sys-color-tertiary: #FFB951`, konteiner `--md-sys-color-tertiary-container: #633F00`
 * **Geomeetria:** Täisümarad (*pill*, `9999px`) nupud ja indikaatorid, hõljuv täisümar pill-kujuline (`pill shape`, `9999px`) mobiilijaluse menüüriba (`.top-bar`), `16px` uudistekaardid, `28px` modaalaknad ja külgriba sahtel.
-* **PWA paigaldamise nupp ja mobiilijalus:** PWA paigaldusnupp on vaikimisi rangelt peidetud (`#btnInstallPwa:not(.can-install) { display: none !important; }`) ja kuvatakse ainult siis, kui rakendus on installimata ning brauser väljastab paigaldusviiba (`beforeinstallprompt`). Paigaldatud rakenduse või eraldiseisva akna (`display-mode: standalone`) puhul nuppu ei kuvata. Mobiilijaluse menüü on hõljuv pill-kujuline kapsel (`pill shape`, `9999px`), mis asetseb ekraani alaservast mugaval kõrgusel.
-* **Kasutajakonto modaalaken ja olekud:** Profiiliakna peamised tegevusnupud („Ekspordi“, „Impordi“, „Uuenda“, „Logi välja“) asuvad kompaktselt ühes reas kasutajainfo ja pealkirjade filtri vahel. Uudisvoo sünkroonimisel kuvatakse nupul pulseeriv esiletõstetud taust ja pöörlev laadimisikoon.
+* **PWA paigaldamise nupp ja mobiilijalus:** PWA paigaldusnupp on vaikimisi rangelt peidetud (`#btnInstallPwa:not(.can-install) { display: none !important; }`) ja kuvatakse ainult siis, kui rakendus on installimata ning brauser väljastab paigaldusviiba (`beforeinstallprompt`). Paigaldatud rakenduse või eraldiseisva akna (`display-mode: standalone`) puhul nuppu ei kuvata. Mobiilijaluse menüü on hõljuv pill-kujuline kapsel (`pill shape`, `9999px`), mis asetseb ekraani alaservast mugaval kõrgusel ning mille nuppudel kuvatakse ikooni all selgitavad tekstid („Allikad“, „Vaadatud“, „Uuenda“, „Konto“ ja vajadusel „Paigalda“).
+* **Põhimenüü ikoonide vihjetekstid (Tooltips):** Töölauavaates on päise ikooninuppude peale hiirega liikudes kuvatav info (atribuudid `title` ja `aria-label`) viidud samadeks mobiilijaluse siltide tekstidega („Allikad“, „Vaadatud“, „Uuenda“, „Konto“, „Paigalda“).
+* **Kasutajakonto modaalaken ja olekud:** Profiiliakna tegevusnupud asuvad kahes reas (esimeses reas „Värskenda“ ja „Logi välja“, teises reas „Ekspordi“ ja „Impordi“) kasutajainfo ja pealkirjade filtri vahel. Pealkirjade filtri sisestusväljal kuvatakse infotekst „Märksõna mida ignoreerida...“. Uudisvoo sünkroonimisel kuvatakse nupul pulseeriv esiletõstetud taust ja pöörlev laadimisikoon.
 * **Jõudlus:** 60fps reegel: mitte kasutada reaalajas suumiefekte, helendavaid kuma-varje ega `backdrop-filter: blur` filtreid, mis koormavad mobiilseadmete graafikakiirendit.
 
 ### 5.2. Hübriidne Andmebaasi Arhitektuur (SQLite & Turso HTTP Pipeline)
@@ -137,6 +138,7 @@ gunicorn lugeja:app
 * **Tagasi üles nool (Scroll to Top FAB):** Nool kuvatakse ekraanile alles siis, kui uudisvoo viimane uudis on keritud ekraani ülaserva (`rect.top <= topThreshold`).
 * **Mobiilimenüü kerimislukk:** Kui allikate külgriba on mobiilivaates avatud, on taustal olev uudistevoog ja dokumendi keha liikumatu (`position: fixed`, `overflow: hidden`, `overscroll-behavior: contain`), tagades, et menüüd sirvides taustaleht kaasa ei liigu.
 * **Mobiilijaluse sujuv peitmine allikate avamisel:** Kui allikate menüü (külgriba sahtel) mobiilis avatakse, libiseb jaluse menüüriba (`.top-bar`) sujuvalt ekraani alla peitu (`translateY(...)`), tagades täieliku fookuse allikate nimekirjale. Allikate menüü sulgumisel libiseb jalus automaatselt tagasi vaatesse.
+* **Allikapõhine loetuks märkimine:** Üldine nupp „Märgi kõik kuvatavad lood loetuks“ on eemaldatud peamenüüst ja loetuks märkimine toimub eraldi iga allika päises asuva märkeikooni abil (`.btn-group-mark-read`).
 * **Sujuv Marquee:** Kui allika nimi külgribal ei mahu kasti, kerib tekst sujuvalt edasi-tagasi ilma *layout thrashing*uta (mõõdetakse otse `scrollWidth` väärtust ilma stiilide sünkroonse ümberlülitamiseta).
 
 ---
@@ -322,7 +324,7 @@ erDiagram
 | `POST` | `/api/articles/<id>/read` | Märgib üksiku artikli loetuks või lugemata olekusse (`{ is_read: true\|false }`). |
 | `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false }`). |
 | `POST` | `/api/articles/read-batch` | Märgib artiklite massiivi loetuks (kasutusel kerimisel, max 500 ID-d). |
-| `POST` | `/api/articles/read-all` | Märgib kõik või kindla allika artiklid loetuks (`?source_id=<id>`). |
+| `POST` | `/api/articles/read-all` | Märgib kindla allika või kategooria artiklid loetuks (`?source_id=<id>` või `?category_id=<id>`). |
 | `POST` | `/api/refresh` | Käivitab väliste allikate kraapimise taustalõimes (päisenupust või kiirklahviga `r`). |
 | `GET` | `/api/refresh/status` | Tagastab hetkel käimasoleva taustauuenduse staatuse (`{ is_refreshing: true\|false }`). |
 

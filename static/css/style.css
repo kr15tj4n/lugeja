@@ -1002,6 +1002,10 @@ body {
   gap: 0.4rem;
 }
 
+.top-bar .nav-btn-label {
+  display: none;
+}
+
 /* ==========================================================================
    M3 Nupud (Buttons & Icon Buttons)
    ========================================================================== */
@@ -1077,7 +1081,6 @@ body {
 /* M3 Tonal Selected Icon Buttons in Top App Bar */
 #btnToggleRead.active,
 #btnToggleSidebar.active,
-#btnMarkAllRead.active,
 #btnRefresh.loading,
 .btn-secondary.active {
   background: var(--md-sys-color-primary-container);
@@ -1088,7 +1091,6 @@ body {
 
 #btnToggleRead.active:hover,
 #btnToggleSidebar.active:hover,
-#btnMarkAllRead.active:hover,
 #btnRefresh.loading:hover,
 .btn-secondary.active:hover {
   background: #1D6635;
@@ -1098,7 +1100,6 @@ body {
 
 #btnToggleRead.active svg,
 #btnToggleSidebar.active svg,
-#btnMarkAllRead.active svg,
 #btnRefresh.loading svg {
   stroke: var(--md-sys-color-on-primary-container);
 }
@@ -1128,17 +1129,6 @@ body {
 .btn-icon-only:active {
   transform: scale(0.94) !important;
   transition: transform 0.08s var(--md-sys-motion-standard);
-}
-
-#btnMarkAllRead.shake {
-  animation: btnShake 0.4s ease;
-}
-
-@keyframes btnShake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-4px); }
-  50% { transform: translateX(4px); }
-  75% { transform: translateX(-2px); }
 }
 
 @keyframes spin {
@@ -1815,8 +1805,8 @@ select.form-select option {
     right: 0.85rem !important;
     max-width: 460px !important;
     margin: 0 auto !important;
-    height: 56px !important;
-    padding: 0 0.5rem !important;
+    height: 60px !important;
+    padding: 0 0.35rem !important;
     border-radius: var(--md-sys-shape-corner-full) !important;
     border: 1px solid var(--va-line) !important;
     background: var(--md-sys-color-surface-container) !important;
@@ -1831,8 +1821,7 @@ select.form-select option {
   }
 
   /* Sujuv peitmine ekraani alla kerimisel ja allikate menüü avamisel */
-  .top-bar.bar-hidden,
-  .sidebar.mobile-open ~ .main-content .top-bar {
+  .top-bar.bar-hidden {
     transform: translateY(calc(100% + 2rem + env(safe-area-inset-bottom, 0px))) !important;
     pointer-events: none !important;
   }
@@ -1855,17 +1844,14 @@ select.form-select option {
   .top-bar #btnToggleRead {
     order: 2 !important;
   }
-  .top-bar #btnMarkAllRead {
+  .top-bar #btnRefresh {
     order: 3 !important;
   }
-  .top-bar #btnRefresh {
+  .top-bar #btnUserMenu {
     order: 4 !important;
   }
-  .top-bar #btnUserMenu {
-    order: 5 !important;
-  }
   .top-bar #btnInstallPwa {
-    order: 6 !important;
+    order: 5 !important;
   }
   .top-bar #btnInstallPwa:not(.can-install) {
     display: none !important;
@@ -1876,66 +1862,99 @@ select.form-select option {
   .top-bar #btnInstallPwa.can-install,
   .top-bar .btn-user-avatar {
     flex: 1 1 0 !important;
+    width: auto !important;
     min-width: 0 !important;
-    height: 42px !important;
-    max-height: 42px !important;
-    max-width: 56px !important;
+    height: 48px !important;
+    max-height: 48px !important;
+    max-width: 72px !important;
     margin: 0 auto !important;
-    border-radius: var(--md-sys-shape-corner-full) !important;
+    border-radius: var(--md-sys-shape-corner-medium) !important;
     display: inline-flex !important;
+    flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
+    gap: 2px !important;
     border: none !important;
-    background: transparent;
+    background: transparent !important;
     color: var(--md-sys-color-on-surface-variant);
-    padding: 0 !important;
+    padding: 3px 2px !important;
+    text-decoration: none !important;
   }
 
   .top-bar .btn-icon-only:hover,
-  .top-bar .btn-icon-only:active {
-    background: var(--md-sys-state-hover);
+  .top-bar .btn-icon-only:active,
+  .top-bar .btn-user-avatar:hover,
+  .top-bar .btn-user-avatar:active {
+    background: var(--md-sys-state-hover) !important;
     color: var(--md-sys-color-on-surface);
   }
 
   .top-bar .btn-icon-only svg {
-    width: 20px !important;
-    height: 20px !important;
+    width: 19px !important;
+    height: 19px !important;
     flex-shrink: 0;
+  }
+
+  /* Nuppude sildid mobiilsel navigeerimisribal */
+  .top-bar .nav-btn-label {
+    display: block !important;
+    font-size: 0.64rem !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.01em !important;
+    color: inherit !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+    overflow: hidden !important;
+    max-width: 100% !important;
+    text-align: center !important;
   }
 
   /* Kasutaja avatari nupp mobiiliribal */
   .top-bar .btn-user-avatar {
     background: transparent !important;
     border: none !important;
+    margin-left: 0 !important;
+    width: auto !important;
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--md-sys-color-primary-container);
-    border: 1.5px solid rgba(139, 214, 158, 0.4);
-    color: var(--md-sys-color-on-primary-container);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.85rem;
-    font-family: var(--va-mono);
-    font-weight: 600;
+    width: 20px !important;
+    height: 20px !important;
+    border-radius: 50% !important;
+    background: var(--md-sys-color-primary-container) !important;
+    border: 1.5px solid rgba(139, 214, 158, 0.4) !important;
+    color: var(--md-sys-color-on-primary-container) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 0.65rem !important;
+    font-family: var(--va-mono) !important;
+    font-weight: 600 !important;
+    flex-shrink: 0 !important;
+  }
+
+  .top-bar .btn-user-avatar .user-avatar-initial svg {
+    width: 13px !important;
+    height: 13px !important;
   }
 
   /* Aktiivsed nupud saavad M3 tonaalse tausta */
   .top-bar #btnToggleRead.active,
-  .top-bar #btnToggleSidebar.active,
-  .top-bar #btnMarkAllRead.active {
+  .top-bar #btnToggleSidebar.active {
     background: var(--md-sys-color-primary-container) !important;
     color: var(--md-sys-color-on-primary-container) !important;
   }
 
   .top-bar #btnToggleRead.active svg,
-  .top-bar #btnToggleSidebar.active svg,
-  .top-bar #btnMarkAllRead.active svg {
+  .top-bar #btnToggleSidebar.active svg {
     stroke: var(--md-sys-color-on-primary-container) !important;
+  }
+
+  .top-bar #btnToggleRead.active .nav-btn-label,
+  .top-bar #btnToggleSidebar.active .nav-btn-label {
+    color: var(--md-sys-color-on-primary-container) !important;
+    font-weight: 600 !important;
   }
 
   /* M3 Modal Navigation Drawer */
@@ -2527,10 +2546,17 @@ select.form-select option {
   }
 }
 
+.user-actions-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
 .user-actions-row {
   display: flex;
   align-items: stretch;
-  gap: 0.45rem;
+  gap: 0.5rem;
   width: 100%;
 }
 
@@ -2540,9 +2566,9 @@ select.form-select option {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  padding: 0.65rem 0.25rem;
-  font-size: 0.81rem;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  font-size: 0.84rem;
   font-weight: 500;
   border-radius: var(--md-sys-shape-corner-full);
   text-align: center;
@@ -2570,19 +2596,23 @@ select.form-select option {
     font-size: 0.78rem;
   }
 
+  .user-actions-group {
+    gap: 0.45rem;
+  }
+
   .user-actions-row {
-    gap: 0.35rem;
+    gap: 0.4rem;
   }
 
   .user-actions-row .btn-user-action {
-    gap: 0.25rem;
-    padding: 0.6rem 0.15rem;
-    font-size: 0.70rem;
+    gap: 0.35rem;
+    padding: 0.62rem 0.5rem;
+    font-size: 0.78rem;
   }
 
   .user-actions-row .btn-user-action svg {
-    width: 12px;
-    height: 12px;
+    width: 13px;
+    height: 13px;
   }
 }
 
@@ -2590,8 +2620,8 @@ select.form-select option {
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 0.75rem;
+  justify-content: center;
+  gap: 0.5rem;
   padding: 0.75rem 1rem;
   font-size: 0.88rem;
   font-weight: 500;

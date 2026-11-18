@@ -30,7 +30,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='30') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='35') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -42,14 +42,15 @@
   <!-- Ühtne ülemine rida üle kogu lehe laiuse -->
   <header class="top-bar">
     <div class="top-bar-left">
-      <button class="btn btn-secondary btn-icon-only" id="btnToggleSidebar" title="Peida külgriba"
-        aria-label="Peida või kuva menüü">
+      <button class="btn btn-secondary btn-icon-only" id="btnToggleSidebar" title="Allikad"
+        aria-label="Allikad">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
           stroke-linecap="round">
           <line x1="3" y1="6" x2="21" y2="6"></line>
           <line x1="3" y1="12" x2="21" y2="12"></line>
           <line x1="3" y1="18" x2="21" y2="18"></line>
         </svg>
+        <span class="nav-btn-label">Allikad</span>
       </button>
       <a href="/" class="app-brand">
         <img src="{{ url_for('static', filename='favicon.svg') }}" alt="Lugeja Logo" class="brand-logo">
@@ -58,7 +59,7 @@
     </div>
 
     <div class="top-bar-right">
-      <button class="btn btn-secondary btn-icon-only" id="btnInstallPwa" title="Paigalda rakendus" aria-label="Paigalda rakendus" style="display: none;">
+      <button class="btn btn-secondary btn-icon-only" id="btnInstallPwa" title="Paigalda" aria-label="Paigalda" style="display: none;">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="2" y="3" width="20" height="13" rx="2"></rect>
           <path d="M8 20h8"></path>
@@ -66,30 +67,30 @@
           <path d="M12 6v6"></path>
           <path d="M9 9.5l3 3 3-3"></path>
         </svg>
+        <span class="nav-btn-label">Paigalda</span>
       </button>
 
-      <button class="btn btn-secondary btn-icon-only" id="btnToggleRead" title="Kuva ka loetud uudised" aria-label="Kuva ka loetud uudised">
+      <button class="btn btn-secondary btn-icon-only" id="btnToggleRead" title="Vaadatud" aria-label="Vaadatud">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
           <circle cx="12" cy="12" r="3"></circle>
         </svg>
+        <span class="nav-btn-label">Vaadatud</span>
       </button>
 
-      <button class="btn btn-secondary btn-icon-only" id="btnMarkAllRead" title="Märgi kõik kuvatavad lood loetuks" aria-label="Märgi kõik kuvatavad lood loetuks">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" class="icon-checkmark">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-      </button>
-
-      <button class="btn btn-secondary btn-icon-only" id="btnRefresh" title="Värskenda kohe" aria-label="Värskenda kohe">
+      <button class="btn btn-secondary btn-icon-only" id="btnRefresh" title="Uuenda" aria-label="Uuenda">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
           id="refreshIcon">
           <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
         </svg>
+        <span class="nav-btn-label">Uuenda</span>
       </button>
 
       <!-- Kasutajakonto ringikujuline nupp -->
-      <button class="btn btn-secondary btn-user-avatar" id="btnUserMenu" title="Kasutajakonto" aria-label="Kasutajakonto menüü"><span class="user-avatar-initial" id="userAvatarInitial">{% if user_initial %}{{ user_initial }}{% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>{% endif %}</span></button>
+      <button class="btn btn-secondary btn-user-avatar" id="btnUserMenu" title="Konto" aria-label="Konto">
+        <span class="user-avatar-initial" id="userAvatarInitial">{% if user_initial %}{{ user_initial }}{% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>{% endif %}</span>
+        <span class="nav-btn-label">Konto</span>
+      </button>
     </div>
   </header>
 
@@ -493,41 +494,45 @@
           </div>
         </div>
 
-        <!-- Tegevusnupud ühes reas: Ekspordi, Impordi, Uuenda, Logi välja -->
-        <div class="user-actions-row">
-          <a href="/api/export/opml" class="btn btn-secondary btn-user-action" id="btnProfileExportOpml" title="Ekspordi tellimused OPML failina" download="lugeja_tellimused.opml">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>Ekspordi</span>
-          </a>
+        <!-- Tegevusnupud kahes reas: 1. Värskenda, Logi välja; 2. Ekspordi, Impordi -->
+        <div class="user-actions-group">
+          <div class="user-actions-row">
+            <button type="button" class="btn btn-secondary btn-user-action btn-profile-refresh" id="btnProfileRefresh" title="Värskenda andmebaasi" aria-label="Värskenda andmebaasi">
+              <svg class="profile-refresh-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"></path>
+              </svg>
+              <span id="btnProfileRefreshText">Värskenda</span>
+            </button>
 
-          <button type="button" class="btn btn-secondary btn-user-action" id="btnProfileImportOpml" title="Impordi tellimused OPML failist">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span id="btnProfileImportOpmlText">Impordi</span>
-          </button>
+            <button type="button" class="btn btn-secondary btn-user-action" id="btnLogout" title="Logi süsteemist välja">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>Logi välja</span>
+            </button>
+          </div>
 
-          <button type="button" class="btn btn-secondary btn-user-action btn-profile-refresh" id="btnProfileRefresh" title="Uuenda uudisvoogu kohe" aria-label="Uuenda uudisvoogu kohe">
-            <svg class="profile-refresh-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"></path>
-            </svg>
-            <span id="btnProfileRefreshText">Uuenda</span>
-          </button>
+          <div class="user-actions-row">
+            <a href="/api/export/opml" class="btn btn-secondary btn-user-action" id="btnProfileExportOpml" title="Ekspordi tellimused OPML failina" download="lugeja_tellimused.opml">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Ekspordi</span>
+            </a>
 
-          <button type="button" class="btn btn-secondary btn-user-action" id="btnLogout" title="Logi süsteemist välja">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-              <polyline points="16 17 21 12 16 7"></polyline>
-              <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span>Logi välja</span>
-          </button>
+            <button type="button" class="btn btn-secondary btn-user-action" id="btnProfileImportOpml" title="Impordi tellimused OPML failist">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span id="btnProfileImportOpmlText">Impordi</span>
+            </button>
+          </div>
         </div>
 
         <!-- Pealkirjade filter (märksõnade välistamine voost) -->
@@ -544,7 +549,7 @@
           <p class="keyword-filters-desc">Märksõnu sisaldavad uudised peidetakse voost automaatselt.</p>
 
           <form class="keyword-add-form" id="keywordAddForm">
-            <input type="text" class="form-input keyword-input" id="keywordInput" placeholder="Sisesta märksõna mida ignoreerida..." maxlength="80" autocomplete="off">
+            <input type="text" class="form-input keyword-input" id="keywordInput" placeholder="Märksõna mida ignoreerida..." maxlength="80" autocomplete="off">
             <button type="submit" class="btn btn-secondary btn-keyword-add" id="btnAddKeyword" title="Lisa märksõna filter">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -771,7 +776,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='30') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='35') }}"></script>
 </body>
 
 </html>
