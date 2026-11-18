@@ -44,6 +44,7 @@ Lugeja/
 ├── lugeja.py           # Flask backend server, autentimine, andmebaasikiht, taustalõim ja REST API otspunktid
 ├── parser.py           # RSS/Atom voogude parsimine, HTML veebikraapimine (BS4), SSRF kaitse ja ajavööndi teisendus
 ├── lugeja.db           # Kohalik SQLite andmebaas (vaikimisi, kui Turso pole seadistatud)
+├── Procfile            # Pilveplatvormide käivitusfail (Render, Railway, Heroku)
 ├── requirements.txt    # Pythoni sõltuvuste loetelu
 ├── README.md           # Inimestele suunatud lühike ülevaade ja kiirkäivitus
 ├── AGENTS.md           # Käesolev projekti arhitektuurijuhend ja agendi blueprint
@@ -359,7 +360,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 
 ---
 
-## 9. Paigaldamine ja Pilvekeskkond (Render.com + Turso)
+## 9. Paigaldamine ja Pilvekeskkond (Render.com, Railway.com ja Turso)
 
 ### 9.1. Turso Pilve-SQLite Seadistamine (turso.tech)
 1. Loo tasuta konto aadressil [turso.tech](https://turso.tech).
@@ -377,16 +378,25 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 3. Seadista parameetrid:
    * **Runtime:** `Python 3`
    * **Build Command:** `pip install -r requirements.txt`
-   * **Start Command:** `gunicorn lugeja:app`
-4. Lisa keskkonnamuutujad (**Environment Variables**):
+   * **Start Command:** `gunicorn lugeja:app` (või loetakse automaatselt failist `Procfile`)
+4. Lisa keskkonnamuutujad (**Environment Variables**), vaata tabelit allpool.
+
+### 9.3. Railway.com Paigaldamine
+1. Loo konto aadressil [railway.com](https://railway.com) ja alusta uut projekti (**New Project** -> **Deploy from GitHub repo**).
+2. Railway tuvastab automaatselt repositooriumi juures asuva `Procfile` faili ja ehitab rakenduse Nixpacks abil.
+3. Seadista avalik domeen: Teenuse vaates **Settings** -> **Networking** -> **Generate Domain** (või seo kohandatud domeen).
+4. Lisa teenuse keskkonnamuutujad (**Variables**), vaata tabelit allpool.
+
+### 9.4. Pilvekeskkonna Muutujad (Environment Variables)
 
 | Muutuja | Kohustuslik | Kirjeldus / Näidisväärtus |
 | :--- | :--- | :--- |
 | `TURSO_DATABASE_URL` | Jah (pilves) | Turso andmebaasi URL (`libsql://lugeja-[tiim].turso.io`). |
 | `TURSO_AUTH_TOKEN` | Jah (pilves) | Turso autentimistoken. |
 | `SECRET_KEY` | Jah (pilves) | Pikk juhuslik turvavõti seansiküpsiste krüpteerimiseks. |
-| `APP_URL` | Ei | Rakenduse avalik baas-URL parooli taastamise linkide jaoks (nt `https://lugeja.onrender.com`). |
-| `ALLOWED_HOSTS` | Ei | Komaga eraldatud lubatud Host-päiste loend Host Header Injection tõkestamiseks. |
+| `DATABASE_PATH` | Ei | Kohaliku SQLite faili asukoht, nt Railway Persistent Volume puhul (`/data/lugeja.db`). |
+| `APP_URL` | Ei | Rakenduse avalik baas-URL parooli taastamise linkide jaoks (nt `https://lugeja-production.up.railway.app`). |
+| `ALLOWED_HOSTS` | Ei | Komaga eraldatud lubatud Host-päiste loend Host Header Injection tõkestamiseks (Render ja Railway domeenid tuvastatakse automaatselt). |
 | `SMTP_HOST` | Ei | SMTP serveri aadress paroolitaaste meilide saatmiseks (nt `smtp.gmail.com`). |
 | `SMTP_PORT` | Ei | SMTP port (tavaliselt `587`). |
 | `SMTP_USER` | Ei | SMTP kasutajanimi / e-post. |

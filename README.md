@@ -36,6 +36,6 @@ Ava veebilehitsejas [http://localhost:5000](http://localhost:5000). Esimene regi
 
 ## Tehniline dokumentatsioon ja arhitektuur
 
-Põhjalik arhitektuuri spetsifikatsioon, andmebaasi skeem, REST API otspunktid, pilvepaigalduse juhend (Render + Turso) ning juhised tehisintellekti agentidele asuvad failis:
+Põhjalik arhitektuuri spetsifikatsioon, andmebaasi skeem, REST API otspunktid, pilvepaigalduse juhend (Render, Railway, Turso) ning juhised tehisintellekti agentidele asuvad failis:
 
 👉 **[AGENTS.md](AGENTS.md)**

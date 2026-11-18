@@ -27,7 +27,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import parser
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, 'lugeja.db')
+DB_PATH = (os.environ.get('DATABASE_PATH') or os.path.join(BASE_DIR, 'lugeja.db')).strip()
 
 # Laeme lokaalselt .env faili väärtused, kui fail eksisteerib
 _env_file = os.path.join(BASE_DIR, '.env')
@@ -76,8 +76,9 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_NAME'] = 'lugeja_session'
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=365)
 is_render = bool(os.environ.get('RENDER') or os.environ.get('RENDER_SERVICE_ID'))
+is_railway = bool(os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('RAILWAY_SERVICE_ID') or os.environ.get('RAILWAY_PROJECT_ID'))
 is_secure_env = os.environ.get('SESSION_COOKIE_SECURE', '').strip().lower() in ('1', 'true', 'yes')
-app.config['SESSION_COOKIE_SECURE'] = bool(is_render or is_secure_env)
+app.config['SESSION_COOKIE_SECURE'] = bool(is_render or is_railway or is_secure_env)
 
 # Lukustus andmebaasi tehingute ja uuendamiste koordineerimiseks
 refresh_lock = threading.Lock()
@@ -807,6 +808,10 @@ def get_trusted_base_url():
     if render_external_host:
         allowed_hosts.add(render_external_host)
 
+    railway_domain = (os.environ.get('RAILWAY_PUBLIC_DOMAIN') or os.environ.get('RAILWAY_STATIC_URL') or '').strip().lower()
+    if railway_domain:
+        allowed_hosts.add(railway_domain)
+
     if raw_host in allowed_hosts:
         proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'http').strip().lower()
         scheme = 'https' if proto == 'https' else 'http'
@@ -844,8 +849,8 @@ def get_client_ip():
         if cf_ip:
             return cf_ip
 
-    # 2. Pöördpuhverserver (Render.com või spetsiaalselt seadistatud TRUST_PROXY)
-    trust_proxy = is_render or os.environ.get('TRUST_PROXY', '').strip().lower() in ('1', 'true', 'yes')
+    # 2. Pöördpuhverserver (Render.com, Railway või spetsiaalselt seadistatud TRUST_PROXY)
+    trust_proxy = is_render or is_railway or os.environ.get('TRUST_PROXY', '').strip().lower() in ('1', 'true', 'yes')
     if trust_proxy:
         forwarded = request.headers.get('X-Forwarded-For', '')
         if forwarded:
