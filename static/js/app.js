@@ -2542,12 +2542,19 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnToggleSidebar) btnToggleSidebar.addEventListener('click', handleToggleSidebar);
   if (sidebarOverlay) sidebarOverlay.addEventListener('click', closeMobileSidebar);
 
+  // Mobiilis :active oleku koheseks aktiveerimiseks puuteekraanil
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
   // Mobiilijaluse siltidele või elemendile vajutamisel suuname kliki vastavale nupule
   document.querySelectorAll('.top-bar-item').forEach((item) => {
     item.addEventListener('click', (e) => {
       if (!e.target.closest('button')) {
         const btn = item.querySelector('button');
-        if (btn) btn.click();
+        if (btn) {
+          btn.classList.add('tap-active');
+          setTimeout(() => btn.classList.remove('tap-active'), 180);
+          btn.click();
+        }
       }
     });
   });

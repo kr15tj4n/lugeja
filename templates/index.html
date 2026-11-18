@@ -30,7 +30,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='36') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='37') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -52,7 +52,7 @@
             <line x1="3" y1="18" x2="21" y2="18"></line>
           </svg>
         </button>
-        <span class="nav-btn-label">Allikad</span>
+        <span class="nav-btn-label" aria-hidden="true">Allikad</span>
       </div>
       <a href="/" class="app-brand">
         <img src="{{ url_for('static', filename='favicon.svg') }}" alt="Lugeja Logo" class="brand-logo">
@@ -71,7 +71,7 @@
             <path d="M9 9.5l3 3 3-3"></path>
           </svg>
         </button>
-        <span class="nav-btn-label">Paigalda</span>
+        <span class="nav-btn-label" aria-hidden="true">Paigalda</span>
       </div>
 
       <div class="top-bar-item" id="topBarItemToggleRead">
@@ -81,7 +81,7 @@
             <circle cx="12" cy="12" r="3"></circle>
           </svg>
         </button>
-        <span class="nav-btn-label">Vaadatud</span>
+        <span class="nav-btn-label" aria-hidden="true">Vaadatud</span>
       </div>
 
       <div class="top-bar-item" id="topBarItemRefresh">
@@ -91,7 +91,7 @@
             <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
           </svg>
         </button>
-        <span class="nav-btn-label">Uuenda</span>
+        <span class="nav-btn-label" aria-hidden="true">Uuenda</span>
       </div>
 
       <!-- Kasutajakonto ringikujuline nupp -->
@@ -99,7 +99,7 @@
         <button class="btn btn-secondary btn-user-avatar" id="btnUserMenu" title="Konto" aria-label="Konto">
           <span class="user-avatar-initial" id="userAvatarInitial">{% if user_initial %}{{ user_initial }}{% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>{% endif %}</span>
         </button>
-        <span class="nav-btn-label">Konto</span>
+        <span class="nav-btn-label" aria-hidden="true">Konto</span>
       </div>
     </div>
   </header>
@@ -786,7 +786,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='36') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='37') }}"></script>
 </body>
 
 </html>

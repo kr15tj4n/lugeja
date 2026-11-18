@@ -1810,19 +1810,20 @@ select.form-select option {
     right: 0.85rem !important;
     max-width: 460px !important;
     margin: 0 auto !important;
-    height: 62px !important;
-    padding: 0 0.4rem !important;
+    height: 60px !important;
+    padding: 0 0.35rem !important;
     border-radius: var(--md-sys-shape-corner-full) !important;
     border: 1px solid var(--va-line) !important;
     background: var(--md-sys-color-surface-container) !important;
     z-index: 100 !important;
     display: flex !important;
-    align-items: center !important;
+    align-items: stretch !important;
     justify-content: space-around !important;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.35) !important;
     transition: transform 0.28s var(--md-sys-motion-standard) !important;
     will-change: transform;
     overflow: hidden;
+    box-sizing: border-box !important;
   }
 
   /* Sujuv peitmine ekraani alla kerimisel ja allikate menüü avamisel */
@@ -1846,11 +1847,14 @@ select.form-select option {
   .top-bar-item {
     flex: 1 1 0 !important;
     min-width: 0 !important;
+    height: 100% !important;
     display: inline-flex !important;
     flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
-    padding: 2px 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
     cursor: pointer;
     text-decoration: none !important;
     -webkit-tap-highlight-color: transparent;
@@ -1877,13 +1881,13 @@ select.form-select option {
     display: none !important;
   }
 
-  /* Nuppudena käsitletakse ainult ikoone (36x36 ümarad nupud) */
+  /* Nuppudena käsitletakse ainult ikoone (vajutamisel natuke elliptiline ring/kapsel) */
   .top-bar .btn-icon-only,
   .top-bar .btn-user-avatar {
-    width: 36px !important;
-    height: 36px !important;
-    min-width: 36px !important;
-    max-width: 36px !important;
+    width: 50px !important;
+    height: 28px !important;
+    min-width: 50px !important;
+    max-width: 50px !important;
     border-radius: var(--md-sys-shape-corner-full) !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -1895,9 +1899,10 @@ select.form-select option {
     color: var(--md-sys-color-on-surface-variant);
     text-decoration: none !important;
     box-shadow: none !important;
-    transition: background-color 0.18s var(--md-sys-motion-standard),
-                color 0.18s var(--md-sys-motion-standard),
-                border-color 0.18s var(--md-sys-motion-standard),
+    box-sizing: border-box !important;
+    transition: background-color 0.16s var(--md-sys-motion-standard),
+                border-color 0.16s var(--md-sys-motion-standard),
+                color 0.16s var(--md-sys-motion-standard),
                 transform 0.08s var(--md-sys-motion-standard) !important;
   }
 
@@ -1907,25 +1912,34 @@ select.form-select option {
     color: var(--md-sys-color-on-surface);
   }
 
+  /* Vajutamisel kuvatakse natuke elliptiline ring/kapsel */
   .top-bar .btn-icon-only:active,
-  .top-bar .btn-user-avatar:active {
-    background: var(--md-sys-state-hover) !important;
-    color: var(--md-sys-color-on-surface);
-    transform: scale(0.92) !important;
+  .top-bar .btn-user-avatar:active,
+  .top-bar .btn-icon-only.tap-active,
+  .top-bar .btn-user-avatar.tap-active {
+    background: var(--md-sys-color-primary-container) !important;
+    border-color: rgba(139, 214, 158, 0.4) !important;
+    color: var(--md-sys-color-on-primary-container) !important;
+    transform: scale(0.95) !important;
+  }
+
+  .top-bar .btn-icon-only:active svg,
+  .top-bar .btn-icon-only.tap-active svg {
+    stroke: var(--md-sys-color-on-primary-container) !important;
   }
 
   .top-bar .btn-icon-only svg {
-    width: 19px !important;
-    height: 19px !important;
+    width: 18px !important;
+    height: 18px !important;
     flex-shrink: 0;
   }
 
-  /* Nuppude sildid mobiilsel navigeerimisribal - väikese vahega ikooni all */
+  /* Nuppude sildid mobiilsel navigeerimisribal - väike vahe ikooni all */
   .top-bar .nav-btn-label {
     display: block !important;
-    font-size: 0.63rem !important;
+    font-size: 0.62rem !important;
     font-weight: 500 !important;
-    line-height: 1.1 !important;
+    line-height: 1 !important;
     letter-spacing: 0.01em !important;
     color: var(--md-sys-color-on-surface-variant) !important;
     white-space: nowrap !important;
@@ -1933,10 +1947,12 @@ select.form-select option {
     overflow: hidden !important;
     max-width: 100% !important;
     text-align: center !important;
-    margin-top: 3px !important;
+    margin: 1.5px 0 0 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
     user-select: none;
     -webkit-user-select: none;
-    transition: color 0.18s var(--md-sys-motion-standard);
+    transition: color 0.16s var(--md-sys-motion-standard);
   }
 
   /* Kasutaja avatari nupp mobiiliribal */
@@ -1947,8 +1963,8 @@ select.form-select option {
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial {
-    width: 26px !important;
-    height: 26px !important;
+    width: 22px !important;
+    height: 22px !important;
     border-radius: 50% !important;
     background: var(--md-sys-color-primary-container) !important;
     border: 1.5px solid rgba(139, 214, 158, 0.4) !important;
@@ -1956,21 +1972,22 @@ select.form-select option {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 0.72rem !important;
+    font-size: 0.68rem !important;
     font-family: var(--va-mono) !important;
     font-weight: 600 !important;
     flex-shrink: 0 !important;
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial svg {
-    width: 14px !important;
-    height: 14px !important;
+    width: 13px !important;
+    height: 13px !important;
   }
 
-  /* Aktiivsed nupud saavad M3 tonaalse tausta (ainult ikoonile!) */
+  /* Aktiivsed nupud saavad M3 tonaalse tausta (elliptiline kapsel) */
   .top-bar #btnToggleRead.active,
   .top-bar #btnToggleSidebar.active {
     background: var(--md-sys-color-primary-container) !important;
+    border-color: rgba(139, 214, 158, 0.35) !important;
     color: var(--md-sys-color-on-primary-container) !important;
   }
 
@@ -1990,6 +2007,7 @@ select.form-select option {
 
   .top-bar #btnRefresh.loading {
     background: var(--md-sys-color-primary-container) !important;
+    border-color: rgba(139, 214, 158, 0.35) !important;
     color: var(--md-sys-color-on-primary-container) !important;
   }
 
