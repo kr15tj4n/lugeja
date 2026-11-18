@@ -30,7 +30,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='37') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='38') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -96,7 +96,7 @@
 
       <!-- Kasutajakonto ringikujuline nupp -->
       <div class="top-bar-item" id="topBarItemUserMenu">
-        <button class="btn btn-secondary btn-user-avatar" id="btnUserMenu" title="Konto" aria-label="Konto">
+        <button class="btn btn-secondary btn-icon-only btn-user-avatar" id="btnUserMenu" title="Konto" aria-label="Konto">
           <span class="user-avatar-initial" id="userAvatarInitial">{% if user_initial %}{{ user_initial }}{% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>{% endif %}</span>
         </button>
         <span class="nav-btn-label" aria-hidden="true">Konto</span>
@@ -786,7 +786,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='37') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='38') }}"></script>
 </body>
 
 </html>

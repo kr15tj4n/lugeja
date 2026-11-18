@@ -1885,7 +1885,7 @@ select.form-select option {
   .top-bar .btn-icon-only,
   .top-bar .btn-user-avatar {
     width: 50px !important;
-    height: 28px !important;
+    height: 30px !important;
     min-width: 50px !important;
     max-width: 50px !important;
     border-radius: var(--md-sys-shape-corner-full) !important;
@@ -1928,9 +1928,10 @@ select.form-select option {
     stroke: var(--md-sys-color-on-primary-container) !important;
   }
 
+  /* Ikoonid natuke suuremaks säilitades tsentraalsuse */
   .top-bar .btn-icon-only svg {
-    width: 18px !important;
-    height: 18px !important;
+    width: 20px !important;
+    height: 20px !important;
     flex-shrink: 0;
   }
 
@@ -1947,7 +1948,7 @@ select.form-select option {
     overflow: hidden !important;
     max-width: 100% !important;
     text-align: center !important;
-    margin: 1.5px 0 0 0 !important;
+    margin: 1.5px auto 0 auto !important;
     padding: 0 !important;
     box-sizing: border-box !important;
     user-select: none;
@@ -1955,16 +1956,17 @@ select.form-select option {
     transition: color 0.16s var(--md-sys-motion-standard);
   }
 
-  /* Kasutaja avatari nupp mobiiliribal */
+  /* Kasutaja avatari nupp mobiiliribal: sümmeetriliselt tsentreeritud */
   .top-bar .btn-user-avatar {
     background: transparent !important;
     border: 1px solid transparent !important;
-    margin-left: 0 !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial {
-    width: 22px !important;
-    height: 22px !important;
+    width: 24px !important;
+    height: 24px !important;
     border-radius: 50% !important;
     background: var(--md-sys-color-primary-container) !important;
     border: 1.5px solid rgba(139, 214, 158, 0.4) !important;
@@ -1972,15 +1974,19 @@ select.form-select option {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 0.68rem !important;
+    font-size: 0.72rem !important;
     font-family: var(--va-mono) !important;
     font-weight: 600 !important;
     flex-shrink: 0 !important;
+    margin: 0 auto !important;
+    transform: none !important;
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial svg {
-    width: 13px !important;
-    height: 13px !important;
+    width: 14px !important;
+    height: 14px !important;
+    display: block !important;
+    margin: 0 auto !important;
   }
 
   /* Aktiivsed nupud saavad M3 tonaalse tausta (elliptiline kapsel) */
@@ -2200,7 +2206,13 @@ select.form-select option {
   color: var(--md-sys-color-on-primary-container);
   cursor: pointer;
   transition: all 0.2s var(--md-sys-motion-standard);
-  margin-left: 0.2rem;
+  margin: 0;
+}
+
+@media (min-width: 901px) {
+  .top-bar-right .btn-user-avatar {
+    margin-left: 0.2rem;
+  }
 }
 
 .btn-user-avatar:hover {
