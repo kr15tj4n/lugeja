@@ -769,7 +769,8 @@ body {
 }
 
 /* PWA paigaldamise nupp päises: vaikimisi peidetud nii töölaual kui mobiilis */
-#btnInstallPwa:not(.can-install) {
+#btnInstallPwa:not(.can-install),
+#topBarItemInstallPwa:not(.can-install) {
   display: none !important;
 }
 
@@ -1000,6 +1001,10 @@ body {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+.top-bar-item {
+  display: contents;
 }
 
 .top-bar .nav-btn-label {
@@ -1805,8 +1810,8 @@ select.form-select option {
     right: 0.85rem !important;
     max-width: 460px !important;
     margin: 0 auto !important;
-    height: 60px !important;
-    padding: 0 0.35rem !important;
+    height: 62px !important;
+    padding: 0 0.4rem !important;
     border-radius: var(--md-sys-shape-corner-full) !important;
     border: 1px solid var(--va-line) !important;
     background: var(--md-sys-color-surface-container) !important;
@@ -1837,56 +1842,76 @@ select.form-select option {
     display: none !important;
   }
 
-  /* Nuppude täpne järjekord kasutaja spetsifikatsiooni alusel */
-  .top-bar #btnToggleSidebar {
-    order: 1 !important;
-  }
-  .top-bar #btnToggleRead {
-    order: 2 !important;
-  }
-  .top-bar #btnRefresh {
-    order: 3 !important;
-  }
-  .top-bar #btnUserMenu {
-    order: 4 !important;
-  }
-  .top-bar #btnInstallPwa {
-    order: 5 !important;
-  }
-  .top-bar #btnInstallPwa:not(.can-install) {
-    display: none !important;
-  }
-
-  /* Nupud võrdselt joondatud üle terve riba laiuse */
-  .top-bar .btn-icon-only:not(#btnInstallPwa),
-  .top-bar #btnInstallPwa.can-install,
-  .top-bar .btn-user-avatar {
+  /* Mobiilijaluse navigatsioonielemendid */
+  .top-bar-item {
     flex: 1 1 0 !important;
-    width: auto !important;
     min-width: 0 !important;
-    height: 48px !important;
-    max-height: 48px !important;
-    max-width: 72px !important;
-    margin: 0 auto !important;
-    border-radius: var(--md-sys-shape-corner-medium) !important;
     display: inline-flex !important;
     flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 2px !important;
-    border: none !important;
+    padding: 2px 0 !important;
+    cursor: pointer;
+    text-decoration: none !important;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Nuppude täpne järjekord kasutaja spetsifikatsiooni alusel */
+  .top-bar #topBarItemSidebar {
+    order: 1 !important;
+  }
+  .top-bar #topBarItemToggleRead {
+    order: 2 !important;
+  }
+  .top-bar #topBarItemRefresh {
+    order: 3 !important;
+  }
+  .top-bar #topBarItemUserMenu {
+    order: 4 !important;
+  }
+  .top-bar #topBarItemInstallPwa {
+    order: 5 !important;
+  }
+  .top-bar #topBarItemInstallPwa:not(.can-install),
+  .top-bar #btnInstallPwa:not(.can-install) {
+    display: none !important;
+  }
+
+  /* Nuppudena käsitletakse ainult ikoone (36x36 ümarad nupud) */
+  .top-bar .btn-icon-only,
+  .top-bar .btn-user-avatar {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    max-width: 36px !important;
+    border-radius: var(--md-sys-shape-corner-full) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
+    border: 1px solid transparent !important;
     background: transparent !important;
     color: var(--md-sys-color-on-surface-variant);
-    padding: 3px 2px !important;
     text-decoration: none !important;
+    box-shadow: none !important;
+    transition: background-color 0.18s var(--md-sys-motion-standard),
+                color 0.18s var(--md-sys-motion-standard),
+                border-color 0.18s var(--md-sys-motion-standard),
+                transform 0.08s var(--md-sys-motion-standard) !important;
   }
 
   .top-bar .btn-icon-only:hover,
+  .top-bar .btn-user-avatar:hover {
+    background: var(--md-sys-state-hover) !important;
+    color: var(--md-sys-color-on-surface);
+  }
+
   .top-bar .btn-icon-only:active,
-  .top-bar .btn-user-avatar:hover,
   .top-bar .btn-user-avatar:active {
     background: var(--md-sys-state-hover) !important;
     color: var(--md-sys-color-on-surface);
+    transform: scale(0.92) !important;
   }
 
   .top-bar .btn-icon-only svg {
@@ -1895,32 +1920,35 @@ select.form-select option {
     flex-shrink: 0;
   }
 
-  /* Nuppude sildid mobiilsel navigeerimisribal */
+  /* Nuppude sildid mobiilsel navigeerimisribal - väikese vahega ikooni all */
   .top-bar .nav-btn-label {
     display: block !important;
-    font-size: 0.64rem !important;
+    font-size: 0.63rem !important;
     font-weight: 500 !important;
-    line-height: 1 !important;
+    line-height: 1.1 !important;
     letter-spacing: 0.01em !important;
-    color: inherit !important;
+    color: var(--md-sys-color-on-surface-variant) !important;
     white-space: nowrap !important;
     text-overflow: ellipsis !important;
     overflow: hidden !important;
     max-width: 100% !important;
     text-align: center !important;
+    margin-top: 3px !important;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: color 0.18s var(--md-sys-motion-standard);
   }
 
   /* Kasutaja avatari nupp mobiiliribal */
   .top-bar .btn-user-avatar {
     background: transparent !important;
-    border: none !important;
+    border: 1px solid transparent !important;
     margin-left: 0 !important;
-    width: auto !important;
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial {
-    width: 20px !important;
-    height: 20px !important;
+    width: 26px !important;
+    height: 26px !important;
     border-radius: 50% !important;
     background: var(--md-sys-color-primary-container) !important;
     border: 1.5px solid rgba(139, 214, 158, 0.4) !important;
@@ -1928,18 +1956,18 @@ select.form-select option {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 0.65rem !important;
+    font-size: 0.72rem !important;
     font-family: var(--va-mono) !important;
     font-weight: 600 !important;
     flex-shrink: 0 !important;
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial svg {
-    width: 13px !important;
-    height: 13px !important;
+    width: 14px !important;
+    height: 14px !important;
   }
 
-  /* Aktiivsed nupud saavad M3 tonaalse tausta */
+  /* Aktiivsed nupud saavad M3 tonaalse tausta (ainult ikoonile!) */
   .top-bar #btnToggleRead.active,
   .top-bar #btnToggleSidebar.active {
     background: var(--md-sys-color-primary-container) !important;
@@ -1951,10 +1979,22 @@ select.form-select option {
     stroke: var(--md-sys-color-on-primary-container) !important;
   }
 
-  .top-bar #btnToggleRead.active .nav-btn-label,
-  .top-bar #btnToggleSidebar.active .nav-btn-label {
-    color: var(--md-sys-color-on-primary-container) !important;
+  /* Aktiivse nupu silt all saab rohelise primaarse tooni */
+  .top-bar #topBarItemToggleRead.active .nav-btn-label,
+  .top-bar #topBarItemSidebar.active .nav-btn-label,
+  .top-bar #topBarItemToggleRead:has(#btnToggleRead.active) .nav-btn-label,
+  .top-bar #topBarItemSidebar:has(#btnToggleSidebar.active) .nav-btn-label {
+    color: var(--md-sys-color-primary) !important;
     font-weight: 600 !important;
+  }
+
+  .top-bar #btnRefresh.loading {
+    background: var(--md-sys-color-primary-container) !important;
+    color: var(--md-sys-color-on-primary-container) !important;
+  }
+
+  .top-bar #btnRefresh.loading svg {
+    stroke: var(--md-sys-color-on-primary-container) !important;
   }
 
   /* M3 Modal Navigation Drawer */

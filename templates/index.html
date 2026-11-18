@@ -30,7 +30,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='35') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='36') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -42,16 +42,18 @@
   <!-- Ühtne ülemine rida üle kogu lehe laiuse -->
   <header class="top-bar">
     <div class="top-bar-left">
-      <button class="btn btn-secondary btn-icon-only" id="btnToggleSidebar" title="Allikad"
-        aria-label="Allikad">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-          stroke-linecap="round">
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <line x1="3" y1="12" x2="21" y2="12"></line>
-          <line x1="3" y1="18" x2="21" y2="18"></line>
-        </svg>
+      <div class="top-bar-item" id="topBarItemSidebar">
+        <button class="btn btn-secondary btn-icon-only" id="btnToggleSidebar" title="Allikad"
+          aria-label="Allikad">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
         <span class="nav-btn-label">Allikad</span>
-      </button>
+      </div>
       <a href="/" class="app-brand">
         <img src="{{ url_for('static', filename='favicon.svg') }}" alt="Lugeja Logo" class="brand-logo">
         <span class="brand-title">Lugeja</span>
@@ -59,38 +61,46 @@
     </div>
 
     <div class="top-bar-right">
-      <button class="btn btn-secondary btn-icon-only" id="btnInstallPwa" title="Paigalda" aria-label="Paigalda" style="display: none;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="3" width="20" height="13" rx="2"></rect>
-          <path d="M8 20h8"></path>
-          <path d="M12 16v4"></path>
-          <path d="M12 6v6"></path>
-          <path d="M9 9.5l3 3 3-3"></path>
-        </svg>
+      <div class="top-bar-item" id="topBarItemInstallPwa" style="display: none;">
+        <button class="btn btn-secondary btn-icon-only" id="btnInstallPwa" title="Paigalda" aria-label="Paigalda" style="display: none;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="13" rx="2"></rect>
+            <path d="M8 20h8"></path>
+            <path d="M12 16v4"></path>
+            <path d="M12 6v6"></path>
+            <path d="M9 9.5l3 3 3-3"></path>
+          </svg>
+        </button>
         <span class="nav-btn-label">Paigalda</span>
-      </button>
+      </div>
 
-      <button class="btn btn-secondary btn-icon-only" id="btnToggleRead" title="Vaadatud" aria-label="Vaadatud">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-          <circle cx="12" cy="12" r="3"></circle>
-        </svg>
+      <div class="top-bar-item" id="topBarItemToggleRead">
+        <button class="btn btn-secondary btn-icon-only" id="btnToggleRead" title="Vaadatud" aria-label="Vaadatud">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
         <span class="nav-btn-label">Vaadatud</span>
-      </button>
+      </div>
 
-      <button class="btn btn-secondary btn-icon-only" id="btnRefresh" title="Uuenda" aria-label="Uuenda">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
-          id="refreshIcon">
-          <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
-        </svg>
+      <div class="top-bar-item" id="topBarItemRefresh">
+        <button class="btn btn-secondary btn-icon-only" id="btnRefresh" title="Uuenda" aria-label="Uuenda">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+            id="refreshIcon">
+            <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
+          </svg>
+        </button>
         <span class="nav-btn-label">Uuenda</span>
-      </button>
+      </div>
 
       <!-- Kasutajakonto ringikujuline nupp -->
-      <button class="btn btn-secondary btn-user-avatar" id="btnUserMenu" title="Konto" aria-label="Konto">
-        <span class="user-avatar-initial" id="userAvatarInitial">{% if user_initial %}{{ user_initial }}{% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>{% endif %}</span>
+      <div class="top-bar-item" id="topBarItemUserMenu">
+        <button class="btn btn-secondary btn-user-avatar" id="btnUserMenu" title="Konto" aria-label="Konto">
+          <span class="user-avatar-initial" id="userAvatarInitial">{% if user_initial %}{{ user_initial }}{% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>{% endif %}</span>
+        </button>
         <span class="nav-btn-label">Konto</span>
-      </button>
+      </div>
     </div>
   </header>
 
@@ -776,7 +786,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='35') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='36') }}"></script>
 </body>
 
 </html>

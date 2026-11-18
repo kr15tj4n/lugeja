@@ -1955,6 +1955,10 @@ document.addEventListener('DOMContentLoaded', () => {
           btnToggleRead.classList.remove('active');
           btnToggleRead.title = 'Vaadatud';
         }
+        const topBarItemToggleRead = document.getElementById('topBarItemToggleRead');
+        if (topBarItemToggleRead) {
+          topBarItemToggleRead.classList.remove('active');
+        }
         await loadSources();
         await loadArticles({ scrollToTop: true });
       }
@@ -2319,6 +2323,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnToggleSidebar) {
         btnToggleSidebar.classList.toggle('active', isOpen);
       }
+      const topBarItemSidebar = document.getElementById('topBarItemSidebar');
+      if (topBarItemSidebar) {
+        topBarItemSidebar.classList.toggle('active', isOpen);
+      }
       if (sidebarOverlay) {
         sidebarOverlay.classList.toggle('active', isOpen);
       }
@@ -2358,6 +2366,10 @@ document.addEventListener('DOMContentLoaded', () => {
     sidebar.classList.remove('mobile-open');
     if (btnToggleSidebar && window.innerWidth <= 900) {
       btnToggleSidebar.classList.remove('active');
+    }
+    const topBarItemSidebar = document.getElementById('topBarItemSidebar');
+    if (topBarItemSidebar && window.innerWidth <= 900) {
+      topBarItemSidebar.classList.remove('active');
     }
     if (sidebarOverlay) {
       sidebarOverlay.classList.remove('active');
@@ -2431,6 +2443,10 @@ document.addEventListener('DOMContentLoaded', () => {
     showReadArticles = !showReadArticles;
     btnToggleRead.classList.toggle('active', showReadArticles);
     btnToggleRead.title = 'Vaadatud';
+    const topBarItemToggleRead = document.getElementById('topBarItemToggleRead');
+    if (topBarItemToggleRead) {
+      topBarItemToggleRead.classList.toggle('active', showReadArticles);
+    }
     resetFeedScrollPosition();
     loadArticles({ scrollToTop: true });
   });
@@ -2526,10 +2542,20 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnToggleSidebar) btnToggleSidebar.addEventListener('click', handleToggleSidebar);
   if (sidebarOverlay) sidebarOverlay.addEventListener('click', closeMobileSidebar);
 
+  // Mobiilijaluse siltidele või elemendile vajutamisel suuname kliki vastavale nupule
+  document.querySelectorAll('.top-bar-item').forEach((item) => {
+    item.addEventListener('click', (e) => {
+      if (!e.target.closest('button')) {
+        const btn = item.querySelector('button');
+        if (btn) btn.click();
+      }
+    });
+  });
+
   // Mobiilivaates menüü sulgemine ekraanile (väljapoole menüüd) vajutades
   document.addEventListener('click', (e) => {
     if (window.innerWidth <= 900 && sidebar.classList.contains('mobile-open')) {
-      if (!sidebar.contains(e.target) && !btnToggleSidebar.contains(e.target)) {
+      if (!sidebar.contains(e.target) && !btnToggleSidebar.contains(e.target) && !e.target.closest('#topBarItemSidebar')) {
         closeMobileSidebar();
       }
     }
@@ -3610,6 +3636,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Progressive Web App (PWA) ja Service Worker
   // ==========================================================================
   const btnInstallPwa = document.getElementById('btnInstallPwa');
+  const topBarItemInstallPwa = document.getElementById('topBarItemInstallPwa');
   let deferredInstallPrompt = null;
 
   function isAppInstalled() {
@@ -3626,9 +3653,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isAppInstalled() || !deferredInstallPrompt) {
       btnInstallPwa.classList.remove('can-install');
       btnInstallPwa.style.display = 'none';
+      if (topBarItemInstallPwa) {
+        topBarItemInstallPwa.classList.remove('can-install');
+        topBarItemInstallPwa.style.display = 'none';
+      }
     } else {
       btnInstallPwa.classList.add('can-install');
       btnInstallPwa.style.display = 'inline-flex';
+      if (topBarItemInstallPwa) {
+        topBarItemInstallPwa.classList.add('can-install');
+        topBarItemInstallPwa.style.display = '';
+      }
     }
   }
 
