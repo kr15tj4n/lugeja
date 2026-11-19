@@ -11,7 +11,7 @@ Kiire, kaasaegne ja minimalistlik tumeda teemaga veebirakendus ning Progressive 
 - **PWA ja võrguühenduseta režiim**: Paigaldatav iseseisva rakendusena töölauale ja mobiili avaekraanile koos võrguühenduseta vahemäluga.
 - **Mitme kasutaja tugi**: Turvaline sessioonihaldus, parooli taastamine ja administraatori roll.
 - **Pealkirjade filter**: Soovimatute teemade ja märksõnade automaatne peitmine uudisvoost.
-- **"Loe hiljem" ja kategooriad**: Teemapõhised kategooriad ja püsivad järjehoidjad.
+- **"Loe kohe", "Loe hiljem" ja allikad**: Kiire ligipääs lugemata ja salvestatud lugudele koos loenduritega, teemapõhised kategooriad ja allikapõhine haldus.
 - **OPML 2.0 import ja eksport**: Lihtne tellimuste varundamine ja üleviimine teistest uudiselugejatest.
 
 ---

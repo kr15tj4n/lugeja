@@ -106,8 +106,8 @@ gunicorn lugeja:app
   * Primaarne aktsent: `--md-sys-color-primary: #8BD69E`, konteiner `--md-sys-color-primary-container: #155229`
   * Tertsiaarne aktsent ("Loe hiljem", Admin): `--md-sys-color-tertiary: #FFB951`, konteiner `--md-sys-color-tertiary-container: #633F00`
 * **Geomeetria:** Täisümarad (*pill*, `9999px`) nupud ja indikaatorid, hõljuv täisümar pill-kujuline (`pill shape`, `9999px`) mobiilijaluse menüüriba (`.top-bar`), `16px` uudistekaardid, `28px` modaalaknad ja külgriba sahtel.
-* **PWA paigaldamise nupp ja mobiilijalus:** PWA paigaldusnupp on vaikimisi rangelt peidetud (`#btnInstallPwa:not(.can-install)`, `#topBarItemInstallPwa:not(.can-install) { display: none !important; }`) ja kuvatakse ainult siis, kui rakendus on installimata ning brauser väljastab paigaldusviiba (`beforeinstallprompt`). Paigaldatud rakenduse või eraldiseisva akna (`display-mode: standalone`) puhul nuppu ei kuvata. Mobiilijaluse menüü on hõljuv pill-kujuline kapsel (`pill shape`, `9999px`), mis asetseb ekraani alaservast mugaval kõrgusel. Nuppudena käsitletakse ainult ikoone, millele vajutamisel kuvatakse natuke elliptiline ring/kapsel (`54x32px`) ning mille all paiknevad tiheda vahega selgitavad tekstid („Allikad“, „Vaadatud“, „Uuenda“, „Konto“ ja vajadusel „Paigalda“). Ikoon koos tekstiga on menüüribal vertikaalselt ja horisontaalselt täpselt tsentreeritud (sh konto ikoon ja tekst paiknevad rangelt samal keskteljel). Tekstisildile vajutamisel delegeeritakse klikk sujuvalt vastavale ikooninupule.
-* **Põhimenüü ikoonide vihjetekstid (Tooltips):** Töölauavaates on päise ikooninuppude peale hiirega liikudes kuvatav info (atribuudid `title` ja `aria-label`) viidud samadeks mobiilijaluse siltide tekstidega („Allikad“, „Vaadatud“, „Uuenda“, „Konto“, „Paigalda“).
+* **PWA paigaldamise nupp ja mobiilijalus:** PWA paigaldusnupp on vaikimisi rangelt peidetud (`#btnInstallPwa:not(.can-install)`, `#topBarItemInstallPwa:not(.can-install) { display: none !important; }`) ja kuvatakse ainult siis, kui rakendus on installimata ning brauser väljastab paigaldusviiba (`beforeinstallprompt`). Paigaldatud rakenduse või eraldiseisva akna (`display-mode: standalone`) puhul nuppu ei kuvata. Mobiilijaluse menüü on hõljuv pill-kujuline kapsel (`pill shape`, `9999px`, kõrgus `72px`, laius kuni `490px`), mis asetseb ekraani alaservast mugaval kõrgusel ning on taustalehest selgelt eristumiseks viidud tumedamale obsidiaani toonile (`#0B100D`) koos smaragdse piirjoone ja sügava varjuga. Menüüribal kuvatakse järjestuses „Allikad“, „Loe kohe“, „Loe hiljem“, „Uuenda“, „Konto“ (ning vajadusel „Paigalda“). Nuppudena käsitletakse ikoone, millele vajutamisel kuvatakse elliptiline kapsel (`52x33px`) ning mille all paiknevad selgitavad tekstid. „Loe kohe“ ja „Loe hiljem“ nuppude päises asub pisike reaalajas sünkroniseeritud loendur (badge), mis tõstab esile lugemata ja hiljem lugemiseks salvestatud uudiste arvu vastavalt primaarse smaragdrohelise ja tertsiaarse merevaigukollase aktsendiga. Ikoon koos tekstiga on menüüribal vertikaalselt ja horisontaalselt täpselt tsentreeritud. Tekstisildile vajutamisel delegeeritakse klikk sujuvalt vastavale ikooninupule.
+* **Põhimenüü ikoonide vihjetekstid (Tooltips):** Töölauavaates on päise ikooninuppude peale hiirega liikudes kuvatav info (atribuudid `title` ja `aria-label`) viidud samadeks mobiilijaluse siltide tekstidega („Allikad“, „Uuenda“, „Konto“, „Paigalda“).
 * **Kasutajakonto modaalaken ja olekud:** Profiiliakna tegevusnupud asuvad kahes reas (esimeses reas „Värskenda“ ja „Logi välja“, teises reas „Ekspordi“ ja „Impordi“) kasutajainfo ja pealkirjade filtri vahel. Pealkirjade filtri sisestusväljal kuvatakse infotekst „Märksõna mida ignoreerida...“. Uudisvoo sünkroonimisel kuvatakse nupul pulseeriv esiletõstetud taust ja pöörlev laadimisikoon.
 * **Jõudlus:** 60fps reegel: mitte kasutada reaalajas suumiefekte, helendavaid kuma-varje ega `backdrop-filter: blur` filtreid, mis koormavad mobiilseadmete graafikakiirendit.
 
@@ -139,7 +139,8 @@ gunicorn lugeja:app
 * **Tagasi üles nool (Scroll to Top FAB):** Nool kuvatakse ekraanile alles siis, kui uudisvoo viimane uudis on keritud ekraani ülaserva (`rect.top <= topThreshold`).
 * **Mobiilimenüü kerimislukk:** Kui allikate külgriba on mobiilivaates avatud, on taustal olev uudistevoog ja dokumendi keha liikumatu (`position: fixed`, `overflow: hidden`, `overscroll-behavior: contain`), tagades, et menüüd sirvides taustaleht kaasa ei liigu.
 * **Mobiilijaluse sujuv peitmine allikate avamisel:** Kui allikate menüü (külgriba sahtel) mobiilis avatakse, libiseb jaluse menüüriba (`.top-bar`) sujuvalt ekraani alla peitu (`translateY(...)`), tagades täieliku fookuse allikate nimekirjale. Allikate menüü sulgumisel libiseb jalus automaatselt tagasi vaatesse.
-* **Allikapõhine loetuks märkimine:** Üldine nupp „Märgi kõik kuvatavad lood loetuks“ on eemaldatud peamenüüst ja loetuks märkimine toimub eraldi iga allika päises asuva märkeikooni abil (`.btn-group-mark-read`).
+* **Allikapõhine loetuks märkimine ja vaadatud uudised:** Üldine nupp „Märgi kõik kuvatavad lood loetuks“ ja üldine nupp „Vaadatud“ on eemaldatud peamenüüst. Nupud „Vaadatud“ (`.btn-group-toggle-read`) ja „Märgi loetuks“ (`.btn-group-mark-read`) asuvad kõrvuti iga andmeallika päises. Iga andmeallika kohta hoitakse andmebaasis alles maksimaalselt 25 viimati loetud uudist (lugemata uudiseid kuni 500; hiljem lugemiseks salvestatud artiklid ei kustu kunagi). Kärbitud artiklite URL-id lisatakse tabelisse `deleted_articles`, vältides nende uuesti tõmbamist RSS-voost.
+* **„Loe hiljem“ vaate erireeglid:** „Loe hiljem“ nimekirjas kuvatakse salvestatud artiklid alati puhtalt nagu tavalised lugemata uudised ilma loetud staatuse ega tuhmumiseta. Selles vaates ei kuvata allika päises ega lugude kõrval nuppu „Märgi loetuks“ ega „Vaadatud“ ning artiklite avamisel või kerimisel ei arvestata ega muudeta loetud staatust. Kui artikkel eemaldatakse „Loe hiljem“ vaates hiljem lugemisest (järjehoidja nupule vajutades), kustutatakse see uudis andmebaasist lõplikult (`DELETE FROM articles`) ning selle URL salvestatakse tabelisse `deleted_articles`, et välistada loo uuesti lisandumist RSS uuendamisel (tavalises peavoos järjehoidja muutmisel artiklit ei kustutata).
 * **Sujuv Marquee:** Kui allika nimi külgribal ei mahu kasti, kerib tekst sujuvalt edasi-tagasi ilma *layout thrashing*uta (mõõdetakse otse `scrollWidth` väärtust ilma stiilide sünkroonse ümberlülitamiseta).
 
 ---
@@ -156,6 +157,7 @@ erDiagram
     users ||--o{ password_resets : "algatab"
     categories ||--o{ sources : "grupeerib"
     sources ||--o{ articles : "sisaldab"
+    sources ||--o{ deleted_articles : "kustutatud"
 
     users {
         int id PK
@@ -205,6 +207,11 @@ erDiagram
         string token_hash
         datetime expires_at
         datetime used_at
+        datetime created_at
+    }
+    deleted_articles {
+        int source_id PK, FK
+        string url PK
         datetime created_at
     }
 ```
@@ -265,6 +272,12 @@ erDiagram
 * `used_at` (DATETIME)
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 
+#### Tabel `deleted_articles`
+* `source_id` (INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE)
+* `url` (TEXT NOT NULL)
+* `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
+* *Primaarvõti:* `PRIMARY KEY(source_id, url)`
+
 ### 6.3. Andmebaasi Indeksid
 * `idx_categories_user` – `categories(user_id)`
 * `idx_categories_user_name` – `categories(user_id, name COLLATE NOCASE)`
@@ -323,7 +336,7 @@ erDiagram
 | `GET` | `/api/articles` | Tagastab artiklid (`source_id`, `category_id`, `include_read=0\|1`, `read_later=0\|1`). |
 | `POST` | `/api/articles/<id>/open` | Märgib artikli loetuks artiklilingil klikkimisel. |
 | `POST` | `/api/articles/<id>/read` | Märgib üksiku artikli loetuks või lugemata olekusse (`{ is_read: true\|false }`). |
-| `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false }`). |
+| `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false }`). Eemaldamisel (`is_read_later: false`) kustutatakse artikkel andmebaasist ja salvestatakse tabelisse `deleted_articles`. |
 | `POST` | `/api/articles/read-batch` | Märgib artiklite massiivi loetuks (kasutusel kerimisel, max 500 ID-d). |
 | `POST` | `/api/articles/read-all` | Märgib kindla allika või kategooria artiklid loetuks (`?source_id=<id>` või `?category_id=<id>`). |
 | `POST` | `/api/refresh` | Käivitab väliste allikate kraapimise taustalõimes (päisenupust või kiirklahviga `r`). |
@@ -344,9 +357,9 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Implementeeri RSS/Atom parsimine ja HTML veebikraapimine BeautifulSoup4 abil koos `Europe/Tallinn` ajavööndi teisendamisega.
 3. **Andmebaasikiht ja Server (`lugeja.py`):**
    - Implementeeri `TursoHttpClient`, `TursoCursor` ja `LibsqlRow` koos `requests.Session` ühenduste basseiniga.
-   - Loo `init_db()` funktsioon tabelite (`users`, `categories`, `sources`, `articles`, `keyword_filters`, `password_resets`) ja indeksite initsialiseerimiseks.
+   - Loo `init_db()` funktsioon tabelite (`users`, `categories`, `sources`, `articles`, `keyword_filters`, `password_resets`, `deleted_articles`) ja indeksite initsialiseerimiseks.
    - Implementeeri seansipõhine autentimine, paroolide räsimine PBKDF2 abil ja parooli taastamine tokeniga.
-   - Implementeeri taustalõim `background_scheduler()` allikate perioodiliseks pärimiseks `ThreadPoolExecutor` abil (kuni 12 paralleelset lõime).
+   - Implementeeri taustalõim `background_scheduler()` allikate perioodiliseks pärimiseks `ThreadPoolExecutor` abil (kuni 12 paralleelset lõime), puhastades loetud artikleid iga allika kohta maksimaalselt 25 viimase loetud looni (`prune_unread_articles`) ja ignoreerides tabelis `deleted_articles` olevaid kirjeid.
 4. **Kasutajaliides (Frontend):**
    - Loo `templates/index.html` Jinja2 mall semantilise struktuuri, modaalakende ja ligipääsetavusega.
    - Loo `static/css/style.css` Material Design 3 disainisüsteemi tokenite, tonaalsete konteinerite ja responsiivse paigutusega.

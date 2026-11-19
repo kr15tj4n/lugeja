@@ -15,7 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentCategoryId = null; // null tähendab, et kategooria järgi ei filtreerita
   let isReadLaterView = false;
   let readLaterCount = 0;
-  let showReadArticles = false;
+  const expandedReadSources = new Set();
   let articlesData = [];
   let sourcesData = [];
   let categoriesData = [];
@@ -34,11 +34,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const sourcesListEl = document.getElementById('sourcesList');
   const feedContainerEl = document.getElementById('feedContainer');
   const totalUnreadBadgeEl = document.getElementById('totalUnreadBadge');
+  const mobileTotalUnreadBadgeEl = document.getElementById('mobileTotalUnreadBadge');
+  const btnTopBarAll = document.getElementById('btnTopBarAll');
+  const topBarItemAll = document.getElementById('topBarItemAll');
   const navItemReadLater = document.getElementById('navItemReadLater');
   const readLaterBadgeEl = document.getElementById('readLaterBadge');
+  const mobileReadLaterBadgeEl = document.getElementById('mobileReadLaterBadge');
+  const btnTopBarReadLater = document.getElementById('btnTopBarReadLater');
+  const topBarItemReadLater = document.getElementById('topBarItemReadLater');
   const btnRefresh = document.getElementById('btnRefresh');
   const refreshIcon = document.getElementById('refreshIcon');
-  const btnToggleRead = document.getElementById('btnToggleRead');
   const btnScrollTop = document.getElementById('btnScrollTop');
 
   // Rippmenüü ("Lisa")
@@ -305,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function markAllRemainingFeedArticlesAsRead() {
+    if (isReadLaterView) return;
     if (!feedContainerEl) return;
     const unreadArticles = feedContainerEl.querySelectorAll('.article-item:not(.is-read)');
     if (unreadArticles.length > 0) {
@@ -320,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function checkFeedScrollPosition(deepCheck = false) {
     if (document.hidden || document.body.classList.contains('modal-open')) return;
-    if (showReadArticles || isReadLaterView) return;
+    if (isReadLaterView) return;
     if (!articlesData || articlesData.length === 0 || feedContainerEl.classList.contains('has-empty-state')) return;
 
     const windowHeight = window.innerHeight;
@@ -345,8 +351,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function checkScrolledPastArticles() {
-    // Kui dokument on taustal või modaalaken on avatud, ei tohi artikleid loetuks märkida
-    if (document.hidden || document.body.classList.contains('modal-open')) return;
+    // Kui dokument on taustal või modaalaken on avatud või vaadatakse Loe hiljem vaadet, ei tohi artikleid loetuks märkida
+    if (document.hidden || document.body.classList.contains('modal-open') || isReadLaterView) return;
 
     const windowHeight = window.innerHeight;
     const scrollHeight = document.documentElement.scrollHeight;
@@ -392,6 +398,11 @@ document.addEventListener('DOMContentLoaded', () => {
       articleObserver.disconnect();
     }
 
+    // "Loe hiljem" vaates ei jälgita ega märgita artikleid kunagi automaatselt loetuks
+    if (isReadLaterView) {
+      return;
+    }
+
     // Jälgime elementide liikumist vaateväljast välja
     const options = {
       root: null,
@@ -400,8 +411,8 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     articleObserver = new IntersectionObserver((entries) => {
-      // Kui leht on taustal või modaalaken on lahti, ignoreerime vaatleja sündmusi
-      if (document.hidden || document.body.classList.contains('modal-open')) return;
+      // Kui leht on taustal või modaalaken on lahti või vaadatakse Loe hiljem vaadet, ignoreerime vaatleja sündmusi
+      if (document.hidden || document.body.classList.contains('modal-open') || isReadLaterView) return;
 
       entries.forEach((entry) => {
         const articleEl = entry.target;
@@ -555,7 +566,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
       btnScrollTop.classList.remove('visible');
 
-      const isUnreadFeedActive = (!showReadArticles && !isReadLaterView && articlesData && articlesData.length > 0 && !feedContainerEl.classList.contains('has-empty-state'));
+      const isUnreadFeedActive = (!isReadLaterView && articlesData && articlesData.length > 0 && !feedContainerEl.classList.contains('has-empty-state'));
 
       if (isUnreadFeedActive) {
         markAllRemainingFeedArticlesAsRead();
@@ -610,8 +621,26 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Vahekaardi või brauseri sulgemisel tühjendame lugemisjärjekorra koheselt keepalive abil
+  window.addEventListener('pagehide', () => {
+    if (readQueue.size > 0) {
+      const idsToSend = Array.from(readQueue);
+      readQueue.clear();
+      try {
+        fetch('/api/articles/read-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ article_ids: idsToSend }),
+          keepalive: true
+        });
+      } catch (e) {
+        // Ignoreeri lehe sulgemise ajal
+      }
+    }
+  });
+
   function queueArticleAsRead(articleId, element) {
-    if (element.classList.contains('is-read')) return;
+    if (isReadLaterView || !element || element.classList.contains('is-read')) return;
     readQueue.add(articleId);
 
     // Märgime kohe visuaalselt halliks
@@ -696,12 +725,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Üldine loendur ("Kõik allikad")
-    let total = parseInt(totalUnreadBadgeEl.textContent, 10) || 0;
+    let total = parseInt((totalUnreadBadgeEl ? totalUnreadBadgeEl.textContent : '0'), 10) || 0;
     total++;
-    totalUnreadBadgeEl.textContent = total;
-    totalUnreadBadgeEl.classList.add('has-unread');
-    const navItemAll = document.getElementById('navItemAll');
-    if (navItemAll) navItemAll.title = `Kõik allikad (${total} lugemata)`;
+    setTotalUnreadCount(total);
 
     // Uuenda ka sourcesData mälus
     if (src) {
@@ -753,15 +779,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Üldine loendur ("Kõik allikad")
-    let total = parseInt(totalUnreadBadgeEl.textContent, 10) || 0;
+    let total = parseInt((totalUnreadBadgeEl ? totalUnreadBadgeEl.textContent : '0'), 10) || 0;
     if (total > 0) {
       total--;
-      totalUnreadBadgeEl.textContent = total;
-      if (total === 0) {
-        totalUnreadBadgeEl.classList.remove('has-unread');
-      }
-      const navItemAll = document.getElementById('navItemAll');
-      if (navItemAll) navItemAll.title = `Kõik allikad (${total} lugemata)`;
+      setTotalUnreadCount(total);
     }
 
     // Uuenda ka sourcesData mälus
@@ -770,18 +791,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function setTotalUnreadCount(total) {
+    const totalNum = Math.max(0, parseInt(total, 10) || 0);
+    if (totalUnreadBadgeEl) {
+      totalUnreadBadgeEl.textContent = totalNum;
+      if (totalNum > 0) {
+        totalUnreadBadgeEl.classList.add('has-unread');
+      } else {
+        totalUnreadBadgeEl.classList.remove('has-unread');
+      }
+    }
+    if (mobileTotalUnreadBadgeEl) {
+      mobileTotalUnreadBadgeEl.textContent = totalNum;
+      if (totalNum > 0) {
+        mobileTotalUnreadBadgeEl.classList.add('has-unread');
+      } else {
+        mobileTotalUnreadBadgeEl.classList.remove('has-unread');
+      }
+    }
+    const navItemAll = document.getElementById('navItemAll');
+    if (navItemAll) navItemAll.title = `Kõik allikad (${totalNum} lugemata)`;
+    if (btnTopBarAll) btnTopBarAll.title = `Loe kohe (${totalNum} lugemata)`;
+  }
+
   function updateReadLaterBadge(count) {
-    readLaterCount = count;
+    const countNum = Math.max(0, parseInt(count, 10) || 0);
+    readLaterCount = countNum;
     if (readLaterBadgeEl) {
-      readLaterBadgeEl.textContent = count;
-      if (count > 0) {
+      readLaterBadgeEl.textContent = countNum;
+      if (countNum > 0) {
         readLaterBadgeEl.classList.add('has-unread');
       } else {
         readLaterBadgeEl.classList.remove('has-unread');
       }
     }
+    if (mobileReadLaterBadgeEl) {
+      mobileReadLaterBadgeEl.textContent = countNum;
+      if (countNum > 0) {
+        mobileReadLaterBadgeEl.classList.add('has-unread');
+      } else {
+        mobileReadLaterBadgeEl.classList.remove('has-unread');
+      }
+    }
     if (navItemReadLater) {
-      navItemReadLater.title = `Loe hiljem (${count})`;
+      navItemReadLater.title = `Loe hiljem (${countNum})`;
+    }
+    if (btnTopBarReadLater) {
+      btnTopBarReadLater.title = `Loe hiljem (${countNum})`;
     }
   }
 
@@ -857,7 +913,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function syncSidebarUnreadCountsFromArticles() {
-    if (!currentSourceId && !currentCategoryId && !isReadLaterView && !showReadArticles && sourcesData && sourcesData.length > 0) {
+    if (!currentSourceId && !currentCategoryId && !isReadLaterView && sourcesData && sourcesData.length > 0) {
       const countsBySource = {};
       (articlesData || []).forEach((art) => {
         if (!art.is_read) {
@@ -872,7 +928,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function loadArticles({ scrollToTop = false } = {}) {
-    const newViewKey = `${isReadLaterView ? 'rl' : 'all'}:${currentSourceId ?? ''}:${currentCategoryId ?? ''}:${showReadArticles ? 'read' : 'unread'}`;
+    const readSourcesList = Array.from(expandedReadSources).sort().join(',');
+    const newViewKey = `${isReadLaterView ? 'rl' : 'all'}:${currentSourceId ?? ''}:${currentCategoryId ?? ''}:${readSourcesList}`;
     const isViewSwitch = (activeViewKey !== newViewKey);
     const shouldScrollToTop = scrollToTop || isViewSwitch;
 
@@ -887,7 +944,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (isReadLaterView) {
         url = '/api/articles?read_later=1';
       } else {
-        url = `/api/articles?include_read=${showReadArticles ? 1 : 0}`;
+        url = '/api/articles?include_read=0';
+        if (expandedReadSources.size > 0) {
+          url += `&include_read_sources=${Array.from(expandedReadSources).join(',')}`;
+        }
         if (currentSourceId) {
           url += `&source_id=${currentSourceId}`;
         } else if (currentCategoryId) {
@@ -1214,16 +1274,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Uuenda "Kõik" badge
-    totalUnreadBadgeEl.textContent = totalUnread;
-    if (totalUnread > 0) {
-      totalUnreadBadgeEl.classList.add('has-unread');
-    } else {
-      totalUnreadBadgeEl.classList.remove('has-unread');
-    }
-    const navItemAll = document.getElementById('navItemAll');
-    if (navItemAll) {
-      navItemAll.title = `Kõik allikad (${totalUnread} lugemata)`;
-    }
+    setTotalUnreadCount(totalUnread);
+    updateActiveNav();
 
     requestAnimationFrame(updateAllSourceMarquees);
     setTimeout(updateAllSourceMarquees, 60);
@@ -1254,21 +1306,298 @@ document.addEventListener('DOMContentLoaded', () => {
         catHeader.classList.remove('active');
       }
     });
+
+    // Uuenda mobiilijaluse aktiivseid nuppe
+    const isAllActive = !isReadLaterView && currentSourceId === null && currentCategoryId === null;
+    const isReadLaterActive = isReadLaterView;
+
+    if (btnTopBarAll) btnTopBarAll.classList.toggle('active', isAllActive);
+    if (topBarItemAll) topBarItemAll.classList.toggle('active', isAllActive);
+
+    if (btnTopBarReadLater) btnTopBarReadLater.classList.toggle('active', isReadLaterActive);
+    if (topBarItemReadLater) topBarItemReadLater.classList.toggle('active', isReadLaterActive);
+  }
+
+  function createArticleElement(art) {
+    const artEl = document.createElement('article');
+    const isRead = !isReadLaterView && Boolean(art.is_read);
+    artEl.className = `article-item ${isRead ? 'is-read' : ''}`;
+    artEl.dataset.id = art.id;
+    artEl.dataset.sourceId = art.source_id;
+
+    const timeFormatted = formatDateTime(art.published_at);
+    const safeArtUrl = sanitizeUrl(art.url);
+    const safeImgUrl = sanitizeImageUrl(art.image_url);
+    const hasThumb = Boolean(safeImgUrl);
+
+    artEl.innerHTML = `
+      <div class="article-main">
+        <a class="article-title-link" href="${escapeHtml(safeArtUrl)}" target="_blank" rel="noopener noreferrer">
+          ${escapeHtml(art.title)}
+        </a>
+        <div class="article-meta">
+          <span class="article-time" title="${escapeHtml(timeFormatted)}">${escapeHtml(timeFormatted)}</span>
+          <div class="article-actions">
+            <button class="btn-read-later ${art.is_read_later ? 'active' : ''}" title="${art.is_read_later ? 'Eemalda hiljem lugemisest' : 'Loe hiljem'}" data-id="${art.id}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="${art.is_read_later ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </button>
+            ${!isReadLaterView ? `
+            <button class="btn-mark-read" title="${art.is_read ? 'Loetud' : 'Märgi loetuks'}" data-id="${art.id}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+      ${hasThumb ? `
+        <a class="article-thumb-link" href="${escapeHtml(safeArtUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" title="${escapeHtml(art.title)}">
+          <img class="article-thumb" src="${escapeHtml(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        </a>
+      ` : ''}
+    `;
+
+    // Nupuvajutus "Loe hiljem"
+    const readLaterBtn = artEl.querySelector('.btn-read-later');
+    if (readLaterBtn) {
+      readLaterBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleToggleReadLater(art.id, artEl);
+      });
+    }
+
+    // Manuaalne nupuvajutus "Märgi loetuks" (ainult tavavaates)
+    const markBtn = artEl.querySelector('.btn-mark-read');
+    if (markBtn) {
+      markBtn.addEventListener('click', () => handleManualMarkRead(art.id, artEl));
+    }
+
+    // Kui kasutaja vajutab pealkirjale või pisipildile, märgime reaalselt avatuks (ainult tavavaates)
+    const titleLink = artEl.querySelector('.article-title-link');
+    const thumbLink = artEl.querySelector('.article-thumb-link');
+    const onArticleClick = () => {
+      if (!isReadLaterView) {
+        handleArticleOpen(art.id, artEl);
+      }
+    };
+    titleLink.addEventListener('click', onArticleClick);
+    if (thumbLink) {
+      thumbLink.addEventListener('click', onArticleClick);
+      const thumbImg = thumbLink.querySelector('.article-thumb');
+      if (thumbImg) {
+        thumbImg.addEventListener('error', () => {
+          thumbLink.style.display = 'none';
+        });
+      }
+    }
+
+    return artEl;
+  }
+
+  async function toggleSourceReadArticles(sId, groupEl, btnToggle) {
+    if (btnToggle.disabled) return;
+    btnToggle.disabled = true;
+
+    const isCurrentlyShowing = expandedReadSources.has(sId);
+
+    if (isCurrentlyShowing) {
+      expandedReadSources.delete(sId);
+      btnToggle.classList.remove('active');
+
+      // Eemaldame loetud artiklid articlesData massiivist
+      articlesData = (articlesData || []).filter(a => !(a.source_id === sId && a.is_read));
+
+      const listEl = groupEl.querySelector('.source-articles-list');
+      const unread = (articlesData || []).filter(a => a.source_id === sId);
+
+      listEl.innerHTML = '';
+      if (unread.length === 0) {
+        listEl.innerHTML = `
+          <div class="source-empty-state">
+            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
+              <circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>
+            </svg>
+            <div class="empty-title">Lugemata uudiseid pole</div>
+            <button class="btn btn-secondary btn-empty-toggle-read" style="margin-top: 12px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <span>Kuva vaadatud lood</span>
+            </button>
+          </div>
+        `;
+        const btnEmpty = listEl.querySelector('.btn-empty-toggle-read');
+        if (btnEmpty) {
+          btnEmpty.addEventListener('click', () => btnToggle.click());
+        }
+      } else {
+        unread.forEach(art => {
+          listEl.appendChild(createArticleElement(art));
+        });
+      }
+
+      const pill = groupEl.querySelector('.source-type-pill');
+      if (pill) {
+        pill.textContent = `${unread.length} artiklit`;
+      }
+
+      setupIntersectionObserver();
+      syncSidebarUnreadCountsFromArticles();
+      updateScrollTopButton();
+      btnToggle.disabled = false;
+    } else {
+      expandedReadSources.add(sId);
+      btnToggle.classList.add('active');
+
+      try {
+        const res = await fetch(`/api/articles?source_id=${sId}&include_read=1&_t=${Date.now()}`);
+        if (!res.ok) throw new Error('Viga artiklite pärimisel');
+        const data = await res.json();
+        const fetched = data.articles || [];
+
+        // Asendame selle allika artiklid articlesData-s ja säilitame stabiilse järjestuse
+        articlesData = (articlesData || []).filter(a => a.source_id !== sId).concat(fetched);
+        articlesData.sort((a, b) => {
+          const nameCmp = (a.source_name || '').localeCompare(b.source_name || '', 'et', { sensitivity: 'base' });
+          if (nameCmp !== 0) return nameCmp;
+          const timeA = a.published_at || '';
+          const timeB = b.published_at || '';
+          if (timeB !== timeA) return timeB.localeCompare(timeA);
+          return (b.id || 0) - (a.id || 0);
+        });
+
+        const listEl = groupEl.querySelector('.source-articles-list');
+        listEl.innerHTML = '';
+        if (fetched.length === 0) {
+          listEl.innerHTML = `
+            <div class="source-empty-state">
+              <div class="empty-title">Uudiseid pole</div>
+            </div>
+          `;
+        } else {
+          fetched.forEach(art => {
+            listEl.appendChild(createArticleElement(art));
+          });
+        }
+
+        const pill = groupEl.querySelector('.source-type-pill');
+        if (pill) {
+          pill.textContent = `${fetched.length} artiklit`;
+        }
+
+        setupIntersectionObserver();
+        syncSidebarUnreadCountsFromArticles();
+        updateScrollTopButton();
+      } catch (err) {
+        console.error('Viga loetud artiklite laadimisel:', err);
+        expandedReadSources.delete(sId);
+        btnToggle.classList.remove('active');
+        showToast('Loetud uudiste laadimine ebaõnnestus', 'error');
+      } finally {
+        btnToggle.disabled = false;
+      }
+    }
+  }
+
+  function renderSingleSourceEmptyFeed(src) {
+    feedContainerEl.classList.remove('has-empty-state');
+    document.body.classList.remove('has-empty-feed');
+    feedContainerEl.innerHTML = '';
+
+    const isShowingRead = expandedReadSources.has(src.id);
+    const groupEl = document.createElement('section');
+    groupEl.className = 'source-group';
+    groupEl.dataset.sourceId = src.id;
+
+    groupEl.innerHTML = `
+      <div class="source-group-header">
+        <div class="source-info">
+          <span class="source-name">${escapeHtml(src.name)}</span>
+          <span class="source-type-pill">0 artiklit</span>
+        </div>
+        <div class="source-actions">
+          <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Vaadatud" aria-label="Vaadatud" data-source-id="${src.id}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+          <button class="btn btn-secondary btn-icon-only btn-group-mark-read" title="Märgi loetuks" aria-label="Märgi loetuks" data-source-id="${src.id}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="source-articles-list">
+        <div class="source-empty-state">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
+            <circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>
+          </svg>
+          <div class="empty-title">Lugemata uudiseid pole</div>
+          <button class="btn btn-secondary btn-empty-toggle-read" style="margin-top: 12px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <span>Kuva vaadatud lood</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    const btnToggleReadGroup = groupEl.querySelector('.btn-group-toggle-read');
+    if (btnToggleReadGroup) {
+      btnToggleReadGroup.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await toggleSourceReadArticles(src.id, groupEl, btnToggleReadGroup);
+      });
+    }
+
+    const btnEmptyToggleRead = groupEl.querySelector('.btn-empty-toggle-read');
+    if (btnEmptyToggleRead) {
+      btnEmptyToggleRead.addEventListener('click', () => {
+        btnToggleReadGroup?.click();
+      });
+    }
+
+    groupEl.querySelector('.btn-group-mark-read').addEventListener('click', async (e) => {
+      await fetch(`/api/articles/read-all?source_id=${src.id}`, { method: 'POST' });
+      await loadSources();
+      await loadArticles();
+    });
+
+    feedContainerEl.appendChild(groupEl);
   }
 
   function renderFeed() {
     feedContainerEl.innerHTML = '';
+    feedContainerEl.classList.toggle('view-read-later', isReadLaterView);
+    document.body.classList.toggle('view-read-later', isReadLaterView);
 
     if (!articlesData || articlesData.length === 0) {
+      if (!isReadLaterView && currentSourceId) {
+        const src = (sourcesData || []).find(s => s.id === currentSourceId);
+        if (src) {
+          renderSingleSourceEmptyFeed(src);
+          updateScrollTopButton();
+          return;
+        }
+      }
+
       feedContainerEl.classList.add('has-empty-state');
       document.body.classList.add('has-empty-feed');
       const hasNoSources = (!isReadLaterView && sourcesLoaded && sourcesData.length === 0);
       const emptyTitle = isReadLaterView 
         ? 'Hiljem lugemiseks salvestatud artikleid ei ole' 
-        : (hasNoSources ? 'Ühtegi allikat ei leitud' : 'Uudiseid pole praegu kuvada');
+        : (hasNoSources ? 'Ühtegi allikat ei leitud' : 'Lugemata uudiseid pole');
       const emptyDesc = isReadLaterView 
         ? 'Klõpsa uudise juures järjehoidja ikoonile, et lisada see siia nimekirja.' 
-        : (hasNoSources ? 'Uudiste lugemiseks lisa esmalt mõni allikas.' : 'Kõik artiklid on loetud või uusi lugusid pole veel lisandunud.');
+        : (hasNoSources ? 'Uudiste lugemiseks lisa esmalt mõni allikas.' : '');
 
       feedContainerEl.innerHTML = `
         <div class="empty-state">
@@ -1280,7 +1609,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 : '<circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>')}
           </svg>
           <div class="empty-title">${emptyTitle}</div>
-          <div class="empty-desc">${emptyDesc}</div>
+          ${emptyDesc ? `<div class="empty-desc">${emptyDesc}</div>` : ''}
           ${hasNoSources 
             ? '<button class="btn btn-primary" id="btnEmptyAddSource" style="margin-top: 14px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Lisa allikas</button>' 
             : ''}
@@ -1299,131 +1628,77 @@ document.addEventListener('DOMContentLoaded', () => {
     feedContainerEl.classList.remove('has-empty-state');
     document.body.classList.remove('has-empty-feed');
 
-    // Grupeerime artiklid allikate kaupa vastavalt spetsifikatsioonile:
-    // "sorteerituna kõigepealt andmeallikate kaupa ja nende lõikes kuupäeva ja kellaaja järgi"
+    // Grupeerime artiklid allikate kaupa (unikaalse allika ID järgi)
     const grouped = {};
     articlesData.forEach((art) => {
-      const srcName = art.source_name || 'Muud allikad';
-      if (!grouped[srcName]) {
-        grouped[srcName] = {
-          source_name: srcName,
+      const srcId = art.source_id;
+      if (!grouped[srcId]) {
+        grouped[srcId] = {
+          source_name: art.source_name || 'Muud allikad',
           source_logo: art.source_logo,
-          source_id: art.source_id,
+          source_id: srcId,
           articles: []
         };
       }
-      grouped[srcName].articles.push(art);
+      grouped[srcId].articles.push(art);
     });
 
     // Koostame HTML struktuuri igale grupile
     Object.values(grouped).forEach((group) => {
+      const isShowingRead = expandedReadSources.has(group.source_id);
       const groupEl = document.createElement('section');
       groupEl.className = 'source-group';
+      groupEl.dataset.sourceId = group.source_id;
 
       groupEl.innerHTML = `
         <div class="source-group-header">
           <div class="source-info">
-            <div class="source-logo-container">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-                <path d="M4 11a9 9 0 0 1 9 9"></path>
-                <path d="M4 4a16 16 0 0 1 16 16"></path>
-                <circle cx="5" cy="19" r="1"></circle>
-              </svg>
-            </div>
             <span class="source-name">${escapeHtml(group.source_name)}</span>
             <span class="source-type-pill">${group.articles.length} artiklit</span>
           </div>
+          ${!isReadLaterView ? `
           <div class="source-actions">
-            <button class="btn btn-secondary btn-icon-only btn-group-mark-read" title="Märgi selle allika lood loetuks" data-source-id="${group.source_id}">
+            <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Vaadatud" aria-label="Vaadatud" data-source-id="${group.source_id}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+            <button class="btn btn-secondary btn-icon-only btn-group-mark-read" title="Märgi loetuks" aria-label="Märgi loetuks" data-source-id="${group.source_id}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </button>
           </div>
+          ` : ''}
         </div>
         <div class="source-articles-list"></div>
       `;
 
-      // Grupist loetuks märkimise sündmus
-      groupEl.querySelector('.btn-group-mark-read').addEventListener('click', async (e) => {
-        const sId = e.currentTarget.dataset.sourceId;
-        if (isReadLaterView) {
-          await fetch(`/api/articles/read-all?source_id=${sId}&read_later=1`, { method: 'POST' });
-        } else {
+      // Vaadatud nupp (loetud artiklite kuvamine/peitmine selle allika lõikes)
+      const btnToggleReadGroup = groupEl.querySelector('.btn-group-toggle-read');
+      if (btnToggleReadGroup) {
+        btnToggleReadGroup.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const sId = parseInt(e.currentTarget.dataset.sourceId, 10);
+          await toggleSourceReadArticles(sId, groupEl, btnToggleReadGroup);
+        });
+      }
+
+      // Grupist loetuks märkimise sündmus (ainult tavavaates)
+      const btnMarkReadGroup = groupEl.querySelector('.btn-group-mark-read');
+      if (btnMarkReadGroup) {
+        btnMarkReadGroup.addEventListener('click', async (e) => {
+          const sId = e.currentTarget.dataset.sourceId;
           await fetch(`/api/articles/read-all?source_id=${sId}`, { method: 'POST' });
-        }
-        await loadSources();
-        await loadArticles();
-      });
+          await loadSources();
+          await loadArticles();
+        });
+      }
 
       const listEl = groupEl.querySelector('.source-articles-list');
-
       group.articles.forEach((art) => {
-        const artEl = document.createElement('article');
-        artEl.className = `article-item ${art.is_read ? 'is-read' : ''}`;
-        artEl.dataset.id = art.id;
-        artEl.dataset.sourceId = art.source_id;
-
-        const timeFormatted = formatDateTime(art.published_at);
-        const safeArtUrl = sanitizeUrl(art.url);
-        const safeImgUrl = sanitizeImageUrl(art.image_url);
-        const hasThumb = Boolean(safeImgUrl);
-
-        artEl.innerHTML = `
-          <div class="article-main">
-            <a class="article-title-link" href="${escapeHtml(safeArtUrl)}" target="_blank" rel="noopener noreferrer">
-              ${escapeHtml(art.title)}
-            </a>
-            <div class="article-meta">
-              <span class="article-time" title="${escapeHtml(timeFormatted)}">${escapeHtml(timeFormatted)}</span>
-              <div class="article-actions">
-                <button class="btn-read-later ${art.is_read_later ? 'active' : ''}" title="${art.is_read_later ? 'Eemalda hiljem lugemisest' : 'Loe hiljem'}" data-id="${art.id}">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="${art.is_read_later ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-                  </svg>
-                </button>
-                <button class="btn-mark-read" title="${art.is_read ? 'Loetud' : 'Märgi loetuks'}" data-id="${art.id}">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-          ${hasThumb ? `
-            <a class="article-thumb-link" href="${escapeHtml(safeArtUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" title="${escapeHtml(art.title)}">
-              <img class="article-thumb" src="${escapeHtml(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
-            </a>
-          ` : ''}
-        `;
-
-        // Nupuvajutus "Loe hiljem"
-        const readLaterBtn = artEl.querySelector('.btn-read-later');
-        readLaterBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          handleToggleReadLater(art.id, artEl);
-        });
-
-        // Manuaalne nupuvajutus "Märgi loetuks"
-        const markBtn = artEl.querySelector('.btn-mark-read');
-        markBtn.addEventListener('click', () => handleManualMarkRead(art.id, artEl));
-
-        // Kui kasutaja vajutab pealkirjale või pisipildile, märgime reaalselt avatuks
-        const titleLink = artEl.querySelector('.article-title-link');
-        const thumbLink = artEl.querySelector('.article-thumb-link');
-        const onArticleClick = () => handleArticleOpen(art.id, artEl);
-        titleLink.addEventListener('click', onArticleClick);
-        if (thumbLink) {
-          thumbLink.addEventListener('click', onArticleClick);
-          const thumbImg = thumbLink.querySelector('.article-thumb');
-          if (thumbImg) {
-            thumbImg.addEventListener('error', () => {
-              thumbLink.style.display = 'none';
-            });
-          }
-        }
-
-        listEl.appendChild(artEl);
+        listEl.appendChild(createArticleElement(art));
       });
 
       feedContainerEl.appendChild(groupEl);
@@ -1438,6 +1713,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Artikli eraldi avamine (klikkimine pealkirjal või pildil reaalseks lugemiseks)
   async function handleArticleOpen(articleId, element) {
+    if (isReadLaterView) return;
     const numId = parseInt(articleId, 10);
     const sourceId = element ? element.dataset.sourceId : null;
     const markBtn = element ? element.querySelector('.btn-mark-read') : null;
@@ -1471,6 +1747,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Manuaalne artikli loetuks märkimine ja tagasivõtmine
   async function handleManualMarkRead(articleId, element) {
+    if (isReadLaterView) return;
     const isCurrentlyRead = element.classList.contains('is-read');
     const newStatus = !isCurrentlyRead;
     const sourceId = element.dataset.sourceId;
@@ -1560,11 +1837,17 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetch(`/api/articles/${articleId}/read-later`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_read_later: newStatus ? 1 : 0 })
+        body: JSON.stringify({
+          is_read_later: newStatus ? 1 : 0,
+          delete_article: isReadLaterView && !newStatus
+        })
       });
       const data = await res.json();
       if (data.read_later_count !== undefined) {
         updateReadLaterBadge(data.read_later_count);
+      }
+      if (data.deleted) {
+        loadSources();
       }
     } catch (err) {
       console.warn('Viga hiljem lugemiseks märkimisel:', err);
@@ -1949,16 +2232,8 @@ document.addEventListener('DOMContentLoaded', () => {
         closeAddModal();
         currentSourceId = data.source.id;
         currentCategoryId = null;
-        showReadArticles = false;
+        expandedReadSources.delete(data.source.id);
         resetFeedScrollPosition();
-        if (btnToggleRead) {
-          btnToggleRead.classList.remove('active');
-          btnToggleRead.title = 'Vaadatud';
-        }
-        const topBarItemToggleRead = document.getElementById('topBarItemToggleRead');
-        if (topBarItemToggleRead) {
-          topBarItemToggleRead.classList.remove('active');
-        }
         await loadSources();
         await loadArticles({ scrollToTop: true });
       }
@@ -2428,6 +2703,43 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Mobiiliriba nupp "Loe kohe"
+  if (btnTopBarAll) {
+    btnTopBarAll.addEventListener('click', () => {
+      if (currentSourceId === null && currentCategoryId === null && !isReadLaterView) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        closeMobileSidebar();
+        return;
+      }
+      currentSourceId = null;
+      currentCategoryId = null;
+      isReadLaterView = false;
+      resetFeedScrollPosition();
+      updateActiveNav();
+      loadSources();
+      loadArticles({ scrollToTop: true });
+      closeMobileSidebar();
+    });
+  }
+
+  // Mobiiliriba nupp "Loe hiljem"
+  if (btnTopBarReadLater) {
+    btnTopBarReadLater.addEventListener('click', () => {
+      if (isReadLaterView) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        closeMobileSidebar();
+        return;
+      }
+      currentSourceId = null;
+      currentCategoryId = null;
+      isReadLaterView = true;
+      resetFeedScrollPosition();
+      updateActiveNav();
+      loadArticles({ scrollToTop: true });
+      closeMobileSidebar();
+    });
+  }
+
   // Päisenupp "Värskenda kohe" (kiire andmebaasipäring ilma välise kraapimiseta)
   btnRefresh.addEventListener('click', () => {
     syncFeedFromDb({ scrollToTop: true });
@@ -2437,19 +2749,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnProfileRefresh) {
     btnProfileRefresh.addEventListener('click', handleRefresh);
   }
-
-  // Toggle "Näita loetud artikleid"
-  btnToggleRead.addEventListener('click', () => {
-    showReadArticles = !showReadArticles;
-    btnToggleRead.classList.toggle('active', showReadArticles);
-    btnToggleRead.title = 'Vaadatud';
-    const topBarItemToggleRead = document.getElementById('topBarItemToggleRead');
-    if (topBarItemToggleRead) {
-      topBarItemToggleRead.classList.toggle('active', showReadArticles);
-    }
-    resetFeedScrollPosition();
-    loadArticles({ scrollToTop: true });
-  });
 
   // "Lisa" rippmenüü (Allikas või Kategooria)
   if (btnOpenAddDropdown) {
@@ -3763,6 +4062,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Algne käivitus (kontrolli esmalt autentimist)
   async function initApp() {
+    updateActiveNav();
     const isAuthed = await checkAuth();
     if (!isAuthed) return;
 
