@@ -1870,31 +1870,6 @@ select.form-select option {
   color: var(--md-sys-color-tertiary);
 }
 
-@keyframes refreshColorSpin {
-  0% {
-    transform: rotate(0deg);
-    stroke: #8BD69E;
-    color: #8BD69E;
-  }
-  25% {
-    stroke: #4DD0E1;
-    color: #4DD0E1;
-  }
-  50% {
-    stroke: #81C784;
-    color: #81C784;
-  }
-  75% {
-    stroke: #FFB951;
-    color: #FFB951;
-  }
-  100% {
-    transform: rotate(360deg);
-    stroke: #8BD69E;
-    color: #8BD69E;
-  }
-}
-
 /* ==========================================================================
    Responsiivsus (Mobiilne M3 vaade)
    ========================================================================== */
@@ -2191,7 +2166,7 @@ select.form-select option {
     border-color: #0B100D !important;
   }
 
-  /* Uuenda ikooni laadimisolek mobiilil: ilma taustavärvita, värviline pöörlev animatsioon */
+  /* Uuenda ikooni laadimisolek mobiilil: ilma taustavärvita, ikoon pöörleb ühtlase primaarse värviga */
   .top-bar #btnRefresh.loading {
     background: transparent !important;
     border-color: transparent !important;
@@ -2199,8 +2174,10 @@ select.form-select option {
   }
 
   .top-bar #btnRefresh.loading svg {
-    animation: refreshColorSpin 0.85s linear infinite !important;
+    animation: spin 0.8s linear infinite !important;
     transform-origin: center center;
+    stroke: var(--md-sys-color-primary) !important;
+    color: var(--md-sys-color-primary) !important;
   }
 
   .top-bar #topBarItemRefresh.loading .nav-btn-label,
