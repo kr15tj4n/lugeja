@@ -1151,6 +1151,8 @@ body {
 }
 
 .feed-container.has-empty-state,
+.feed-container.view-read-later,
+.feed-container:not(:has(.article-item)):has(.source-empty-state),
 .feed-container:has(.empty-state) {
   padding-bottom: 3rem;
 }
@@ -1287,14 +1289,14 @@ body {
 }
 
 /* "Loe hiljem" vaates kuvatakse uudiseid alati ühtemoodi ilma loetud staatuse või tuhmumiseta */
-.view-read-later .article-item,
-.view-read-later .article-item.is-read {
+.view-read-later .article-item:not(.is-removing),
+.view-read-later .article-item.is-read:not(.is-removing) {
   opacity: 1 !important;
   transition: none !important;
 }
 
-.view-read-later .article-item:hover,
-.view-read-later .article-item.is-read:hover {
+.view-read-later .article-item:hover:not(.is-removing),
+.view-read-later .article-item.is-read:hover:not(.is-removing) {
   opacity: 1 !important;
   background: var(--md-sys-state-hover);
 }
@@ -1303,6 +1305,22 @@ body {
 .view-read-later .article-item.is-read .article-thumb {
   opacity: 1 !important;
   filter: none !important;
+}
+
+/* Sujuv eemaldamise animatsioon nimekirjast */
+.article-item.is-removing,
+.view-read-later .article-item.is-removing {
+  opacity: 0 !important;
+  max-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom-color: transparent !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  transition: opacity 0.22s ease-out,
+              max-height 0.28s cubic-bezier(0.2, 0, 0, 1),
+              padding 0.28s cubic-bezier(0.2, 0, 0, 1),
+              border-bottom-color 0.22s ease-out !important;
 }
 
 .article-main {
@@ -2230,6 +2248,8 @@ select.form-select option {
   }
 
   .feed-container.has-empty-state,
+  .feed-container.view-read-later,
+  .feed-container:not(:has(.article-item)):has(.source-empty-state),
   .feed-container:has(.empty-state) {
     padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
   }

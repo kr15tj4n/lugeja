@@ -1434,7 +1434,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btnEmpty) {
           btnEmpty.addEventListener('click', () => btnToggle.click());
         }
+        if (!articlesData || articlesData.length === 0) {
+          feedContainerEl.classList.add('has-empty-state');
+          document.body.classList.add('has-empty-feed');
+        }
       } else {
+        feedContainerEl.classList.remove('has-empty-state');
+        document.body.classList.remove('has-empty-feed');
         unread.forEach(art => {
           listEl.appendChild(createArticleElement(art));
         });
@@ -1473,12 +1479,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const listEl = groupEl.querySelector('.source-articles-list');
         listEl.innerHTML = '';
         if (fetched.length === 0) {
+          if (!articlesData || articlesData.length === 0) {
+            feedContainerEl.classList.add('has-empty-state');
+            document.body.classList.add('has-empty-feed');
+          }
           listEl.innerHTML = `
             <div class="source-empty-state">
               <div class="empty-title">Uudiseid pole</div>
             </div>
           `;
         } else {
+          feedContainerEl.classList.remove('has-empty-state');
+          document.body.classList.remove('has-empty-feed');
           fetched.forEach(art => {
             listEl.appendChild(createArticleElement(art));
           });
@@ -1504,8 +1516,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderSingleSourceEmptyFeed(src) {
-    feedContainerEl.classList.remove('has-empty-state');
-    document.body.classList.remove('has-empty-feed');
+    feedContainerEl.classList.add('has-empty-state');
+    document.body.classList.add('has-empty-feed');
     feedContainerEl.innerHTML = '';
 
     const isShowingRead = expandedReadSources.has(src.id);
@@ -1816,21 +1828,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Kui oleme "Loe hiljem" vaates ja kasutaja eemaldab artikli hiljem lugemisest
     if (isReadLaterView && !newStatus) {
-      element.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
-      element.style.opacity = '0';
-      element.style.transform = 'translateX(20px)';
+      const currentHeight = element.offsetHeight;
+      element.style.maxHeight = `${currentHeight}px`;
+      // Sundreflow sujuvaks kokkutõmbumise animatsiooniks
+      void element.offsetHeight;
+      element.classList.add('is-removing');
+
       setTimeout(() => {
         const parentList = element.parentElement;
         element.remove();
-        if (parentList && parentList.children.length === 0) {
+        if (parentList) {
           const groupEl = parentList.closest('.source-group');
-          if (groupEl) groupEl.remove();
+          if (parentList.children.length === 0) {
+            if (groupEl) groupEl.remove();
+          } else if (groupEl) {
+            const pill = groupEl.querySelector('.source-type-pill');
+            if (pill) {
+              pill.textContent = `${parentList.children.length} artiklit`;
+            }
+          }
         }
-        articlesData = articlesData.filter(a => a.id !== numId);
-        if (feedContainerEl.children.length === 0) {
+        articlesData = (articlesData || []).filter(a => a.id !== numId);
+        if (!feedContainerEl.querySelector('.article-item')) {
           renderFeed();
         }
-      }, 250);
+      }, 300);
     }
 
     try {
