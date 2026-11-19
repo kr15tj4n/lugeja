@@ -1870,6 +1870,31 @@ select.form-select option {
   color: var(--md-sys-color-tertiary);
 }
 
+@keyframes refreshColorSpin {
+  0% {
+    transform: rotate(0deg);
+    stroke: #8BD69E;
+    color: #8BD69E;
+  }
+  25% {
+    stroke: #4DD0E1;
+    color: #4DD0E1;
+  }
+  50% {
+    stroke: #81C784;
+    color: #81C784;
+  }
+  75% {
+    stroke: #FFB951;
+    color: #FFB951;
+  }
+  100% {
+    transform: rotate(360deg);
+    stroke: #8BD69E;
+    color: #8BD69E;
+  }
+}
+
 /* ==========================================================================
    Responsiivsus (Mobiilne M3 vaade)
    ========================================================================== */
@@ -1966,8 +1991,9 @@ select.form-select option {
     display: none !important;
   }
 
-  /* Nuppudena käsitletakse ainult ikoone (vajutamisel natuke elliptiline ring/kapsel) */
+  /* Nuppudena käsitletakse ikoone ilma elliptilise taustavärvita */
   .top-bar .btn-icon-only,
+  .top-bar .btn-secondary,
   .top-bar .btn-user-avatar {
     width: 52px !important;
     height: 33px !important;
@@ -1986,32 +2012,30 @@ select.form-select option {
     text-decoration: none !important;
     box-shadow: none !important;
     box-sizing: border-box !important;
-    transition: background-color 0.16s var(--md-sys-motion-standard),
-                border-color 0.16s var(--md-sys-motion-standard),
-                color 0.16s var(--md-sys-motion-standard),
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+    transition: color 0.16s var(--md-sys-motion-standard),
                 transform 0.08s var(--md-sys-motion-standard) !important;
   }
 
   .top-bar .btn-icon-only:hover,
+  .top-bar .btn-secondary:hover,
   .top-bar .btn-user-avatar:hover {
-    background: var(--md-sys-state-hover) !important;
+    background: transparent !important;
+    border-color: transparent !important;
     color: var(--md-sys-color-on-surface);
   }
 
-  /* Vajutamisel kuvatakse natuke elliptiline ring/kapsel */
+  /* Vajutamisel taktiilne mikroskaala ilma taustavärvita */
   .top-bar .btn-icon-only:active,
+  .top-bar .btn-secondary:active,
   .top-bar .btn-user-avatar:active,
   .top-bar .btn-icon-only.tap-active,
+  .top-bar .btn-secondary.tap-active,
   .top-bar .btn-user-avatar.tap-active {
-    background: var(--md-sys-color-primary-container) !important;
-    border-color: rgba(139, 214, 158, 0.4) !important;
-    color: var(--md-sys-color-on-primary-container) !important;
-    transform: scale(0.95) !important;
-  }
-
-  .top-bar .btn-icon-only:active svg,
-  .top-bar .btn-icon-only.tap-active svg {
-    stroke: var(--md-sys-color-on-primary-container) !important;
+    background: transparent !important;
+    border-color: transparent !important;
+    transform: scale(0.92) !important;
   }
 
   /* Ikoonid proportsionaalselt suuremaks säilitades tsentraalsuse */
@@ -2075,17 +2099,21 @@ select.form-select option {
     margin: 0 auto !important;
   }
 
-  /* Aktiivsed nupud saavad M3 tonaalse tausta (elliptiline kapsel) */
+  /* Aktiivsed nupud mobiilijalusel: puudub elliptiline taust, valitud ikoon koos tekstiga eristuvad värviga */
   .top-bar #btnToggleSidebar.active,
-  .top-bar #btnTopBarAll.active {
-    background: var(--md-sys-color-primary-container) !important;
-    border-color: rgba(139, 214, 158, 0.35) !important;
-    color: var(--md-sys-color-on-primary-container) !important;
+  .top-bar #btnTopBarAll.active,
+  .top-bar #btnTopBarReadLater.active,
+  .top-bar .btn-icon-only.active,
+  .top-bar .btn-secondary.active {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
   }
 
   .top-bar #btnToggleSidebar.active svg,
   .top-bar #btnTopBarAll.active svg {
-    stroke: var(--md-sys-color-on-primary-container) !important;
+    stroke: var(--md-sys-color-primary) !important;
+    color: var(--md-sys-color-primary) !important;
   }
 
   /* Aktiivse nupu silt all saab rohelise primaarse tooni */
@@ -2098,15 +2126,10 @@ select.form-select option {
   }
 
   /* Aktiivne "Loe hiljem" (M3 Tertiary Amber) */
-  .top-bar #btnTopBarReadLater.active {
-    background: var(--md-sys-color-tertiary-container) !important;
-    border-color: rgba(255, 185, 81, 0.35) !important;
-    color: var(--md-sys-color-on-tertiary-container) !important;
-  }
-
   .top-bar #btnTopBarReadLater.active svg {
-    stroke: var(--md-sys-color-on-tertiary-container) !important;
-    fill: var(--md-sys-color-on-tertiary-container) !important;
+    stroke: var(--md-sys-color-tertiary) !important;
+    fill: var(--md-sys-color-tertiary) !important;
+    color: var(--md-sys-color-tertiary) !important;
   }
 
   .top-bar #topBarItemReadLater.active .nav-btn-label,
@@ -2115,18 +2138,12 @@ select.form-select option {
     font-weight: 600 !important;
   }
 
-  /* Puudutamisel "Loe hiljem" nupu värvitoon */
+  /* Puudutamisel "Loe hiljem" nupu taustavärv puudub */
   .top-bar #btnTopBarReadLater:active,
   .top-bar #btnTopBarReadLater.tap-active {
-    background: var(--md-sys-color-tertiary-container) !important;
-    border-color: rgba(255, 185, 81, 0.4) !important;
-    color: var(--md-sys-color-on-tertiary-container) !important;
-    transform: scale(0.95) !important;
-  }
-
-  .top-bar #btnTopBarReadLater:active svg,
-  .top-bar #btnTopBarReadLater.tap-active svg {
-    stroke: var(--md-sys-color-on-tertiary-container) !important;
+    background: transparent !important;
+    border-color: transparent !important;
+    transform: scale(0.92) !important;
   }
 
   /* Mobiilijaluse pisike loendur (badge) */
@@ -2168,23 +2185,28 @@ select.form-select option {
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4) !important;
   }
 
-  /* Aktiivsete nuppude loenduri piirjoon ühtib nupuga */
-  .top-bar #btnTopBarAll.active .top-bar-badge {
-    border-color: var(--md-sys-color-primary-container) !important;
-  }
-
+  /* Aktiivsete nuppude loenduri piirjoon ühtib jaluse taustaga */
+  .top-bar #btnTopBarAll.active .top-bar-badge,
   .top-bar #btnTopBarReadLater.active .top-bar-badge {
-    border-color: var(--md-sys-color-tertiary-container) !important;
+    border-color: #0B100D !important;
   }
 
+  /* Uuenda ikooni laadimisolek mobiilil: ilma taustavärvita, värviline pöörlev animatsioon */
   .top-bar #btnRefresh.loading {
-    background: var(--md-sys-color-primary-container) !important;
-    border-color: rgba(139, 214, 158, 0.35) !important;
-    color: var(--md-sys-color-on-primary-container) !important;
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
   }
 
   .top-bar #btnRefresh.loading svg {
-    stroke: var(--md-sys-color-on-primary-container) !important;
+    animation: refreshColorSpin 0.85s linear infinite !important;
+    transform-origin: center center;
+  }
+
+  .top-bar #topBarItemRefresh.loading .nav-btn-label,
+  .top-bar #topBarItemRefresh:has(#btnRefresh.loading) .nav-btn-label {
+    color: var(--md-sys-color-primary) !important;
+    font-weight: 600 !important;
   }
 
   /* M3 Modal Navigation Drawer */

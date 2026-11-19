@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnTopBarReadLater = document.getElementById('btnTopBarReadLater');
   const topBarItemReadLater = document.getElementById('topBarItemReadLater');
   const btnRefresh = document.getElementById('btnRefresh');
+  const topBarItemRefresh = document.getElementById('topBarItemRefresh');
   const refreshIcon = document.getElementById('refreshIcon');
   const btnScrollTop = document.getElementById('btnScrollTop');
 
@@ -1417,23 +1418,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (unread.length === 0) {
         listEl.innerHTML = `
           <div class="source-empty-state">
-            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
-              <circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>
+            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
+              <path d="M4 11a9 9 0 0 1 9 9"></path>
+              <path d="M4 4a16 16 0 0 1 16 16"></path>
+              <circle cx="5" cy="19" r="1"></circle>
             </svg>
-            <div class="empty-title">Lugemata uudiseid pole</div>
-            <button class="btn btn-secondary btn-empty-toggle-read" style="margin-top: 12px;">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
-              <span>Kuva vaadatud lood</span>
-            </button>
+            <div class="empty-title">Kõik loetud</div>
           </div>
         `;
-        const btnEmpty = listEl.querySelector('.btn-empty-toggle-read');
-        if (btnEmpty) {
-          btnEmpty.addEventListener('click', () => btnToggle.click());
-        }
         if (!articlesData || articlesData.length === 0) {
           feedContainerEl.classList.add('has-empty-state');
           document.body.classList.add('has-empty-feed');
@@ -1465,6 +1457,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await res.json();
         const fetched = data.articles || [];
 
+        // Kui kasutaja vahetas päringu ajal vaadet, katkestame ohutult
+        if (!groupEl.isConnected) {
+          return;
+        }
+
         // Asendame selle allika artiklid articlesData-s ja säilitame stabiilse järjestuse
         articlesData = (articlesData || []).filter(a => a.source_id !== sId).concat(fetched);
         articlesData.sort((a, b) => {
@@ -1477,6 +1474,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const listEl = groupEl.querySelector('.source-articles-list');
+        if (!listEl) return;
         listEl.innerHTML = '';
         if (fetched.length === 0) {
           if (!articlesData || articlesData.length === 0) {
@@ -1532,7 +1530,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="source-type-pill">0 artiklit</span>
         </div>
         <div class="source-actions">
-          <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Vaadatud" aria-label="Vaadatud" data-source-id="${src.id}">
+          <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Kuva varasemad" aria-label="Kuva varasemad" data-source-id="${src.id}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
               <circle cx="12" cy="12" r="3"></circle>
@@ -1547,17 +1545,12 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
       <div class="source-articles-list">
         <div class="source-empty-state">
-          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
-            <circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
+            <path d="M4 11a9 9 0 0 1 9 9"></path>
+            <path d="M4 4a16 16 0 0 1 16 16"></path>
+            <circle cx="5" cy="19" r="1"></circle>
           </svg>
-          <div class="empty-title">Lugemata uudiseid pole</div>
-          <button class="btn btn-secondary btn-empty-toggle-read" style="margin-top: 12px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-            <span>Kuva vaadatud lood</span>
-          </button>
+          <div class="empty-title">Kõik loetud</div>
         </div>
       </div>
     `;
@@ -1570,18 +1563,14 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    const btnEmptyToggleRead = groupEl.querySelector('.btn-empty-toggle-read');
-    if (btnEmptyToggleRead) {
-      btnEmptyToggleRead.addEventListener('click', () => {
-        btnToggleReadGroup?.click();
+    const btnMarkRead = groupEl.querySelector('.btn-group-mark-read');
+    if (btnMarkRead) {
+      btnMarkRead.addEventListener('click', async (e) => {
+        await fetch(`/api/articles/read-all?source_id=${src.id}`, { method: 'POST' });
+        await loadSources();
+        await loadArticles();
       });
     }
-
-    groupEl.querySelector('.btn-group-mark-read').addEventListener('click', async (e) => {
-      await fetch(`/api/articles/read-all?source_id=${src.id}`, { method: 'POST' });
-      await loadSources();
-      await loadArticles();
-    });
 
     feedContainerEl.appendChild(groupEl);
   }
@@ -1606,19 +1595,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const hasNoSources = (!isReadLaterView && sourcesLoaded && sourcesData.length === 0);
       const emptyTitle = isReadLaterView 
         ? 'Hiljem lugemiseks salvestatud artikleid ei ole' 
-        : (hasNoSources ? 'Ühtegi allikat ei leitud' : 'Lugemata uudiseid pole');
+        : (hasNoSources ? 'Ühtegi allikat ei leitud' : 'Kõik loetud');
       const emptyDesc = isReadLaterView 
-        ? 'Klõpsa uudise juures järjehoidja ikoonile, et lisada see siia nimekirja.' 
+        ? '' 
         : (hasNoSources ? 'Uudiste lugemiseks lisa esmalt mõni allikas.' : '');
 
       feedContainerEl.innerHTML = `
         <div class="empty-state">
-          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             ${isReadLaterView 
               ? '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>' 
               : (hasNoSources 
                 ? '<circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>' 
-                : '<circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>')}
+                : '<path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1"></circle>')}
           </svg>
           <div class="empty-title">${emptyTitle}</div>
           ${emptyDesc ? `<div class="empty-desc">${emptyDesc}</div>` : ''}
@@ -1670,7 +1659,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           ${!isReadLaterView ? `
           <div class="source-actions">
-            <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Vaadatud" aria-label="Vaadatud" data-source-id="${group.source_id}">
+            <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Kuva varasemad" aria-label="Kuva varasemad" data-source-id="${group.source_id}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                 <circle cx="12" cy="12" r="3"></circle>
@@ -1687,7 +1676,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="source-articles-list"></div>
       `;
 
-      // Vaadatud nupp (loetud artiklite kuvamine/peitmine selle allika lõikes)
+      // Kuva varasemad nupp (loetud artiklite kuvamine/peitmine selle allika lõikes)
       const btnToggleReadGroup = groupEl.querySelector('.btn-group-toggle-read');
       if (btnToggleReadGroup) {
         btnToggleReadGroup.addEventListener('click', async (e) => {
@@ -1884,6 +1873,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isUpdating) return;
     isUpdating = true;
     if (btnRefresh) btnRefresh.classList.add('loading');
+    if (topBarItemRefresh) topBarItemRefresh.classList.add('loading');
 
     try {
       await Promise.all([loadCategories(), loadSources()]);
@@ -1900,6 +1890,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } finally {
       isUpdating = false;
       if (btnRefresh) btnRefresh.classList.remove('loading');
+      if (topBarItemRefresh) topBarItemRefresh.classList.remove('loading');
     }
   }
 
@@ -1914,6 +1905,7 @@ document.addEventListener('DOMContentLoaded', () => {
     isUpdating = true;
 
     if (btnRefresh) btnRefresh.classList.add('loading');
+    if (topBarItemRefresh) topBarItemRefresh.classList.add('loading');
     if (btnProfileRefresh) {
       btnProfileRefresh.classList.add('loading');
       btnProfileRefresh.disabled = true;
@@ -1976,6 +1968,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } finally {
       isUpdating = false;
       if (btnRefresh) btnRefresh.classList.remove('loading');
+      if (topBarItemRefresh) topBarItemRefresh.classList.remove('loading');
       if (btnProfileRefresh) {
         btnProfileRefresh.classList.remove('loading');
         btnProfileRefresh.disabled = false;
