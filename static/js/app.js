@@ -3204,6 +3204,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await res.json();
         if (data.success && data.token) {
           if (mcpClientSecretInput) mcpClientSecretInput.value = data.token;
+          const origin = window.location.origin;
+          const srvInput = document.getElementById('mcpServerUrlInput');
+          const cidInput = document.getElementById('mcpClientIdInput');
+          const tokInput = document.getElementById('mcpTokenUrlInput');
+          if (srvInput) srvInput.value = `${origin}/mcp`;
+          if (cidInput) cidInput.value = (currentUser && currentUser.username) || data.client_id || '';
+          if (tokInput) tokInput.value = `${origin}/oauth/token`;
           showToast('Uus MCP ligipääsuvõti genereeritud!', 'success');
         } else {
           showToast(data.message || 'Võtme genereerimine ebaõnnestus.', 'error');
@@ -3596,10 +3603,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const secInput = document.getElementById('mcpClientSecretInput');
       const tokInput = document.getElementById('mcpTokenUrlInput');
 
-      if (srvInput && data.mcp_url) srvInput.value = data.mcp_url;
-      if (cidInput) cidInput.value = data.client_id_simple || 'lugeja';
+      const origin = window.location.origin;
+      if (srvInput) srvInput.value = `${origin}/mcp`;
+      if (cidInput) cidInput.value = (currentUser && currentUser.username) || data.client_id || '';
       if (secInput && data.client_secret) secInput.value = data.client_secret;
-      if (tokInput && data.token_url) tokInput.value = data.token_url;
+      if (tokInput) tokInput.value = `${origin}/oauth/token`;
     } catch (e) {
       console.warn('Viga MCP andmete laadimisel:', e);
     }

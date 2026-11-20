@@ -878,16 +878,15 @@ def send_password_reset_email(to_email, reset_url, username=""):
 
 def get_trusted_base_url():
     """
-    Tagastab usaldusväärse rakenduse baas-URL-i parooli taastamise ja teadete jaoks.
-    Eelistab keskkonnamuutujat APP_URL.
-    Kui seda pole määratud, valideerib Host-päist rangelt lubatud hostide loendi vastu,
-    tõkestades Host Header Injection ründeid.
+    Tagastab usaldusväärse rakenduse baas-URL-i parooli taastamise, teadete ja MCP jaoks.
+    Valideerib esmalt Host-päist rangelt lubatud hostide loendi ja tuntud pilveplatvormide vastu.
     """
-    configured_app_url = os.environ.get('APP_URL', '').strip().rstrip('/')
-    if configured_app_url:
-        return configured_app_url
+    raw_host = ''
+    try:
+        raw_host = request.host.split(':')[0].strip().lower()
+    except Exception:
+        pass
 
-    raw_host = request.host.split(':')[0].strip().lower()
     allowed_hosts = {'127.0.0.1', 'localhost'}
     allowed_from_env = os.environ.get('ALLOWED_HOSTS', '').strip()
     if allowed_from_env:
@@ -904,7 +903,19 @@ def get_trusted_base_url():
     if railway_domain:
         allowed_hosts.add(railway_domain)
 
-    if raw_host in allowed_hosts or raw_host.endswith('.up.railway.app') or raw_host.endswith('.railway.app') or raw_host.endswith('.onrender.com'):
+    # 1. Kui päring pärineb aktiivsest veebiseansist tuntud pilveplatvormil, kasuta praeguse päringu Host päist
+    if raw_host and (raw_host.endswith('.up.railway.app') or raw_host.endswith('.railway.app') or raw_host.endswith('.onrender.com') or (railway_domain and raw_host == railway_domain) or (render_external_host and raw_host == render_external_host)):
+        proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'https').strip().lower()
+        scheme = 'https' if proto == 'https' else 'http'
+        return f"{scheme}://{request.host}".rstrip('/')
+
+    # 2. Kui APP_URL on määratud keskkonnas või .env failis, kasuta seda (nt lokaalsel testimisel või taustalõimedes)
+    configured_app_url = os.environ.get('APP_URL', '').strip().rstrip('/')
+    if configured_app_url:
+        return configured_app_url
+
+    # 3. Kohalikud päringud (localhost / 127.0.0.1 või ALLOWED_HOSTS)
+    if raw_host and raw_host in allowed_hosts:
         proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'http').strip().lower()
         scheme = 'https' if proto == 'https' else 'http'
         return f"{scheme}://{request.host}".rstrip('/')
@@ -1642,8 +1653,7 @@ def user_mcp_token(current_user):
             'success': True,
             'token': new_token,
             'mcp_url': f"{base_url}/mcp",
-            'client_id': f"lugeja_{current_user['username']}",
-            'client_id_simple': "lugeja",
+            'client_id': current_user['username'],
             'client_secret': new_token,
             'auth_url': f"{base_url}/oauth/authorize",
             'token_url': f"{base_url}/oauth/token",
@@ -1674,8 +1684,7 @@ def user_mcp_token(current_user):
     return jsonify({
         'token': existing_token,
         'mcp_url': f"{base_url}/mcp",
-        'client_id': f"lugeja_{current_user['username']}",
-        'client_id_simple': "lugeja",
+        'client_id': current_user['username'],
         'client_secret': existing_token,
         'auth_url': f"{base_url}/oauth/authorize",
         'token_url': f"{base_url}/oauth/token"

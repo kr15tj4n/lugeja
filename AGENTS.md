@@ -389,7 +389,7 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 ##### 1. Google Gemini Serveriühendus (OAuth Client ID ja Client Secret / Client Credentials)
 Kui Gemini nõuab serveriga ühendumisel eelnevalt määratud Client ID ja Client Secret volitusi:
 * **Server URL**: `https://lugeja.up.railway.app/mcp`
-* **OAuth Client ID**: `lugeja` (või kasutajanimi, nt `kristjan`)
+* **OAuth Client ID**: kasutajanimi (nt `kristjan`, toetatud on ka `lugeja`)
 * **OAuth Client Secret**: kasutaja personaalne MCP API võti (või `MCP_API_KEY` keskkonnamuutujast)
 * **Token URL**: `https://lugeja.up.railway.app/oauth/token`
 * **Authorization URL**: `https://lugeja.up.railway.app/oauth/authorize`
