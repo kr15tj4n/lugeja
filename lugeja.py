@@ -1310,23 +1310,28 @@ def service_worker():
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
-    response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+    if request.path.startswith('/oauth/authorize'):
+        response.headers.pop('X-Frame-Options', None)
+    else:
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Content-Security-Policy'] = (
-        "default-src 'self'; "
-        "img-src 'self' data: https: http:; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "connect-src 'self'; "
-        "script-src 'self' 'unsafe-inline'; "
-        "manifest-src 'self'; "
-        "object-src 'none'; "
-        "base-uri 'self';"
-    )
+    if not request.path.startswith('/oauth/authorize'):
+        response.headers['Content-Security-Policy'] = (
+            "default-src 'self'; "
+            "img-src 'self' data: https: http:; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "connect-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "manifest-src 'self'; "
+            "object-src 'none'; "
+            "base-uri 'self';"
+        )
     if request.path.startswith(('/api/', '/mcp')):
-        response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
-        response.headers['Pragma'] = 'no-cache'
-        response.headers['Expires'] = '0'
+        if not response.headers.get('Cache-Control'):
+            response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
+            response.headers['Pragma'] = 'no-cache'
+            response.headers['Expires'] = '0'
     return response
 
 # ==============================================================================

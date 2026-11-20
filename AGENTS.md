@@ -370,15 +370,16 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 | `GET` | `/api/user/mcp-token` | Tagastab sisselogitud kasutaja kehtiva MCP ligipääsutokeni ja otspunkti aadressi. |
 | `POST` | `/api/user/mcp-token` | Genereerib ja salvestab kasutajale uue unikaalse MCP ligipääsutokeni (`lugeja_mcp_...`). |
 
-#### Toetatud MCP Tööriistad (Tools)
-1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid (`limit`, valikuline `category`, `source_id`). Kasutaja pealkirjade märksõnafiltrid rakendatakse automaatselt.
-2. **`search_news`**: Otsib artikleid pealkirja või allika nime järgi (`query`, `limit`, `unread_only`). Rakendab samuti märksõnafiltreid.
-3. **`read_article_fulltext`**: Tõmbab turvaliselt veebist artikli puhta täisteksti (`url` või `article_id`), eemaldades reklaamid, menüüd ja küpsisebännerid.
-4. **`get_read_later`**: Tagastab kasutaja "Loe hiljem" nimekirja kuuluvad artiklid (`limit`).
-5. **`mark_as_read`**: Märgib artiklite massiivi loetuks (`article_ids: [id1, id2, ...]`).
-6. **`save_read_later`**: Lisab artikli kasutaja "Loe hiljem" nimekirja (`article_id`).
-7. **`list_sources`**: Tagastab tellitud uudisallikad, nende kategooriad ja lugemata uudiste arvud (`category`).
-8. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise.
+#### Toetatud MCP Tööriistad (Tools) ja Annotatsioonid
+Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), mis võimaldavad AI klientidel (nt Gemini, Claude, Cursor) lugemistoiminguid automaatselt ilma kasutajalt iga kord kinnitust küsimata käivitada:
+1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid (`limit`, valikuline `category`, `source_id`). Kasutaja pealkirjade märksõnafiltrid rakendatakse automaatselt (`readOnlyHint: true`).
+2. **`search_news`**: Otsib artikleid pealkirja või allika nime järgi (`query`, `limit`, `unread_only`). Rakendab samuti märksõnafiltreid (`readOnlyHint: true`).
+3. **`read_article_fulltext`**: Tõmbab turvaliselt veebist artikli puhta täisteksti (`url` või `article_id`), eemaldades reklaamid, menüüd ja küpsisebännerid (`readOnlyHint: true`).
+4. **`get_read_later`**: Tagastab kasutaja "Loe hiljem" nimekirja kuuluvad artiklid (`limit`, `readOnlyHint: true`).
+5. **`mark_as_read`**: Märgib artiklite massiivi loetuks (`article_ids: [id1, id2, ...]`, `readOnlyHint: false`).
+6. **`save_read_later`**: Lisab artikli kasutaja "Loe hiljem" nimekirja (`article_id`, `readOnlyHint: false`).
+7. **`list_sources`**: Tagastab tellitud uudisallikad, nende kategooriad ja lugemata uudiste arvud (`category`, `readOnlyHint: true`).
+8. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise (`readOnlyHint: false`).
 
 #### MCP Ressursid ja Valmispromptid
 * **Ressursid**: `lugeja://feed/unread` (lugemata uudised), `lugeja://feed/read-later` (hiljem lugemiseks), `lugeja://sources` (allikad).

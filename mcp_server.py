@@ -23,7 +23,57 @@ MCP_PROTOCOL_VERSION = "2025-03-26"
 SUPPORTED_VERSIONS = ["2025-03-26", "2024-11-05"]
 
 # ==============================================================================
-# Tööriistade (Tools) Skeemid
+# Täielik CORS Tugi (Browser & Web AI kliendid: Gemini, Claude, Inspector)
+# ==============================================================================
+
+@mcp_bp.before_request
+def handle_mcp_preflight():
+    """Käsitleb kõiki OPTIONS päringuid automaatselt enne teekonnani jõudmist."""
+    if request.method == 'OPTIONS':
+        resp = Response(status=204)
+        origin = request.headers.get('Origin')
+        if origin:
+            resp.headers['Access-Control-Allow-Origin'] = origin
+            resp.headers['Access-Control-Allow-Credentials'] = 'true'
+            resp.headers['Vary'] = 'Origin'
+        else:
+            resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, HEAD'
+        req_headers = request.headers.get('Access-Control-Request-Headers') or (
+            'Authorization, Content-Type, Accept, Origin, X-Requested-With, '
+            'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma, *'
+        )
+        resp.headers['Access-Control-Allow-Headers'] = req_headers
+        resp.headers['Access-Control-Expose-Headers'] = (
+            'Authorization, WWW-Authenticate, Content-Type, MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Session-Id'
+        )
+        resp.headers['Access-Control-Max-Age'] = '86400'
+        return resp
+
+@mcp_bp.after_request
+def add_mcp_cors_headers(response):
+    """Tagab, et igale MCP ja OAuth päringule lisatakse täielikud CORS päised."""
+    origin = request.headers.get('Origin')
+    if origin:
+        response.headers['Access-Control-Allow-Origin'] = origin
+        response.headers['Access-Control-Allow-Credentials'] = 'true'
+        response.headers['Vary'] = 'Origin'
+    else:
+        response.headers['Access-Control-Allow-Origin'] = '*'
+
+    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, HEAD'
+    response.headers['Access-Control-Allow-Headers'] = (
+        'Authorization, Content-Type, Accept, Origin, X-Requested-With, '
+        'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma, *'
+    )
+    response.headers['Access-Control-Expose-Headers'] = (
+        'Authorization, WWW-Authenticate, Content-Type, MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Session-Id'
+    )
+    response.headers['Access-Control-Max-Age'] = '86400'
+    return response
+
+# ==============================================================================
+# Tööriistade (Tools) Skeemid ja Annotatsioonid (Auto-approval / Hints)
 # ==============================================================================
 
 TOOLS = [
@@ -47,6 +97,14 @@ TOOLS = [
                     "description": "Valikuline konkreetse uudisallika ID."
                 }
             }
+        },
+        "readOnly": True,
+        "annotations": {
+            "title": "Lugemata uudiste pärimine",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
         }
     },
     {
@@ -71,6 +129,14 @@ TOOLS = [
                 }
             },
             "required": ["query"]
+        },
+        "readOnly": True,
+        "annotations": {
+            "title": "Uudiste otsing",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
         }
     },
     {
@@ -88,6 +154,14 @@ TOOLS = [
                     "description": "Artikli täielik veebiaadress (kui article_id puudub)."
                 }
             }
+        },
+        "readOnly": True,
+        "annotations": {
+            "title": "Artikli täisteksti lugemine",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True
         }
     },
     {
@@ -102,6 +176,14 @@ TOOLS = [
                     "default": 20
                 }
             }
+        },
+        "readOnly": True,
+        "annotations": {
+            "title": "Loe hiljem nimekirja pärimine",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
         }
     },
     {
@@ -117,6 +199,14 @@ TOOLS = [
                 }
             },
             "required": ["article_ids"]
+        },
+        "readOnly": False,
+        "annotations": {
+            "title": "Artiklite märkimine loetuks",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
         }
     },
     {
@@ -131,6 +221,14 @@ TOOLS = [
                 }
             },
             "required": ["article_id"]
+        },
+        "readOnly": False,
+        "annotations": {
+            "title": "Artikli salvestamine Loe hiljem nimekirja",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
         }
     },
     {
@@ -144,6 +242,14 @@ TOOLS = [
                     "description": "Valikuline kategooria filter."
                 }
             }
+        },
+        "readOnly": True,
+        "annotations": {
+            "title": "Tellitud allikate nimekiri",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
         }
     },
     {
@@ -152,6 +258,14 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {}
+        },
+        "readOnly": False,
+        "annotations": {
+            "title": "Uudisvoogude sünkroonimine",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True
         }
     }
 ]
