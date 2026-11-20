@@ -51,6 +51,8 @@ def is_safe_url(url: str) -> bool:
         parsed = urlparse(clean_url)
         if parsed.scheme.lower() not in ('http', 'https'):
             return False
+        if parsed.port and parsed.port not in (80, 443, 8080, 8443):
+            return False
         hostname = parsed.hostname
         if not hostname:
             return False
@@ -626,3 +628,100 @@ def fetch_articles(source_url, is_rss=True):
         print(f"Viga artiklite toomisel ({source_url}): {e}")
 
     return articles
+
+def extract_article_content(url: str, max_chars: int = 20000) -> dict:
+    """
+    Tõmbab turvaliselt veebist artikli lehe, kontrollib SSRF-i ja eraldab
+    puhta tekstilise sisu (eemaldades skriptid, reklaamid, navigatsioonimenüüd ja bännerid).
+    Tagastab sõnastiku: {
+        'success': bool,
+        'title': str,
+        'text': str,
+        'url': str,
+        'error': str | None
+    }
+    """
+    if not is_safe_url(url):
+        return {
+            'success': False,
+            'title': '',
+            'text': '',
+            'url': url,
+            'error': 'Lubamatu või sisevõrgu URL (SSRF kaitse)'
+        }
+
+    try:
+        content_bytes, encoding, content_type = safe_http_get(url, timeout=10)
+        if content_type and not any(t in content_type for t in ('text/html', 'application/xhtml', 'text/plain')):
+            return {
+                'success': False,
+                'title': '',
+                'text': '',
+                'url': url,
+                'error': f"Toetamata sisu tüüp: {content_type}. Toetatud on ainult veebiartiklid (HTML)."
+            }
+
+        html = content_bytes.decode(encoding, errors='replace')
+        soup = BeautifulSoup(html, 'html.parser')
+
+        # Eemaldame mitteasjakohased elemendid
+        for tag in soup(['script', 'style', 'nav', 'header', 'footer', 'aside',
+                         'noscript', 'form', 'svg', 'button', 'iframe', 'dialog']):
+            tag.decompose()
+
+        # Pealkiri
+        h1 = soup.find('h1')
+        title = clean_text(h1.get_text()) if h1 else ''
+        if not title and soup.title:
+            title = clean_text(soup.title.get_text())
+
+        # Otsime artikli põhikonteinerit
+        article_el = (
+            soup.find('article') or
+            soup.find('main') or
+            soup.find(attrs={'itemprop': re.compile(r'articleBody|text', re.I)}) or
+            soup.find(class_=re.compile(r'article[-_]?body|story[-_]?content|post[-_]?content|entry[-_]?content', re.I))
+        )
+
+        root = article_el if article_el else soup.body
+        paragraphs = []
+        if root:
+            for p in root.find_all(['p', 'h2', 'h3', 'blockquote']):
+                p_text = clean_text(p.get_text())
+                is_heading = p.name in ('h2', 'h3')
+                min_len = 4 if is_heading else 20
+
+                if len(p_text) >= min_len:
+                    # Ignoreeri küpsise- ja tellimismärkusi ainult lühikestes lõikudes
+                    if len(p_text) < 120 and any(ign in p_text.lower() for ign in ['küpsised', 'cookie', 'kõik õigused kaitstud', 'tellimiseks logi sisse']):
+                        continue
+                    if is_heading:
+                        paragraphs.append(f"### {p_text}")
+                    elif p.name == 'blockquote':
+                        paragraphs.append(f"> {p_text}")
+                    else:
+                        paragraphs.append(p_text)
+
+        joined_text = "\n\n".join(paragraphs)
+        if len(joined_text) > max_chars:
+            joined_text = joined_text[:max_chars] + "\n\n[... sisu lühendatud mahupiirangu tõttu ...]"
+
+        if not joined_text.strip():
+            joined_text = "Artikli põhiteksti ei õnnestunud automaatselt eraldada (lehel võib olla maksumüür või dünaamiline JavaScript)."
+
+        return {
+            'success': True,
+            'title': title,
+            'text': joined_text,
+            'url': url,
+            'error': None
+        }
+    except Exception as e:
+        return {
+            'success': False,
+            'title': '',
+            'text': '',
+            'url': url,
+            'error': f"Artikli sisu laadimine ebaõnnestus: {str(e)}"
+        }
+

@@ -9,11 +9,12 @@
 * **Projekti eesmärk:** Kiire, minimalistlik, kergekaaluline ja kaasaegne tume veebirakendus ning Progressive Web App (PWA) RSS/Atom voogude ja veebiuudiste lehtede lugemiseks mitmele kasutajale.
 * **Põhilised arhitektuuripõhimõtted:**
   * **Modulaarne monoliit:** Backend koosneb selgetest moodulitest: server ja REST API (`lugeja.py`) ning voogude parsimise ja veebikraapimise mootor (`parser.py`).
-  * **Hübriidne andmebaasikiht:** Lokaalses arenduses kasutatakse kohalikku SQLite andmebaasi (`PRAGMA journal_mode = WAL`), tootmiskeskkonnas (Render.com) Turso pilve-SQLite andmebaasi ametliku HTTPS Pipeline v2 API ja ühenduste basseini kaudu (*Connection Pooling*).
+  * **Hübriidne andmebaasikiht:** Lokaalses arenduses kasutatakse kohalikku SQLite andmebaasi (`PRAGMA journal_mode = WAL`), tootmiskeskkonnas (Railway.com / Render.com) Turso pilve-SQLite andmebaasi ametliku HTTPS Pipeline v2 API ja ühenduste basseini kaudu (*Connection Pooling*).
   * **Dark-Mode First Material Design 3 (Material You):** Smaragdroheline seemnevärv (`#358D4D`), ametlik M3 tonaalne pinnahierarhia, täisümarad komponendid ja 60fps jõudlus ilma seadmeid koormavate hägususfiltriteta.
   * **Kahetasandiline Unicode-kindel märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise.
   * **Deterministlik ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
   * **Range turvalisus ja mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
+  * **Pilvepõhine Model Context Protocol (MCP) server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis võimaldab AI agentidel (nt Claude, Cursor, Antigravity) JSON-RPC 2.0 ja Bearer tokeni abil lugeda uudisvoogu, otsida artikleid, ekstraktida puhast täisteksti ja märkida lugusid loetuks.
 
 ---
 
@@ -23,9 +24,9 @@
 | :--- | :--- | :--- | :--- |
 | **Keel** | Python | `>= 3.12` (testitud `3.14`) | Peamine serveripoolne programmeerimiskeel |
 | **Veebiraamistik** | Flask | `>= 3.0.0` | REST API, staatiliste failide serveerimine, sessioonihaldus |
-| **WSGI Server** | Gunicorn | `>= 21.0.0` | Tootmisserver Render.com pilvekeskkonnas |
+| **WSGI Server** | Gunicorn | `>= 21.0.0` | Tootmisserver Railway.com ja Render.com pilvekeskkonnas |
 | **Lokaalne Andmebaas** | SQLite | `3.x` (Python standard) | WAL režiim, välisvõtmed lubatud (`PRAGMA foreign_keys = ON`) |
-| **Pilveandmebaas** | Turso (libSQL) | HTTPS Pipeline v2 | Püsiv pilvesalvestus Renderis, ühenduste basseiniga HTTP klient |
+| **Pilveandmebaas** | Turso (libSQL) | HTTPS Pipeline v2 | Püsiv pilvesalvestus pilves (Railway / Render), ühenduste basseiniga HTTP klient |
 | **RSS/Atom Parsimine**| Feedparser | `>= 6.0.10` | Standardsete uudisvoogude parsimine ja metaandmete eraldamine |
 | **Veebikraapimine** | BeautifulSoup4 | `>= 4.12.0` | HTML lehtede kraapimine ja avastamine, kui RSS puudub |
 | **XML Turvalisus** | DefusedXML | `>= 0.7.1` | XXE- ja entiteedirünnete eest kaitstud OPML import |
@@ -34,6 +35,7 @@
 | **Frontend UI** | Vanilla CSS | CSS3 / M3 Tokens | Material Design 3 disainisüsteem, responsiivne paigutus |
 | **Frontend Loogika** | Vanilla JavaScript | ES2022+ | Ilma väliste teekideta, Fetch API, sünkroonimine, kerimine |
 | **PWA & Offline** | Service Worker | Cache API | Võrguühenduseta tugi, App Shell vahemälu strateegiad |
+| **MCP Protokoll** | Streamable HTTP | `2025-03-26` (JSON-RPC 2.0) | Tehisintellekti agentide liides uudiste pärimiseks, otsinguks ja analüüsiks |
 
 ---
 
@@ -43,8 +45,9 @@
 Lugeja/
 ├── lugeja.py           # Flask backend server, autentimine, andmebaasikiht, taustalõim ja REST API otspunktid
 ├── parser.py           # RSS/Atom voogude parsimine, HTML veebikraapimine (BS4), SSRF kaitse ja ajavööndi teisendus
+├── mcp_server.py       # MCP Streamable HTTP JSON-RPC 2.0 server (tööriistad, ressursid, promptid)
 ├── lugeja.db           # Kohalik SQLite andmebaas (vaikimisi, kui Turso pole seadistatud)
-├── Procfile            # Pilveplatvormide käivitusfail (Render, Railway, Heroku)
+├── railway.toml        # Railway pilveplatvormi konfiguratsioon (Nixpacks, Gunicorn käivitus ja tervisekontroll)
 ├── requirements.txt    # Pythoni sõltuvuste loetelu
 ├── README.md           # Inimestele suunatud lühike ülevaade ja kiirkäivitus
 ├── AGENTS.md           # Käesolev projekti arhitektuurijuhend ja agendi blueprint
@@ -63,7 +66,8 @@ Lugeja/
 
 ### Peamised Koodi Sisenemispunktid
 - **Veebirakenduse käivitamine:** `lugeja.py` (`app = Flask(...)`, `if __name__ == '__main__': app.run(...)`)
-- **Voogude ja Kraapimise Mootor:** `parser.py` (`fetch_articles(source_url, ...)` ja `discover_source(url)`)
+- **Voogude ja Kraapimise Mootor:** `parser.py` (`fetch_articles(source_url, ...)`, `discover_source(url)` ja `extract_article_content(url)`)
+- **MCP Server:** `mcp_server.py` (`/mcp` otspunkt, `TOOLS`, `RESOURCES`, `PROMPTS`, JSON-RPC käitleja)
 - **Andmebaasi Ühenduste Haldus:** `lugeja.py` (`get_db_connection()`, `TursoHttpClient`, `TursoCursor`, `LibsqlRow`)
 - **Taustalõime Scheduler:** `lugeja.py` (`background_scheduler()`, `refresh_all_sources(..., user_id=...)`)
 
@@ -82,13 +86,13 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 # 3. Koodi süntaksi ja baitkoodi verifitseerimine (KÕIK failid peavad kompileeruma veata)
-.venv/bin/python -m py_compile lugeja.py parser.py
+.venv/bin/python -m py_compile lugeja.py parser.py mcp_server.py
 
 # 4. Lokaalne arenduskäivitus
 .venv/bin/python lugeja.py
 
-# 5. Tootmiskäivitus (Render.com / Gunicorn)
-gunicorn lugeja:app
+# 5. Tootmiskäivitus (Railway / Render / Gunicorn)
+gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --access-logfile - --error-logfile - lugeja:app
 ```
 
 ---
@@ -166,6 +170,7 @@ erDiagram
         string password_hash
         string email
         int is_admin
+        string api_token UK
         datetime created_at
     }
     categories {
@@ -225,6 +230,7 @@ erDiagram
 * `password_hash` (TEXT NOT NULL)
 * `email` (TEXT)
 * `is_admin` (INTEGER DEFAULT 0)
+* `api_token` (TEXT UNIQUE)
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
 
 #### Tabel `categories`
@@ -290,6 +296,7 @@ erDiagram
 * `idx_articles_read_later` – `articles(is_read_later)`
 * `idx_users_email_nocase` – `users(email COLLATE NOCASE) WHERE email IS NOT NULL`
 * `idx_users_username_nocase` – `users(username COLLATE NOCASE)`
+* `idx_users_api_token` – `users(api_token) WHERE api_token IS NOT NULL`
 * `idx_password_resets_token` – `password_resets(token_hash)`
 * `idx_password_resets_user` – `password_resets(user_id)`
 * `idx_keyword_filters_user` – `keyword_filters(user_id)`
@@ -343,6 +350,57 @@ erDiagram
 | `POST` | `/api/refresh` | Käivitab väliste allikate kraapimise taustalõimes (päisenupust või kiirklahviga `r`). |
 | `GET` | `/api/refresh/status` | Tagastab hetkel käimasoleva taustauuenduse staatuse (`{ is_refreshing: true\|false }`). |
 
+### 7.5. Model Context Protocol (MCP) ja Ligipääsutokenid
+
+Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab ametlikule spetsifikatsioonile `2025-03-26` (ühildub ka `2024-11-05` klientidega) ja suhtleb standardse JSON-RPC 2.0 protokolliga.
+
+#### HTTP Otspunktid
+| Meetod | Otspunkt | Kirjeldus |
+|---|---|---|
+| `GET` | `/mcp` | MCP teenuse staatus, transpordikiht, toetatud versioonid ja metaandmed. |
+| `POST` | `/mcp` | MCP Streamable HTTP JSON-RPC 2.0 otspunkt (`initialize`, `tools/list`, `tools/call`, `resources/list`, `prompts/list`, `ping`). Nõuab Bearer tokenit (`Authorization: Bearer <token>` või `?token=...`). |
+| `OPTIONS` | `/mcp` | CORS preflight päringute käsitleja (lubab päised `Authorization`, `Content-Type`, `Accept`). |
+| `GET` | `/api/user/mcp-token` | Tagastab sisselogitud kasutaja kehtiva MCP ligipääsutokeni ja otspunkti aadressi. |
+| `POST` | `/api/user/mcp-token` | Genereerib ja salvestab kasutajale uue unikaalse MCP ligipääsutokeni (`lugeja_mcp_...`). |
+
+#### Toetatud MCP Tööriistad (Tools)
+1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid (`limit`, valikuline `category`, `source_id`). Kasutaja pealkirjade märksõnafiltrid rakendatakse automaatselt.
+2. **`search_news`**: Otsib artikleid pealkirja või allika nime järgi (`query`, `limit`, `unread_only`). Rakendab samuti märksõnafiltreid.
+3. **`read_article_fulltext`**: Tõmbab turvaliselt veebist artikli puhta täisteksti (`url` või `article_id`), eemaldades reklaamid, menüüd ja küpsisebännerid.
+4. **`get_read_later`**: Tagastab kasutaja "Loe hiljem" nimekirja kuuluvad artiklid (`limit`).
+5. **`mark_as_read`**: Märgib artiklite massiivi loetuks (`article_ids: [id1, id2, ...]`).
+6. **`save_read_later`**: Lisab artikli kasutaja "Loe hiljem" nimekirja (`article_id`).
+7. **`list_sources`**: Tagastab tellitud uudisallikad, nende kategooriad ja lugemata uudiste arvud (`category`).
+8. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise.
+
+#### MCP Ressursid ja Valmispromptid
+* **Ressursid**: `lugeja://feed/unread` (lugemata uudised), `lugeja://feed/read-later` (hiljem lugemiseks), `lugeja://sources` (allikad).
+* **Promptid**: `daily_briefing` (päevakokkuvõte koos allikate süvaanalüüsiga) ja `topic_digest` (teemapõhine uudiste analüüs ja allikate võrdlus).
+
+#### Autentimine ja API Võtme Genereerimine
+Otspunkt `/mcp` nõuab Bearer tokenit. Tuvastamine toimub kahetasandiliselt:
+1. Keskkonnamuutujas määratud globaalne administraatori võti `MCP_API_KEY`.
+2. Kasutaja personaalne token andmebaasi tabelist `users.api_token`.
+
+Turvalise võtme genereerimine terminalis:
+```bash
+python3 -c "import secrets; print(f'lugeja_{secrets.token_hex(24)}')"
+```
+
+AI kliendi seadistusfaili näidis (`claude_desktop_config.json` või Cursor/Antigravity MCP seaded):
+```json
+{
+  "mcpServers": {
+    "lugeja": {
+      "url": "https://lugeja-production.up.railway.app/mcp",
+      "headers": {
+        "Authorization": "Bearer lugeja_sinu_genereeritud_voti"
+      }
+    }
+  }
+}
+```
+
 ---
 
 ## 8. Samm-sammuline Taasloomise Juhend (Recreation Runbook)
@@ -355,22 +413,29 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 2. **Voogude Parsimise ja Kraapimise Mootor (`parser.py`):**
    - Loo `is_safe_url(url)` funktsioon DNS kontrolliga (blokeeri RFC 1918, loopback, multisaated).
    - Loo `safe_http_get(url)` voogedastusega (max 8 MB limiit, ajalõpp 7–10 s).
+   - Implementeeri `extract_article_content(url)` artikli puhta teksti eraldamiseks BeautifulSoup4 abil (reklaamide, menüüde ja skriptide eemaldamine).
    - Implementeeri RSS/Atom parsimine ja HTML veebikraapimine BeautifulSoup4 abil koos `Europe/Tallinn` ajavööndi teisendamisega.
 3. **Andmebaasikiht ja Server (`lugeja.py`):**
    - Implementeeri `TursoHttpClient`, `TursoCursor` ja `LibsqlRow` koos `requests.Session` ühenduste basseiniga.
-   - Loo `init_db()` funktsioon tabelite (`users`, `categories`, `sources`, `articles`, `keyword_filters`, `password_resets`, `deleted_articles`) ja indeksite initsialiseerimiseks.
+   - Loo `init_db()` funktsioon tabelite (`users` koos veeruga `api_token`, `categories`, `sources`, `articles`, `keyword_filters`, `password_resets`, `deleted_articles`) ja indeksite initsialiseerimiseks.
    - Implementeeri seansipõhine autentimine, paroolide räsimine PBKDF2 abil ja parooli taastamine tokeniga.
    - Implementeeri taustalõim `background_scheduler()` allikate perioodiliseks pärimiseks `ThreadPoolExecutor` abil (kuni 12 paralleelset lõime), puhastades loetud artikleid iga allika kohta maksimaalselt 25 viimase loetud looni (`prune_unread_articles`) ja ignoreerides tabelis `deleted_articles` olevaid kirjeid.
-4. **Kasutajaliides (Frontend):**
+   - Registreeri MCP serveri blueprint (`app.register_blueprint(mcp_bp)`).
+4. **Model Context Protocol (MCP) Server (`mcp_server.py`):**
+   - Loo Streamable HTTP JSON-RPC 2.0 otspunkt (`/mcp`, toetatud protokollid `2025-03-26` ja `2024-11-05`).
+   - Implementeeri Bearer tokeni autentimine (`MCP_API_KEY` keskkonnamuutuja ja `users.api_token` andmebaasist).
+   - Implementeeri MCP tööriistad (`get_unread_news`, `search_news`, `read_article_fulltext`, `get_read_later`, `mark_as_read`, `save_read_later`, `list_sources`, `refresh_feeds`).
+   - Implementeeri ressursid (`lugeja://...`) ja valmispromptid (`daily_briefing`, `topic_digest`).
+5. **Kasutajaliides (Frontend):**
    - Loo `templates/index.html` Jinja2 mall semantilise struktuuri, modaalakende ja ligipääsetavusega.
    - Loo `static/css/style.css` Material Design 3 disainisüsteemi tokenite, tonaalsete konteinerite ja responsiivse paigutusega.
    - Loo `static/js/app.js` uudisvoo renderdamise, kerimisel loetuks märkimise, marquee ja sünkroonimisega.
-5. **PWA ja Offline Tugi:**
+6. **PWA ja Offline Tugi:**
    - Loo `static/manifest.json` ja ikoonid kataloogis `static/icons/`.
    - Loo `static/sw.js` App Shell ja andmete vahemälustrateegiatega.
-6. **Verifitseerimine:**
-   - Käivita `.venv/bin/python -m py_compile lugeja.py parser.py`.
-   - Käivita testserver `.venv/bin/python lugeja.py` ja kontrolli kõiki otspunkte.
+7. **Verifitseerimine:**
+   - Käivita `.venv/bin/python -m py_compile lugeja.py parser.py mcp_server.py`.
+   - Käivita testserver `.venv/bin/python lugeja.py` ja kontrolli kõiki otspunkte (sh `GET /mcp` ja `POST /mcp`).
 
 ---
 
@@ -392,12 +457,19 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 3. Seadista parameetrid:
    * **Runtime:** `Python 3`
    * **Build Command:** `pip install -r requirements.txt`
-   * **Start Command:** `gunicorn lugeja:app` (või loetakse automaatselt failist `Procfile`)
+   * **Start Command:** `gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --access-logfile - --error-logfile - lugeja:app`
 4. Lisa keskkonnamuutujad (**Environment Variables**), vaata tabelit allpool.
 
 ### 9.3. Railway.com Paigaldamine
 1. Loo konto aadressil [railway.com](https://railway.com) ja alusta uut projekti (**New Project** -> **Deploy from GitHub repo**).
-2. Railway tuvastab automaatselt repositooriumi juures asuva `Procfile` faili ja ehitab rakenduse Nixpacks abil.
+2. Railway tuvastab automaatselt repositooriumi juures asuva `railway.toml` faili ja rakendab ehituse ning käivituse seadistused:
+   * **`builder`**: `NIXPACKS` (tuvastab automaatselt Pythoni sõltuvused failist `requirements.txt`).
+   * **`startCommand`**: `gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --access-logfile - --error-logfile - lugeja:app`
+   * `--workers 1`: Välistab mitme taustalõime (`background_scheduler`) dubleeriva käivitamise ja mälu lukustuse konfliktid.
+   * `--threads 4`: Tagab samaaegsete HTTP päringute kiire teenindamise ka siis, kui üks lõim ootab väliseid RSS päringuid.
+   * `--timeout 120`: Hoiab ära töötaja ootamatu sulgemise aeglaste uudisvoogude või mahuka OPML impordi ajal.
+   * `--access-logfile - --error-logfile -`: Suunab logid otse reaalajas Railway konsooli.
+   * **`healthcheckPath`**: `/` (kontrollib veebirakenduse toimivust enne liikluse suunamist).
 3. Seadista avalik domeen: Teenuse vaates **Settings** -> **Networking** -> **Generate Domain** (või seo kohandatud domeen).
 4. Lisa teenuse keskkonnamuutujad (**Variables**), vaata tabelit allpool.
 
@@ -411,6 +483,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 | `DATABASE_PATH` | Ei | Kohaliku SQLite faili asukoht, nt Railway Persistent Volume puhul (`/data/lugeja.db`). |
 | `APP_URL` | Ei | Rakenduse avalik baas-URL parooli taastamise linkide jaoks (nt `https://lugeja-production.up.railway.app`). |
 | `ALLOWED_HOSTS` | Ei | Komaga eraldatud lubatud Host-päiste loend Host Header Injection tõkestamiseks (Render ja Railway domeenid tuvastatakse automaatselt). |
+| `MCP_API_KEY` | Ei | Globaalne administraatori API võti MCP serveri otspunktile (`/mcp`). |
 | `SMTP_HOST` | Ei | SMTP serveri aadress paroolitaaste meilide saatmiseks (nt `smtp.gmail.com`). |
 | `SMTP_PORT` | Ei | SMTP port (tavaliselt `587`). |
 | `SMTP_USER` | Ei | SMTP kasutajanimi / e-post. |

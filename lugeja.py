@@ -50,6 +50,7 @@ except ImportError:
 
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 app.config['DATABASE'] = DB_PATH
 configured_secret = os.environ.get('SECRET_KEY')
 if not configured_secret:
@@ -531,9 +532,14 @@ def init_db():
             password_hash TEXT NOT NULL,
             email TEXT,
             is_admin BOOLEAN DEFAULT 0,
+            api_token TEXT UNIQUE,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN api_token TEXT")
+    except Exception:
+        pass
 
     # 1. Categories tabel (kasutajapõhine)
     cursor.execute("""
@@ -675,6 +681,7 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_read_later ON articles(is_read_later)")
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE) WHERE email IS NOT NULL")
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)")
+        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_api_token ON users(api_token) WHERE api_token IS NOT NULL")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token_hash)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_keyword_filters_user ON keyword_filters(user_id)")
@@ -1305,7 +1312,7 @@ def add_security_headers(response):
         "object-src 'none'; "
         "base-uri 'self';"
     )
-    if request.path.startswith('/api/'):
+    if request.path.startswith(('/api/', '/mcp')):
         response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '0'
@@ -1622,6 +1629,44 @@ def update_user_email(current_user):
 
     conn.close()
     return jsonify({'success': True, 'email': email_val})
+
+@app.route('/api/user/mcp-token', methods=['GET', 'POST'])
+@login_required
+def user_mcp_token(current_user):
+    import mcp_server
+    base_url = get_trusted_base_url()
+
+    if request.method == 'POST':
+        new_token = mcp_server.generate_user_mcp_token(current_user['id'])
+        return jsonify({
+            'success': True,
+            'token': new_token,
+            'mcp_url': f"{base_url}/mcp",
+            'message': 'Uus MCP ligipääsutoken genereeritud!'
+        })
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT api_token FROM users WHERE id = ?", (current_user['id'],))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    existing_token = None
+    if row:
+        if isinstance(row, dict):
+            existing_token = row.get('api_token')
+        elif hasattr(row, '__getitem__'):
+            try:
+                existing_token = row['api_token']
+            except (KeyError, TypeError, IndexError):
+                existing_token = row[0]
+
+    return jsonify({
+        'token': existing_token or '',
+        'mcp_url': f"{base_url}/mcp"
+    })
 
 @app.route('/api/auth/logout', methods=['POST'])
 def auth_logout():
@@ -2945,6 +2990,10 @@ def handle_general_exception(e):
             'message': 'Serveri viga päringu töötlemisel.'
         }), 500
     raise e
+
+# Registreeri MCP serveri blueprint
+from mcp_server import mcp_bp
+app.register_blueprint(mcp_bp)
 
 # Taustalõime käivitamine
 def start_background_thread():
