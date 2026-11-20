@@ -388,11 +388,11 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 
 ##### 1. Google Gemini Serveriühendus (OAuth Client ID ja Client Secret / Client Credentials)
 Kui Gemini nõuab serveriga ühendumisel eelnevalt määratud Client ID ja Client Secret volitusi:
-* **Server URL**: `https://lugeja-production.up.railway.app/mcp`
+* **Server URL**: `https://lugeja.up.railway.app/mcp`
 * **OAuth Client ID**: `lugeja` (või kasutajanimi, nt `kristjan`)
 * **OAuth Client Secret**: kasutaja personaalne MCP API võti (või `MCP_API_KEY` keskkonnamuutujast)
-* **Token URL**: `https://lugeja-production.up.railway.app/oauth/token`
-* **Authorization URL**: `https://lugeja-production.up.railway.app/oauth/authorize`
+* **Token URL**: `https://lugeja.up.railway.app/oauth/token`
+* **Authorization URL**: `https://lugeja.up.railway.app/oauth/authorize`
 
 Kõik need väärtused koos mugavate kopeerimisnuppudega on kuvatud otse Lugeja kasutajaprofiili modaalaknas („Konto“ -> „AI & MCP ühendus“). Gemini teeb otspunktile `/oauth/token` masin-masin päringu (`grant_type=client_credentials`), saab Bearer tokeni ning loob kohese ühenduse.
 
@@ -409,7 +409,7 @@ AI kliendi seadistusfaili näidis (`claude_desktop_config.json` või Cursor/Anti
 {
   "mcpServers": {
     "lugeja": {
-      "url": "https://lugeja-production.up.railway.app/mcp",
+      "url": "https://lugeja.up.railway.app/mcp",
       "headers": {
         "Authorization": "Bearer lugeja_sinu_genereeritud_voti"
       }
@@ -503,7 +503,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 | `TURSO_AUTH_TOKEN` | Jah (pilves) | Turso autentimistoken. |
 | `SECRET_KEY` | Jah (pilves) | Pikk juhuslik turvavõti seansiküpsiste krüpteerimiseks. |
 | `DATABASE_PATH` | Ei | Kohaliku SQLite faili asukoht, nt Railway Persistent Volume puhul (`/data/lugeja.db`). |
-| `APP_URL` | Ei | Rakenduse avalik baas-URL parooli taastamise linkide jaoks (nt `https://lugeja-production.up.railway.app`). |
+| `APP_URL` | Ei | Rakenduse avalik baas-URL parooli taastamise linkide jaoks (nt `https://lugeja.up.railway.app`). |
 | `ALLOWED_HOSTS` | Ei | Komaga eraldatud lubatud Host-päiste loend Host Header Injection tõkestamiseks (Render ja Railway domeenid tuvastatakse automaatselt). |
 | `MCP_API_KEY` | Ei | Globaalne administraatori API võti MCP serveri otspunktile (`/mcp`). |
 | `SMTP_HOST` | Ei | SMTP serveri aadress paroolitaaste meilide saatmiseks (nt `smtp.gmail.com`). |
