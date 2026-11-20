@@ -2572,6 +2572,51 @@ select.form-select option {
   flex-shrink: 0;
 }
 
+/* AI & MCP seadistuse sektsioon (Gemini, Claude, Cursor) */
+.mcp-config-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(64, 73, 66, 0.55);
+}
+
+.mcp-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.mcp-field-group .form-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.mcp-input-row {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.mcp-input-row .form-input {
+  font-size: 0.8rem;
+  font-family: monospace;
+  padding: 0.4rem 0.6rem;
+  height: 32px;
+}
+
+.mcp-input-row .btn {
+  height: 32px;
+  padding: 0 0.75rem;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
 /* Kasutaja pealkirjade filtri sektsioon (Keyword filters) */
 .keyword-filters-section {
   display: flex;

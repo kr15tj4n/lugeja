@@ -559,6 +559,72 @@
           </div>
         </div>
 
+        <!-- AI & MCP Seadistus (Google Gemini, Claude, Cursor) -->
+        <div class="user-profile-section mcp-config-section" id="mcpConfigSection">
+          <div class="keyword-filters-header">
+            <div class="keyword-filters-title-row">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <span class="keyword-filters-title">AI & MCP ühendus (Gemini, Claude, Cursor)</span>
+            </div>
+          </div>
+          <p class="keyword-filters-desc">Kasuta neid andmeid tehisintellekti kliendis Lugeja uudistevoo ühendamiseks.</p>
+
+          <div class="mcp-field-group">
+            <label class="form-label">Server URL</label>
+            <div class="mcp-input-row">
+              <input type="text" class="form-input" id="mcpServerUrlInput" readonly value="">
+              <button type="button" class="btn btn-secondary btn-copy-mcp" data-copy-target="mcpServerUrlInput" title="Kopeeri Server URL">
+                <span>Kopeeri</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mcp-field-group">
+            <label class="form-label">OAuth Client ID</label>
+            <div class="mcp-input-row">
+              <input type="text" class="form-input" id="mcpClientIdInput" readonly value="lugeja">
+              <button type="button" class="btn btn-secondary btn-copy-mcp" data-copy-target="mcpClientIdInput" title="Kopeeri Client ID">
+                <span>Kopeeri</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mcp-field-group">
+            <label class="form-label">OAuth Client Secret / API Token</label>
+            <div class="mcp-input-row">
+              <input type="password" class="form-input" id="mcpClientSecretInput" readonly value="">
+              <button type="button" class="btn btn-secondary" id="btnToggleMcpSecret" title="Kuva või peida võti">
+                <span id="btnToggleMcpSecretText">Kuva</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-copy-mcp" data-copy-target="mcpClientSecretInput" title="Kopeeri Secret / Token">
+                <span>Kopeeri</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mcp-field-group">
+            <label class="form-label">OAuth Token URL</label>
+            <div class="mcp-input-row">
+              <input type="text" class="form-input" id="mcpTokenUrlInput" readonly value="">
+              <button type="button" class="btn btn-secondary btn-copy-mcp" data-copy-target="mcpTokenUrlInput" title="Kopeeri Token URL">
+                <span>Kopeeri</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mcp-footer-row" style="margin-top: 4px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnRegenerateMcpToken" title="Genereeri uus unikaalne MCP ligipääsuvõti">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"></path>
+              </svg>
+              <span id="btnRegenerateMcpTokenText">Genereeri uus võti</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Pealkirjade filter (märksõnade välistamine voost) -->
         <div class="user-profile-section keyword-filters-section" id="keywordFiltersSection">
           <div class="keyword-filters-header">

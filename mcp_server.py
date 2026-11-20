@@ -11,8 +11,9 @@ import time
 import base64
 import hashlib
 import html
+import threading
 import traceback
-from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
+from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse, unquote
 from flask import Blueprint, request, jsonify, Response, redirect
 import parser
 
@@ -846,30 +847,35 @@ def mcp_endpoint():
 # OAuth 2.1 & RFC 8414 Server (Google Gemini ja teiste OAuth klientide jaoks)
 # ==============================================================================
 
+_oauth_lock = threading.Lock()
 _oauth_codes = {}    # code -> {'user_id': int, 'code_challenge': str, 'code_challenge_method': str, 'expires_at': float, 'redirect_uri': str}
-_oauth_clients = {}  # client_id -> {'client_name': str, 'redirect_uris': list}
+_oauth_clients = {}  # client_id -> {'client_name': str, 'client_secret': str, 'redirect_uris': list}
 
 def _cleanup_oauth_storage():
-    """Eemaldab aegunud autoriseerimiskoodid ja piirab registreeritud klientide mälu."""
+    """Eemaldab aegunud autoriseerimiskoodid ja piirab registreeritud klientide mälu lõimekindlalt."""
     now = time.time()
-    expired = [k for k, v in _oauth_codes.items() if v.get('expires_at', 0) < now]
-    for k in expired:
-        _oauth_codes.pop(k, None)
-    if len(_oauth_clients) > 200:
-        for k in list(_oauth_clients.keys())[:50]:
-            _oauth_clients.pop(k, None)
+    with _oauth_lock:
+        expired = [k for k, v in list(_oauth_codes.items()) if v.get('expires_at', 0) < now]
+        for k in expired:
+            _oauth_codes.pop(k, None)
+        if len(_oauth_clients) > 200:
+            for k in list(_oauth_clients.keys())[:50]:
+                _oauth_clients.pop(k, None)
 
 def verify_pkce(code_verifier: str, code_challenge: str, method: str = 'S256') -> bool:
-    """Kontrollib RFC 7636 PKCE koodi vastavust."""
+    """Kontrollib RFC 7636 PKCE koodi vastavust turvaliselt."""
     if not code_challenge:
         return True
     if not code_verifier:
         return False
     if method == 'plain':
         return secrets.compare_digest(code_verifier, code_challenge)
-    digest = hashlib.sha256(code_verifier.encode('ascii')).digest()
-    computed = base64.urlsafe_b64encode(digest).decode('ascii').rstrip('=')
-    return secrets.compare_digest(computed, code_challenge)
+    try:
+        digest = hashlib.sha256(code_verifier.encode('ascii')).digest()
+        computed = base64.urlsafe_b64encode(digest).decode('ascii').rstrip('=')
+        return secrets.compare_digest(computed, code_challenge)
+    except Exception:
+        return False
 
 @mcp_bp.route('/.well-known/oauth-authorization-server', methods=['GET', 'OPTIONS'])
 @mcp_bp.route('/.well-known/openid-configuration', methods=['GET', 'OPTIONS'])
@@ -889,10 +895,10 @@ def oauth_discovery():
         "token_endpoint": f"{base}/oauth/token",
         "registration_endpoint": f"{base}/oauth/register",
         "revocation_endpoint": f"{base}/oauth/revoke",
-        "response_types_supported": ["code"],
-        "grant_types_supported": ["authorization_code"],
+        "response_types_supported": ["code", "token"],
+        "grant_types_supported": ["authorization_code", "client_credentials"],
         "code_challenge_methods_supported": ["S256", "plain"],
-        "token_endpoint_auth_methods_supported": ["none", "client_secret_post", "client_secret_basic"],
+        "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
         "scopes_supported": ["read", "write"]
     })
     resp.headers['Access-Control-Allow-Origin'] = '*'
@@ -934,11 +940,12 @@ def oauth_register():
     client_name = data.get('client_name') or 'Google Gemini'
     redirect_uris = data.get('redirect_uris') or []
 
-    _oauth_clients[client_id] = {
-        'client_name': client_name,
-        'client_secret': client_secret,
-        'redirect_uris': redirect_uris
-    }
+    with _oauth_lock:
+        _oauth_clients[client_id] = {
+            'client_name': client_name,
+            'client_secret': client_secret,
+            'redirect_uris': redirect_uris
+        }
 
     resp = jsonify({
         "client_id": client_id,
@@ -968,6 +975,16 @@ def oauth_authorize():
 
     if not redirect_uri:
         return "Viga: redirect_uri parameeter puudub.", 400
+
+    parsed_redirect = urlparse(redirect_uri)
+    if parsed_redirect.scheme not in ('http', 'https') or not parsed_redirect.netloc:
+        return "Viga: vigane redirect_uri protokoll või domeen.", 400
+
+    with _oauth_lock:
+        registered_client = _oauth_clients.get(client_id)
+    if registered_client and registered_client.get('redirect_uris'):
+        if redirect_uri not in registered_client['redirect_uris']:
+            return "Viga: redirect_uri ei kattu registreeritud aadressiga.", 400
 
     def _build_redirect(extra_params: dict):
         parsed = urlparse(redirect_uri)
@@ -1003,13 +1020,14 @@ def oauth_authorize():
 
         if current_user and not error_msg:
             auth_code = secrets.token_urlsafe(32)
-            _oauth_codes[auth_code] = {
-                'user_id': current_user['id'],
-                'code_challenge': code_challenge,
-                'code_challenge_method': code_challenge_method,
-                'expires_at': time.time() + 600,
-                'redirect_uri': redirect_uri
-            }
+            with _oauth_lock:
+                _oauth_codes[auth_code] = {
+                    'user_id': current_user['id'],
+                    'code_challenge': code_challenge,
+                    'code_challenge_method': code_challenge_method,
+                    'expires_at': time.time() + 600,
+                    'redirect_uri': redirect_uri
+                }
             params_to_return = {
                 'code': auth_code,
                 'iss': base
@@ -1104,6 +1122,82 @@ def oauth_authorize():
 </body>
 </html>"""
 
+def extract_client_credentials(req):
+    """
+    Eraldab Client ID ja Client Secret HTTP Basic päisest või POST päringu kehast.
+    RFC 6749 Section 2.3.1.
+    """
+    client_id = None
+    client_secret = None
+
+    # 1. HTTP Basic päis (nt Authorization: Basic base64(urlencode(client_id):urlencode(client_secret)))
+    auth_header = req.headers.get('Authorization', '')
+    if auth_header.startswith('Basic '):
+        try:
+            raw = base64.b64decode(auth_header[6:].strip()).decode('utf-8', errors='ignore')
+            if ':' in raw:
+                raw_id, raw_sec = raw.split(':', 1)
+                client_id = unquote(raw_id)
+                client_secret = unquote(raw_sec)
+        except Exception:
+            pass
+
+    # 2. POST päringu keha (RFC 6749 keelab parameetrite lisamise päringu URL-i / Query Stringi)
+    if not client_id or not client_secret:
+        data = req.get_json(silent=True) if req.is_json else (req.form or {})
+        client_id = client_id or data.get('client_id')
+        client_secret = client_secret or data.get('client_secret')
+
+    return (client_id or '').strip(), (client_secret or '').strip()
+
+def authenticate_client_credentials(client_id: str, client_secret: str):
+    """
+    Tuvastab kasutaja või administraatori Client ID ja Client Secret alusel.
+    Tagastab user sõnastiku või None.
+    """
+    if not client_secret:
+        return None
+
+    import lugeja
+
+    # A. Globaalne administraatori võti (MCP_CLIENT_SECRET või MCP_API_KEY)
+    env_mcp_key = os.environ.get('MCP_CLIENT_SECRET', '').strip() or os.environ.get('MCP_API_KEY', '').strip()
+    if env_mcp_key and secrets.compare_digest(client_secret, env_mcp_key):
+        conn = lugeja.get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id, username, email, is_admin, api_token FROM users WHERE is_admin = 1 ORDER BY id ASC LIMIT 1")
+            row = cursor.fetchone()
+            if not row:
+                cursor.execute("SELECT id, username, email, is_admin, api_token FROM users ORDER BY id ASC LIMIT 1")
+                row = cursor.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    # B. Kasutaja personaalne MCP api_token
+    conn = lugeja.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, username, email, is_admin, api_token FROM users WHERE api_token = ? AND api_token IS NOT NULL AND api_token != '' LIMIT 1", (client_secret,))
+        row = cursor.fetchone()
+        if row:
+            user_dict = dict(row)
+            if client_id:
+                clean_cid = client_id.lower()
+                if clean_cid.startswith('lugeja_'):
+                    clean_cid = clean_cid[7:]
+                allowed_cids = {'lugeja', 'lugeja-gemini', 'gemini', 'lugeja-mcp', '', user_dict['username'].lower()}
+                if clean_cid not in allowed_cids:
+                    return None
+            return user_dict
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+    return None
+
 @mcp_bp.route('/oauth/token', methods=['POST', 'OPTIONS'])
 def oauth_token():
     if request.method == 'OPTIONS':
@@ -1114,51 +1208,99 @@ def oauth_token():
         return resp
 
     _cleanup_oauth_storage()
-    data = {}
-    if request.is_json:
-        data = request.get_json(silent=True) or {}
-    else:
-        data = request.form if request.form else (request.values or {})
+    data = req_data = request.get_json(silent=True) if request.is_json else (request.form or {})
 
     grant_type = data.get('grant_type')
-    code = data.get('code')
-    code_verifier = data.get('code_verifier')
-
-    if grant_type != 'authorization_code':
-        resp = jsonify({"error": "unsupported_grant_type"})
+    if not grant_type:
+        resp = jsonify({
+            "error": "invalid_request",
+            "error_description": "grant_type parameeter on kohustuslik"
+        })
         resp.status_code = 400
         resp.headers['Access-Control-Allow-Origin'] = '*'
         return resp
 
-    entry = _oauth_codes.pop(code, None)
-    if not entry or entry['expires_at'] < time.time():
-        resp = jsonify({"error": "invalid_grant", "error_description": "Autoriseerimiskood on aegunud või kehtetu"})
-        resp.status_code = 400
+    # 1. Masin-masin ja Gemini Client Credentials grant (RFC 6749 Section 4.4)
+    if grant_type == 'client_credentials':
+        client_id, client_secret = extract_client_credentials(request)
+        user = authenticate_client_credentials(client_id, client_secret)
+        if not user:
+            resp = jsonify({
+                "error": "invalid_client",
+                "error_description": "Vigane Client ID või Client Secret"
+            })
+            resp.status_code = 401
+            resp.headers['Access-Control-Allow-Origin'] = '*'
+            resp.headers['WWW-Authenticate'] = 'Basic realm="Lugeja MCP OAuth"'
+            return resp
+
+        token = user.get('api_token')
+        if not token:
+            token = generate_user_mcp_token(user['id'], rotate=False)
+
+        resp = jsonify({
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": 31536000,
+            "scope": "read write"
+        })
         resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Cache-Control'] = 'no-store'
+        resp.headers['Pragma'] = 'no-cache'
         return resp
 
-    # PKCE verifitseerimine
-    code_challenge = entry.get('code_challenge')
-    code_challenge_method = entry.get('code_challenge_method') or 'S256'
-    if code_challenge:
-        if not verify_pkce(code_verifier or '', code_challenge, code_challenge_method):
-            resp = jsonify({"error": "invalid_grant", "error_description": "PKCE koodi verifitseerimine ebaõnnestus"})
+    # 2. Autoriseerimiskoodi vahetus (Authorization Code Grant + PKCE)
+    if grant_type == 'authorization_code':
+        code = data.get('code')
+        code_verifier = data.get('code_verifier')
+
+        with _oauth_lock:
+            entry = _oauth_codes.pop(code, None)
+
+        if not entry or entry['expires_at'] < time.time():
+            resp = jsonify({"error": "invalid_grant", "error_description": "Autoriseerimiskood on aegunud või kehtetu"})
             resp.status_code = 400
             resp.headers['Access-Control-Allow-Origin'] = '*'
             return resp
 
-    user_id = entry['user_id']
-    token = generate_user_mcp_token(user_id, rotate=False)
+        req_redirect_uri = data.get('redirect_uri')
+        if req_redirect_uri and entry.get('redirect_uri'):
+            if req_redirect_uri != entry['redirect_uri']:
+                resp = jsonify({"error": "invalid_grant", "error_description": "redirect_uri ei kattu"})
+                resp.status_code = 400
+                resp.headers['Access-Control-Allow-Origin'] = '*'
+                return resp
+
+        # PKCE verifitseerimine
+        code_challenge = entry.get('code_challenge')
+        code_challenge_method = entry.get('code_challenge_method') or 'S256'
+        if code_challenge:
+            if not verify_pkce(code_verifier or '', code_challenge, code_challenge_method):
+                resp = jsonify({"error": "invalid_grant", "error_description": "PKCE koodi verifitseerimine ebaõnnestus"})
+                resp.status_code = 400
+                resp.headers['Access-Control-Allow-Origin'] = '*'
+                return resp
+
+        user_id = entry['user_id']
+        token = generate_user_mcp_token(user_id, rotate=False)
+
+        resp = jsonify({
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": 31536000,
+            "scope": "read write"
+        })
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Cache-Control'] = 'no-store'
+        resp.headers['Pragma'] = 'no-cache'
+        return resp
 
     resp = jsonify({
-        "access_token": token,
-        "token_type": "Bearer",
-        "expires_in": 31536000,
-        "scope": "read write"
+        "error": "unsupported_grant_type",
+        "error_description": "Toetatud on authorization_code ja client_credentials"
     })
+    resp.status_code = 400
     resp.headers['Access-Control-Allow-Origin'] = '*'
-    resp.headers['Cache-Control'] = 'no-store'
-    resp.headers['Pragma'] = 'no-cache'
     return resp
 
 @mcp_bp.route('/oauth/revoke', methods=['POST', 'OPTIONS'])

@@ -3132,6 +3132,91 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // AI & MCP seadistuse sündmused (Gemini, Claude, Cursor)
+  document.addEventListener('click', (e) => {
+    const copyBtn = e.target.closest('.btn-copy-mcp');
+    if (copyBtn) {
+      const targetId = copyBtn.getAttribute('data-copy-target');
+      const input = document.getElementById(targetId);
+      if (input && input.value) {
+        const textToCopy = input.value;
+        const doSuccess = () => {
+          const span = copyBtn.querySelector('span');
+          const origText = span ? span.textContent : 'Kopeeri';
+          if (span) span.textContent = 'Kopeeritud!';
+          setTimeout(() => {
+            if (span) span.textContent = origText;
+          }, 2000);
+          showToast('Kopeeritud lõikelauale!', 'success');
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(textToCopy).then(doSuccess).catch(() => {
+            // Varulahendus kui lubade viga
+            fallbackCopy(input, doSuccess);
+          });
+        } else {
+          fallbackCopy(input, doSuccess);
+        }
+      }
+    }
+  });
+
+  function fallbackCopy(input, callback) {
+    try {
+      input.select();
+      input.setSelectionRange(0, 99999);
+      const successful = document.execCommand('copy');
+      if (successful) {
+        callback();
+      } else {
+        showToast('Kopeerimine ebaõnnestus.', 'error');
+      }
+    } catch (err) {
+      showToast('Kopeerimine ebaõnnestus.', 'error');
+    }
+  }
+
+  const btnToggleMcpSecret = document.getElementById('btnToggleMcpSecret');
+  const btnToggleMcpSecretText = document.getElementById('btnToggleMcpSecretText');
+  const mcpClientSecretInput = document.getElementById('mcpClientSecretInput');
+  if (btnToggleMcpSecret && mcpClientSecretInput) {
+    btnToggleMcpSecret.addEventListener('click', () => {
+      const isPassword = mcpClientSecretInput.type === 'password';
+      mcpClientSecretInput.type = isPassword ? 'text' : 'password';
+      if (btnToggleMcpSecretText) {
+        btnToggleMcpSecretText.textContent = isPassword ? 'Peida' : 'Kuva';
+      }
+    });
+  }
+
+  const btnRegenerateMcpToken = document.getElementById('btnRegenerateMcpToken');
+  const btnRegenerateMcpTokenText = document.getElementById('btnRegenerateMcpTokenText');
+  if (btnRegenerateMcpToken) {
+    btnRegenerateMcpToken.addEventListener('click', async () => {
+      if (!confirm('Kas soovid kindlasti genereerida uue MCP API võtme? Vana võti lakkab töötamast.')) {
+        return;
+      }
+      btnRegenerateMcpToken.disabled = true;
+      if (btnRegenerateMcpTokenText) btnRegenerateMcpTokenText.textContent = 'Genereerin...';
+      try {
+        const res = await fetch('/api/user/mcp-token', { method: 'POST' });
+        const data = await res.json();
+        if (data.success && data.token) {
+          if (mcpClientSecretInput) mcpClientSecretInput.value = data.token;
+          showToast('Uus MCP ligipääsuvõti genereeritud!', 'success');
+        } else {
+          showToast(data.message || 'Võtme genereerimine ebaõnnestus.', 'error');
+        }
+      } catch (err) {
+        showToast('Ühenduse viga võtme genereerimisel.', 'error');
+      } finally {
+        btnRegenerateMcpToken.disabled = false;
+        if (btnRegenerateMcpTokenText) btnRegenerateMcpTokenText.textContent = 'Genereeri uus võti';
+      }
+    });
+  }
+
   // Klaviatuuri kiirklahvid
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -3474,6 +3559,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (userProfileModal) {
       updateUserUI();
       loadKeywordFilters();
+      loadMcpConfig();
       if (btnProfileRefresh) {
         if (isUpdating) {
           btnProfileRefresh.classList.add('loading');
@@ -3492,6 +3578,30 @@ document.addEventListener('DOMContentLoaded', () => {
   function closeUserProfileModal() {
     if (userProfileModal) {
       userProfileModal.classList.remove('open');
+      const secInput = document.getElementById('mcpClientSecretInput');
+      const toggleText = document.getElementById('btnToggleMcpSecretText');
+      if (secInput) secInput.type = 'password';
+      if (toggleText) toggleText.textContent = 'Kuva';
+    }
+  }
+
+  async function loadMcpConfig() {
+    if (!currentUser) return;
+    try {
+      const res = await fetch('/api/user/mcp-token');
+      if (!res.ok) return;
+      const data = await res.json();
+      const srvInput = document.getElementById('mcpServerUrlInput');
+      const cidInput = document.getElementById('mcpClientIdInput');
+      const secInput = document.getElementById('mcpClientSecretInput');
+      const tokInput = document.getElementById('mcpTokenUrlInput');
+
+      if (srvInput && data.mcp_url) srvInput.value = data.mcp_url;
+      if (cidInput) cidInput.value = data.client_id_simple || 'lugeja';
+      if (secInput && data.client_secret) secInput.value = data.client_secret;
+      if (tokInput && data.token_url) tokInput.value = data.token_url;
+    } catch (e) {
+      console.warn('Viga MCP andmete laadimisel:', e);
     }
   }
 

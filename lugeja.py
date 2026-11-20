@@ -1642,6 +1642,11 @@ def user_mcp_token(current_user):
             'success': True,
             'token': new_token,
             'mcp_url': f"{base_url}/mcp",
+            'client_id': f"lugeja_{current_user['username']}",
+            'client_id_simple': "lugeja",
+            'client_secret': new_token,
+            'auth_url': f"{base_url}/oauth/authorize",
+            'token_url': f"{base_url}/oauth/token",
             'message': 'Uus MCP ligipääsutoken genereeritud!'
         })
 
@@ -1663,9 +1668,17 @@ def user_mcp_token(current_user):
             except (KeyError, TypeError, IndexError):
                 existing_token = row[0]
 
+    if not existing_token:
+        existing_token = mcp_server.generate_user_mcp_token(current_user['id'], rotate=False)
+
     return jsonify({
-        'token': existing_token or '',
-        'mcp_url': f"{base_url}/mcp"
+        'token': existing_token,
+        'mcp_url': f"{base_url}/mcp",
+        'client_id': f"lugeja_{current_user['username']}",
+        'client_id_simple': "lugeja",
+        'client_secret': existing_token,
+        'auth_url': f"{base_url}/oauth/authorize",
+        'token_url': f"{base_url}/oauth/token"
     })
 
 @app.route('/api/auth/logout', methods=['POST'])

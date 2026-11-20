@@ -365,7 +365,7 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 | `GET, OPTIONS` | `/.well-known/oauth-protected-resource` | RFC 9207 OAuth Protected Resource Metadata (viitab Lugeja autoriseerimisserverile ja `/mcp` ressursile). |
 | `POST, OPTIONS` | `/oauth/register` | RFC 7591 Dynamic Client Registration klientidele (nt Google Gemini registreerib kliendi ja saab `client_id`). |
 | `GET, POST` | `/oauth/authorize` | OAuth 2.1 nõusolekuleht (Consent Page) tumedas Material Design 3 stiilis. Toetab sisselogitud sessiooni või parooliga kinnitamist ning väljastab ühekordse autoriseerimiskoodi. |
-| `POST, OPTIONS` | `/oauth/token` | RFC 6749 & RFC 7636 PKCE (S256 / plain) tokenivahetus, tagastab kasutajale seotud Bearer ligipääsutokeni. |
+| `POST, OPTIONS` | `/oauth/token` | RFC 6749 & RFC 7636 tokenivahetus. Toetab nii `grant_type=client_credentials` (Google Gemini serveriühendus ja masin-masin) kui ka `grant_type=authorization_code` (brauseripõhine PKCE). |
 | `POST, OPTIONS` | `/oauth/revoke` | RFC 7009 tokeni tühistamise otspunkt. |
 | `GET` | `/api/user/mcp-token` | Tagastab sisselogitud kasutaja kehtiva MCP ligipääsutokeni ja otspunkti aadressi. |
 | `POST` | `/api/user/mcp-token` | Genereerib ja salvestab kasutajale uue unikaalse MCP ligipääsutokeni (`lugeja_mcp_...`). |
@@ -386,14 +386,24 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 
 #### Autentimise Meetodid
 
-##### 1. Google Gemini (Standard OAuth 2.1 + PKCE)
-Google Gemini nõuab kaugühendustega MCP serveritel standardset OAuth 2.1 autoriseerimist. Gemini avastab automaatselt aadressi `/.well-known/oauth-authorization-server` kaudu autoriseerimise ja tokeni otspunktid:
+##### 1. Google Gemini Serveriühendus (OAuth Client ID ja Client Secret / Client Credentials)
+Kui Gemini nõuab serveriga ühendumisel eelnevalt määratud Client ID ja Client Secret volitusi:
+* **Server URL**: `https://lugeja-production.up.railway.app/mcp`
+* **OAuth Client ID**: `lugeja` (või kasutajanimi, nt `kristjan`)
+* **OAuth Client Secret**: kasutaja personaalne MCP API võti (või `MCP_API_KEY` keskkonnamuutujast)
+* **Token URL**: `https://lugeja-production.up.railway.app/oauth/token`
+* **Authorization URL**: `https://lugeja-production.up.railway.app/oauth/authorize`
+
+Kõik need väärtused koos mugavate kopeerimisnuppudega on kuvatud otse Lugeja kasutajaprofiili modaalaknas („Konto“ -> „AI & MCP ühendus“). Gemini teeb otspunktile `/oauth/token` masin-masin päringu (`grant_type=client_credentials`), saab Bearer tokeni ning loob kohese ühenduse.
+
+##### 2. Google Gemini Brauseripõhine Volitus (OAuth 2.1 + PKCE)
+Kui klient toetab interaktiivset brauseri autoriseerimist, avastatakse serveri aadress `/.well-known/oauth-authorization-server` kaudu:
 1. Gemini suunab kasutaja aadressile `/oauth/authorize?client_id=...&redirect_uri=...&code_challenge=...&code_challenge_method=S256&state=...`.
 2. Kasutaja kinnitab ligipääsu Lugeja smaragdrohelisel nõusolekulehel.
 3. Lugeja suunab brauseri tagasi Gemini callback-aadressile ühekordse koodiga (`code`) ja väljastaja identifikaatoriga (`iss`).
 4. Gemini vahetab koodi ja `code_verifier` abil turvaliselt tokeni vastu otspunktis `/oauth/token`.
 
-##### 2. Claude Desktop, Cursor ja Antigravity (Staatiline Bearer Token)
+##### 3. Claude Desktop, Cursor ja Antigravity (Staatiline Bearer Token)
 AI kliendi seadistusfaili näidis (`claude_desktop_config.json` või Cursor/Antigravity MCP seaded):
 ```json
 {
