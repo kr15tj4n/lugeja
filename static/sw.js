@@ -3,14 +3,14 @@
  * Tagab PWA funktsionaalsuse, välkkiire laadimise ja võrguühenduseta (offline) toe.
  */
 
-const CACHE_NAME = 'lugeja-shell-v49';
+const CACHE_NAME = 'lugeja-shell-v50';
 const DATA_CACHE_NAME = 'lugeja-data';
 
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
-  '/static/css/style.css?v=49',
-  '/static/js/app.js?v=49',
+  '/static/css/style.css?v=50',
+  '/static/js/app.js?v=50',
   '/static/css/style.css',
   '/static/js/app.js',
   '/static/favicon.svg',
@@ -84,8 +84,8 @@ self.addEventListener('fetch', (event) => {
   // 1. API GET päringud (/api/sources, /api/categories, /api/articles):
   // Network First, aga võrguühenduse puudumisel tagasta eelmine vahemälu versioon
   if (url.pathname.startsWith('/api/')) {
-    // Ära vahemälusta refresh staatuse ega autentimise päringuid
-    if (url.pathname.includes('/refresh') || url.pathname.startsWith('/api/auth/')) {
+    // Ära vahemälusta refresh staatuse, autentimise ega tundlike kasutajaandmete päringuid
+    if (url.pathname.includes('/refresh') || url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/user/')) {
       return;
     }
 

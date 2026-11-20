@@ -887,6 +887,12 @@ def get_trusted_base_url():
     except Exception:
         pass
 
+    # 1. Operaatori määratud APP_URL on alati esmane ja autoriteetne
+    configured_app_url = os.environ.get('APP_URL', '').strip().rstrip('/')
+    if configured_app_url:
+        return configured_app_url
+
+    # 2. Rangelt kontrollitud lubatud hostid (kui APP_URL puudub)
     allowed_hosts = {'127.0.0.1', 'localhost'}
     allowed_from_env = os.environ.get('ALLOWED_HOSTS', '').strip()
     if allowed_from_env:
@@ -903,20 +909,8 @@ def get_trusted_base_url():
     if railway_domain:
         allowed_hosts.add(railway_domain)
 
-    # 1. Kui päring pärineb aktiivsest veebiseansist tuntud pilveplatvormil, kasuta praeguse päringu Host päist
-    if raw_host and (raw_host.endswith('.up.railway.app') or raw_host.endswith('.railway.app') or raw_host.endswith('.onrender.com') or (railway_domain and raw_host == railway_domain) or (render_external_host and raw_host == render_external_host)):
-        proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'https').strip().lower()
-        scheme = 'https' if proto == 'https' else 'http'
-        return f"{scheme}://{request.host}".rstrip('/')
-
-    # 2. Kui APP_URL on määratud keskkonnas või .env failis, kasuta seda (nt lokaalsel testimisel või taustalõimedes)
-    configured_app_url = os.environ.get('APP_URL', '').strip().rstrip('/')
-    if configured_app_url:
-        return configured_app_url
-
-    # 3. Kohalikud päringud (localhost / 127.0.0.1 või ALLOWED_HOSTS)
     if raw_host and raw_host in allowed_hosts:
-        proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'http').strip().lower()
+        proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'https').strip().lower()
         scheme = 'https' if proto == 'https' else 'http'
         return f"{scheme}://{request.host}".rstrip('/')
 
@@ -1310,23 +1304,21 @@ def service_worker():
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
-    if request.path.startswith('/oauth/authorize'):
-        response.headers.pop('X-Frame-Options', None)
-    else:
-        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+    response.headers['X-Frame-Options'] = 'DENY' if request.path.startswith('/oauth/authorize') else 'SAMEORIGIN'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    if not request.path.startswith('/oauth/authorize'):
-        response.headers['Content-Security-Policy'] = (
-            "default-src 'self'; "
-            "img-src 'self' data: https: http:; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; "
-            "connect-src 'self'; "
-            "script-src 'self' 'unsafe-inline'; "
-            "manifest-src 'self'; "
-            "object-src 'none'; "
-            "base-uri 'self';"
-        )
+    frame_ancestor = "'none'" if request.path.startswith('/oauth/authorize') else "'self'"
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; "
+        f"frame-ancestors {frame_ancestor}; "
+        "img-src 'self' data: https: http:; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "connect-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "manifest-src 'self'; "
+        "object-src 'none'; "
+        "base-uri 'self';"
+    )
     if request.path.startswith(('/api/', '/mcp')):
         if not response.headers.get('Cache-Control'):
             response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'

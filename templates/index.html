@@ -30,7 +30,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='49') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='50') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -575,7 +575,7 @@
           <div class="mcp-field-group">
             <label class="form-label">Server URL</label>
             <div class="mcp-input-row">
-              <input type="text" class="form-input" id="mcpServerUrlInput" readonly value="https://lugeja.up.railway.app/mcp">
+              <input type="text" class="form-input" id="mcpServerUrlInput" readonly value="">
               <button type="button" class="btn btn-secondary btn-copy-mcp" data-copy-target="mcpServerUrlInput" title="Kopeeri Server URL">
                 <span>Kopeeri</span>
               </button>
@@ -608,7 +608,7 @@
           <div class="mcp-field-group">
             <label class="form-label">OAuth Token URL</label>
             <div class="mcp-input-row">
-              <input type="text" class="form-input" id="mcpTokenUrlInput" readonly value="https://lugeja.up.railway.app/oauth/token">
+              <input type="text" class="form-input" id="mcpTokenUrlInput" readonly value="">
               <button type="button" class="btn btn-secondary btn-copy-mcp" data-copy-target="mcpTokenUrlInput" title="Kopeeri Token URL">
                 <span>Kopeeri</span>
               </button>
@@ -866,7 +866,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='49') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='50') }}"></script>
 </body>
 
 </html>

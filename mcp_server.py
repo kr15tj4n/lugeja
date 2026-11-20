@@ -41,7 +41,7 @@ def handle_mcp_preflight():
         resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, HEAD'
         req_headers = request.headers.get('Access-Control-Request-Headers') or (
             'Authorization, Content-Type, Accept, Origin, X-Requested-With, '
-            'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma, *'
+            'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma'
         )
         resp.headers['Access-Control-Allow-Headers'] = req_headers
         resp.headers['Access-Control-Expose-Headers'] = (
@@ -52,7 +52,11 @@ def handle_mcp_preflight():
 
 @mcp_bp.after_request
 def add_mcp_cors_headers(response):
-    """Tagab, et igale MCP ja OAuth päringule lisatakse täielikud CORS päised."""
+    """Tagab, et igale MCP ja OAuth API päringule lisatakse täielikud CORS päised."""
+    # Ära lisa CORS Origin peegeldust /oauth/authorize HTML lehele, et kaitsta seansiküpsiseid
+    if request.path.startswith('/oauth/authorize'):
+        return response
+
     origin = request.headers.get('Origin')
     if origin:
         response.headers['Access-Control-Allow-Origin'] = origin
@@ -64,7 +68,7 @@ def add_mcp_cors_headers(response):
     response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, HEAD'
     response.headers['Access-Control-Allow-Headers'] = (
         'Authorization, Content-Type, Accept, Origin, X-Requested-With, '
-        'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma, *'
+        'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma'
     )
     response.headers['Access-Control-Expose-Headers'] = (
         'Authorization, WWW-Authenticate, Content-Type, MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Session-Id'
@@ -98,7 +102,6 @@ TOOLS = [
                 }
             }
         },
-        "readOnly": True,
         "annotations": {
             "title": "Lugemata uudiste pärimine",
             "readOnlyHint": True,
@@ -130,7 +133,6 @@ TOOLS = [
             },
             "required": ["query"]
         },
-        "readOnly": True,
         "annotations": {
             "title": "Uudiste otsing",
             "readOnlyHint": True,
@@ -155,7 +157,6 @@ TOOLS = [
                 }
             }
         },
-        "readOnly": True,
         "annotations": {
             "title": "Artikli täisteksti lugemine",
             "readOnlyHint": True,
@@ -177,7 +178,6 @@ TOOLS = [
                 }
             }
         },
-        "readOnly": True,
         "annotations": {
             "title": "Loe hiljem nimekirja pärimine",
             "readOnlyHint": True,
@@ -200,7 +200,6 @@ TOOLS = [
             },
             "required": ["article_ids"]
         },
-        "readOnly": False,
         "annotations": {
             "title": "Artiklite märkimine loetuks",
             "readOnlyHint": False,
@@ -222,7 +221,6 @@ TOOLS = [
             },
             "required": ["article_id"]
         },
-        "readOnly": False,
         "annotations": {
             "title": "Artikli salvestamine Loe hiljem nimekirja",
             "readOnlyHint": False,
@@ -243,7 +241,6 @@ TOOLS = [
                 }
             }
         },
-        "readOnly": True,
         "annotations": {
             "title": "Tellitud allikate nimekiri",
             "readOnlyHint": True,
@@ -259,7 +256,6 @@ TOOLS = [
             "type": "object",
             "properties": {}
         },
-        "readOnly": False,
         "annotations": {
             "title": "Uudisvoogude sünkroonimine",
             "readOnlyHint": False,
@@ -978,9 +974,7 @@ def _cleanup_oauth_storage():
 
 def verify_pkce(code_verifier: str, code_challenge: str, method: str = 'S256') -> bool:
     """Kontrollib RFC 7636 PKCE koodi vastavust turvaliselt."""
-    if not code_challenge:
-        return True
-    if not code_verifier:
+    if not code_challenge or not code_verifier:
         return False
     if method == 'plain':
         return secrets.compare_digest(code_verifier, code_challenge)
@@ -1090,14 +1084,26 @@ def oauth_authorize():
     if not redirect_uri:
         return "Viga: redirect_uri parameeter puudub.", 400
 
+    if not code_challenge:
+        return "Viga: code_challenge (PKCE) on OAuth 2.1 nõuete kohaselt kohustuslik.", 400
+
+    if code_challenge_method not in ('S256', 'plain'):
+        return "Viga: toetatud code_challenge_method on S256 või plain.", 400
+
     parsed_redirect = urlparse(redirect_uri)
     if parsed_redirect.scheme not in ('http', 'https') or not parsed_redirect.netloc:
         return "Viga: vigane redirect_uri protokoll või domeen.", 400
 
     with _oauth_lock:
         registered_client = _oauth_clients.get(client_id)
-    if registered_client and registered_client.get('redirect_uris'):
-        if redirect_uri not in registered_client['redirect_uris']:
+    if not registered_client:
+        if parsed_redirect.hostname in ('localhost', '127.0.0.1'):
+            pass
+        else:
+            return "Viga: tundmatu või registreerimata client_id.", 400
+    else:
+        allowed_redirects = registered_client.get('redirect_uris') or []
+        if allowed_redirects and redirect_uri not in allowed_redirects:
             return "Viga: redirect_uri ei kattu registreeritud aadressiga.", 400
 
     def _build_redirect(extra_params: dict):
@@ -1118,6 +1124,11 @@ def oauth_authorize():
             return _build_redirect(params_to_return)
 
         if not current_user:
+            client_ip = request.headers.get('CF-Connecting-IP') or request.headers.get('X-Forwarded-For') or request.remote_addr or '127.0.0.1'
+            client_ip = client_ip.split(',')[0].strip()
+            if not lugeja.check_rate_limit(client_ip, 'oauth_login', max_requests=10, window_seconds=60):
+                return "Liiga palju sisselogimiskatseid. Palun oota veidi ja proovi uuesti.", 429
+
             username = (request.form.get('username') or '').strip()
             password = request.form.get('password') or ''
             conn = lugeja.get_db_connection()
@@ -1385,15 +1396,14 @@ def oauth_token():
                 resp.headers['Access-Control-Allow-Origin'] = '*'
                 return resp
 
-        # PKCE verifitseerimine
+        # PKCE verifitseerimine (OAuth 2.1 standardi kohaselt kohustuslik)
         code_challenge = entry.get('code_challenge')
         code_challenge_method = entry.get('code_challenge_method') or 'S256'
-        if code_challenge:
-            if not verify_pkce(code_verifier or '', code_challenge, code_challenge_method):
-                resp = jsonify({"error": "invalid_grant", "error_description": "PKCE koodi verifitseerimine ebaõnnestus"})
-                resp.status_code = 400
-                resp.headers['Access-Control-Allow-Origin'] = '*'
-                return resp
+        if not code_challenge or not code_verifier or not verify_pkce(code_verifier, code_challenge, code_challenge_method):
+            resp = jsonify({"error": "invalid_grant", "error_description": "PKCE koodi verifitseerimine ebaõnnestus"})
+            resp.status_code = 400
+            resp.headers['Access-Control-Allow-Origin'] = '*'
+            return resp
 
         user_id = entry['user_id']
         token = generate_user_mcp_token(user_id, rotate=False)
@@ -1427,6 +1437,18 @@ def oauth_revoke():
         return resp
 
     # RFC 7009 token revocation
+    data = request.get_json(silent=True) or request.form or {}
+    token_to_revoke = (data.get('token') or request.args.get('token') or '').strip()
+    if token_to_revoke:
+        import lugeja
+        conn = lugeja.get_db_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE users SET api_token = NULL WHERE api_token = ?", (token_to_revoke,))
+            conn.commit()
+        finally:
+            conn.close()
+
     resp = jsonify({"status": "revoked"})
     resp.headers['Access-Control-Allow-Origin'] = '*'
     return resp
