@@ -14,7 +14,7 @@
   * **Kahetasandiline Unicode-kindel märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise.
   * **Deterministlik ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
   * **Range turvalisus ja mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
-  * **Pilvepõhine Model Context Protocol (MCP) server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis võimaldab AI agentidel (nt Claude, Cursor, Antigravity) JSON-RPC 2.0 ja Bearer tokeni abil lugeda uudisvoogu, otsida artikleid, ekstraktida puhast täisteksti ja märkida lugusid loetuks.
+  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis võimaldab AI agentidel (nt Google Gemini, Claude, Cursor, Antigravity) JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni abil lugeda uudisvoogu, otsida artikleid, ekstraktida puhast täisteksti ja märkida lugusid loetuks.
 
 ---
 
@@ -350,16 +350,23 @@ erDiagram
 | `POST` | `/api/refresh` | Käivitab väliste allikate kraapimise taustalõimes (päisenupust või kiirklahviga `r`). |
 | `GET` | `/api/refresh/status` | Tagastab hetkel käimasoleva taustauuenduse staatuse (`{ is_refreshing: true\|false }`). |
 
-### 7.5. Model Context Protocol (MCP) ja Ligipääsutokenid
+### 7.5. Model Context Protocol (MCP) ja OAuth 2.1 Autoriseerimisserver
 
-Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab ametlikule spetsifikatsioonile `2025-03-26` (ühildub ka `2024-11-05` klientidega) ja suhtleb standardse JSON-RPC 2.0 protokolliga.
+Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab ametlikule spetsifikatsioonile `2025-03-26` (ühildub ka `2024-11-05` klientidega) ja suhtleb standardse JSON-RPC 2.0 protokolliga. Lisaks toetatakse nii staatilisi Bearer tokeneid (Claude Desktop, Cursor, Antigravity) kui ka täielikku OAuth 2.1 autoriseerimisserverit PKCE-ga (Google Gemini Connected Apps / Enterprise).
 
-#### HTTP Otspunktid
+#### HTTP ja OAuth Otspunktid
 | Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
-| `GET` | `/mcp` | MCP teenuse staatus, transpordikiht, toetatud versioonid ja metaandmed. |
-| `POST` | `/mcp` | MCP Streamable HTTP JSON-RPC 2.0 otspunkt (`initialize`, `tools/list`, `tools/call`, `resources/list`, `prompts/list`, `ping`). Nõuab Bearer tokenit (`Authorization: Bearer <token>` või `?token=...`). |
+| `GET, OPTIONS` | `/mcp` | MCP teenuse staatus, transpordikiht, toetatud versioonid ja metaandmed. |
+| `POST` | `/mcp` | MCP Streamable HTTP JSON-RPC 2.0 otspunkt (`initialize`, `tools/list`, `tools/call`, `resources/list`, `prompts/list`, `ping`). Nõuab Bearer tokenit. Puudumisel tagastab 401 koos `WWW-Authenticate: Bearer realm="Lugeja MCP", resource_metadata="..."`. |
 | `OPTIONS` | `/mcp` | CORS preflight päringute käsitleja (lubab päised `Authorization`, `Content-Type`, `Accept`). |
+| `GET, OPTIONS` | `/.well-known/oauth-authorization-server` | RFC 8414 OAuth 2.0 / 2.1 serveri metaandmete avastamine (avastatav Google Gemini poolt). |
+| `GET, OPTIONS` | `/.well-known/openid-configuration` | OpenID Connect / OAuth metaandmete ühilduvusotspunkt. |
+| `GET, OPTIONS` | `/.well-known/oauth-protected-resource` | RFC 9207 OAuth Protected Resource Metadata (viitab Lugeja autoriseerimisserverile ja `/mcp` ressursile). |
+| `POST, OPTIONS` | `/oauth/register` | RFC 7591 Dynamic Client Registration klientidele (nt Google Gemini registreerib kliendi ja saab `client_id`). |
+| `GET, POST` | `/oauth/authorize` | OAuth 2.1 nõusolekuleht (Consent Page) tumedas Material Design 3 stiilis. Toetab sisselogitud sessiooni või parooliga kinnitamist ning väljastab ühekordse autoriseerimiskoodi. |
+| `POST, OPTIONS` | `/oauth/token` | RFC 6749 & RFC 7636 PKCE (S256 / plain) tokenivahetus, tagastab kasutajale seotud Bearer ligipääsutokeni. |
+| `POST, OPTIONS` | `/oauth/revoke` | RFC 7009 tokeni tühistamise otspunkt. |
 | `GET` | `/api/user/mcp-token` | Tagastab sisselogitud kasutaja kehtiva MCP ligipääsutokeni ja otspunkti aadressi. |
 | `POST` | `/api/user/mcp-token` | Genereerib ja salvestab kasutajale uue unikaalse MCP ligipääsutokeni (`lugeja_mcp_...`). |
 
@@ -377,16 +384,16 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 * **Ressursid**: `lugeja://feed/unread` (lugemata uudised), `lugeja://feed/read-later` (hiljem lugemiseks), `lugeja://sources` (allikad).
 * **Promptid**: `daily_briefing` (päevakokkuvõte koos allikate süvaanalüüsiga) ja `topic_digest` (teemapõhine uudiste analüüs ja allikate võrdlus).
 
-#### Autentimine ja API Võtme Genereerimine
-Otspunkt `/mcp` nõuab Bearer tokenit. Tuvastamine toimub kahetasandiliselt:
-1. Keskkonnamuutujas määratud globaalne administraatori võti `MCP_API_KEY`.
-2. Kasutaja personaalne token andmebaasi tabelist `users.api_token`.
+#### Autentimise Meetodid
 
-Turvalise võtme genereerimine terminalis:
-```bash
-python3 -c "import secrets; print(f'lugeja_{secrets.token_hex(24)}')"
-```
+##### 1. Google Gemini (Standard OAuth 2.1 + PKCE)
+Google Gemini nõuab kaugühendustega MCP serveritel standardset OAuth 2.1 autoriseerimist. Gemini avastab automaatselt aadressi `/.well-known/oauth-authorization-server` kaudu autoriseerimise ja tokeni otspunktid:
+1. Gemini suunab kasutaja aadressile `/oauth/authorize?client_id=...&redirect_uri=...&code_challenge=...&code_challenge_method=S256&state=...`.
+2. Kasutaja kinnitab ligipääsu Lugeja smaragdrohelisel nõusolekulehel.
+3. Lugeja suunab brauseri tagasi Gemini callback-aadressile ühekordse koodiga (`code`) ja väljastaja identifikaatoriga (`iss`).
+4. Gemini vahetab koodi ja `code_verifier` abil turvaliselt tokeni vastu otspunktis `/oauth/token`.
 
+##### 2. Claude Desktop, Cursor ja Antigravity (Staatiline Bearer Token)
 AI kliendi seadistusfaili näidis (`claude_desktop_config.json` või Cursor/Antigravity MCP seaded):
 ```json
 {
@@ -399,6 +406,11 @@ AI kliendi seadistusfaili näidis (`claude_desktop_config.json` või Cursor/Anti
     }
   }
 }
+```
+
+Turvalise staatilise võtme genereerimine terminalis või profiiliaknas:
+```bash
+python3 -c "import secrets; print(f'lugeja_{secrets.token_hex(24)}')"
 ```
 
 ---

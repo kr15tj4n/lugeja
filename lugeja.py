@@ -904,7 +904,7 @@ def get_trusted_base_url():
     if railway_domain:
         allowed_hosts.add(railway_domain)
 
-    if raw_host in allowed_hosts:
+    if raw_host in allowed_hosts or raw_host.endswith('.up.railway.app') or raw_host.endswith('.railway.app') or raw_host.endswith('.onrender.com'):
         proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'http').strip().lower()
         scheme = 'https' if proto == 'https' else 'http'
         return f"{scheme}://{request.host}".rstrip('/')
@@ -1637,7 +1637,7 @@ def user_mcp_token(current_user):
     base_url = get_trusted_base_url()
 
     if request.method == 'POST':
-        new_token = mcp_server.generate_user_mcp_token(current_user['id'])
+        new_token = mcp_server.generate_user_mcp_token(current_user['id'], rotate=True)
         return jsonify({
             'success': True,
             'token': new_token,

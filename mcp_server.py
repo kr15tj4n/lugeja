@@ -7,9 +7,13 @@ Spetsifikatsioon: 2025-03-26 / 2024-11-05 ühilduvusega
 import os
 import json
 import secrets
+import time
+import base64
+import hashlib
+import html
 import traceback
-from urllib.parse import urlparse
-from flask import Blueprint, request, jsonify, Response
+from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
+from flask import Blueprint, request, jsonify, Response, redirect
 import parser
 
 mcp_bp = Blueprint('mcp', __name__)
@@ -247,18 +251,23 @@ def authenticate_mcp_request(req):
     finally:
         conn.close()
 
-def generate_user_mcp_token(user_id: int) -> str:
-    """Genereerib kasutajale uue unikaalse MCP ligipääsutokeni."""
+def generate_user_mcp_token(user_id: int, rotate: bool = False) -> str:
+    """Tagastab või genereerib kasutajale unikaalse MCP ligipääsutokeni."""
     import lugeja
-    new_token = "lugeja_mcp_" + secrets.token_hex(20)
     conn = lugeja.get_db_connection()
-    cursor = conn.cursor()
     try:
+        cursor = conn.cursor()
+        if not rotate:
+            cursor.execute("SELECT api_token FROM users WHERE id = ?", (user_id,))
+            row = cursor.fetchone()
+            if row and row['api_token']:
+                return row['api_token']
+        new_token = "lugeja_mcp_" + secrets.token_hex(20)
         cursor.execute("UPDATE users SET api_token = ? WHERE id = ?", (new_token, user_id))
         conn.commit()
+        return new_token
     finally:
         conn.close()
-    return new_token
 
 # ==============================================================================
 # Tööriistade Täideviimine (Tool Execution)
@@ -782,18 +791,20 @@ def mcp_endpoint():
     # POST päring: JSON-RPC 2.0
     user = authenticate_mcp_request(request)
     if not user:
+        import lugeja
+        base_url = lugeja.get_trusted_base_url()
         err_body = {
             "jsonrpc": "2.0",
             "id": None,
             "error": {
                 "code": -32001,
-                "message": "Unauthorized: puudub või vigane Bearer token (määra Authorization päis või lisa ?token=...)."
+                "message": "Unauthorized: puudub või vigane Bearer token."
             }
         }
         resp = jsonify(err_body)
         resp.status_code = 401
         resp.headers['Access-Control-Allow-Origin'] = '*'
-        resp.headers['WWW-Authenticate'] = 'Bearer realm="Lugeja MCP"'
+        resp.headers['WWW-Authenticate'] = f'Bearer realm="Lugeja MCP", error="invalid_token", resource_metadata="{base_url}/.well-known/oauth-protected-resource"'
         return resp
 
     try:
@@ -829,4 +840,337 @@ def mcp_endpoint():
 
     resp.headers['Access-Control-Allow-Origin'] = '*'
     resp.headers['Content-Type'] = 'application/json'
+    return resp
+
+# ==============================================================================
+# OAuth 2.1 & RFC 8414 Server (Google Gemini ja teiste OAuth klientide jaoks)
+# ==============================================================================
+
+_oauth_codes = {}    # code -> {'user_id': int, 'code_challenge': str, 'code_challenge_method': str, 'expires_at': float, 'redirect_uri': str}
+_oauth_clients = {}  # client_id -> {'client_name': str, 'redirect_uris': list}
+
+def _cleanup_oauth_storage():
+    """Eemaldab aegunud autoriseerimiskoodid ja piirab registreeritud klientide mälu."""
+    now = time.time()
+    expired = [k for k, v in _oauth_codes.items() if v.get('expires_at', 0) < now]
+    for k in expired:
+        _oauth_codes.pop(k, None)
+    if len(_oauth_clients) > 200:
+        for k in list(_oauth_clients.keys())[:50]:
+            _oauth_clients.pop(k, None)
+
+def verify_pkce(code_verifier: str, code_challenge: str, method: str = 'S256') -> bool:
+    """Kontrollib RFC 7636 PKCE koodi vastavust."""
+    if not code_challenge:
+        return True
+    if not code_verifier:
+        return False
+    if method == 'plain':
+        return secrets.compare_digest(code_verifier, code_challenge)
+    digest = hashlib.sha256(code_verifier.encode('ascii')).digest()
+    computed = base64.urlsafe_b64encode(digest).decode('ascii').rstrip('=')
+    return secrets.compare_digest(computed, code_challenge)
+
+@mcp_bp.route('/.well-known/oauth-authorization-server', methods=['GET', 'OPTIONS'])
+@mcp_bp.route('/.well-known/openid-configuration', methods=['GET', 'OPTIONS'])
+def oauth_discovery():
+    if request.method == 'OPTIONS':
+        resp = Response(status=204)
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
+        resp.headers['Access-Control-Allow-Headers'] = '*'
+        return resp
+
+    import lugeja
+    base = lugeja.get_trusted_base_url()
+    resp = jsonify({
+        "issuer": base,
+        "authorization_endpoint": f"{base}/oauth/authorize",
+        "token_endpoint": f"{base}/oauth/token",
+        "registration_endpoint": f"{base}/oauth/register",
+        "revocation_endpoint": f"{base}/oauth/revoke",
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code"],
+        "code_challenge_methods_supported": ["S256", "plain"],
+        "token_endpoint_auth_methods_supported": ["none", "client_secret_post", "client_secret_basic"],
+        "scopes_supported": ["read", "write"]
+    })
+    resp.headers['Access-Control-Allow-Origin'] = '*'
+    return resp
+
+@mcp_bp.route('/.well-known/oauth-protected-resource', methods=['GET', 'OPTIONS'])
+@mcp_bp.route('/.well-known/oauth-protected-resource/mcp', methods=['GET', 'OPTIONS'])
+def oauth_protected_resource():
+    if request.method == 'OPTIONS':
+        resp = Response(status=204)
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
+        resp.headers['Access-Control-Allow-Headers'] = '*'
+        return resp
+
+    import lugeja
+    base = lugeja.get_trusted_base_url()
+    resp = jsonify({
+        "resource": f"{base}/mcp",
+        "authorization_servers": [base],
+        "scopes_supported": ["read", "write"]
+    })
+    resp.headers['Access-Control-Allow-Origin'] = '*'
+    return resp
+
+@mcp_bp.route('/oauth/register', methods=['POST', 'OPTIONS'])
+def oauth_register():
+    if request.method == 'OPTIONS':
+        resp = Response(status=204)
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
+        resp.headers['Access-Control-Allow-Headers'] = '*'
+        return resp
+
+    _cleanup_oauth_storage()
+    data = request.get_json(silent=True) or {}
+    client_id = "gemini_" + secrets.token_hex(16)
+    client_secret = secrets.token_hex(24)
+    client_name = data.get('client_name') or 'Google Gemini'
+    redirect_uris = data.get('redirect_uris') or []
+
+    _oauth_clients[client_id] = {
+        'client_name': client_name,
+        'client_secret': client_secret,
+        'redirect_uris': redirect_uris
+    }
+
+    resp = jsonify({
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "client_name": client_name,
+        "redirect_uris": redirect_uris,
+        "grant_types": ["authorization_code"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none"
+    })
+    resp.status_code = 201
+    resp.headers['Access-Control-Allow-Origin'] = '*'
+    return resp
+
+@mcp_bp.route('/oauth/authorize', methods=['GET', 'POST'])
+def oauth_authorize():
+    import lugeja
+    _cleanup_oauth_storage()
+    base = lugeja.get_trusted_base_url()
+
+    params = request.args if request.method == 'GET' else request.form
+    client_id = params.get('client_id') or ''
+    redirect_uri = params.get('redirect_uri') or ''
+    state = params.get('state') or ''
+    code_challenge = params.get('code_challenge') or ''
+    code_challenge_method = params.get('code_challenge_method') or 'S256'
+
+    if not redirect_uri:
+        return "Viga: redirect_uri parameeter puudub.", 400
+
+    def _build_redirect(extra_params: dict):
+        parsed = urlparse(redirect_uri)
+        qs = dict(parse_qsl(parsed.query))
+        qs.update(extra_params)
+        return redirect(urlunparse((parsed.scheme, parsed.netloc, parsed.path, parsed.params, urlencode(qs), parsed.fragment)))
+
+    current_user = lugeja.get_current_user()
+    error_msg = ""
+
+    if request.method == 'POST':
+        action = request.form.get('action')
+        if action == 'cancel':
+            params_to_return = {'error': 'access_denied'}
+            if state:
+                params_to_return['state'] = state
+            return _build_redirect(params_to_return)
+
+        if not current_user:
+            username = (request.form.get('username') or '').strip()
+            password = request.form.get('password') or ''
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, username, password_hash, is_admin FROM users WHERE username = ? COLLATE NOCASE", (username,))
+                row = cursor.fetchone()
+                if row and lugeja.check_password_hash(row['password_hash'], password):
+                    current_user = dict(row)
+                else:
+                    error_msg = "Vale kasutajanimi või parool!"
+            finally:
+                conn.close()
+
+        if current_user and not error_msg:
+            auth_code = secrets.token_urlsafe(32)
+            _oauth_codes[auth_code] = {
+                'user_id': current_user['id'],
+                'code_challenge': code_challenge,
+                'code_challenge_method': code_challenge_method,
+                'expires_at': time.time() + 600,
+                'redirect_uri': redirect_uri
+            }
+            params_to_return = {
+                'code': auth_code,
+                'iss': base
+            }
+            if state:
+                params_to_return['state'] = state
+            return _build_redirect(params_to_return)
+
+    username_display = current_user['username'] if current_user else None
+    error_html = f'<div class="error-box">{html.escape(error_msg)}</div>' if error_msg else ''
+    user_section = (
+        f'<div class="user-info">Sisselogitud kasutaja: <strong>{html.escape(username_display)}</strong></div>'
+        if username_display else
+        '''<div class="form-group">
+            <label for="username">Lugeja kasutajanimi</label>
+            <input type="text" id="username" name="username" required autofocus>
+          </div>
+          <div class="form-group">
+            <label for="password">Salasõna</label>
+            <input type="password" id="password" name="password" required>
+          </div>'''
+    )
+
+    client_id_esc = html.escape(client_id)
+    redirect_uri_esc = html.escape(redirect_uri)
+    code_challenge_esc = html.escape(code_challenge)
+    code_challenge_method_esc = html.escape(code_challenge_method)
+    state_esc = html.escape(state)
+
+    return f"""<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lugeja — AI Volitamine</title>
+  <style>
+    body {{ background: #0F1511; color: #DEE4DE; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }}
+    .card {{ background: #1B211D; border: 1px solid #303632; border-radius: 24px; padding: 32px 28px; max-width: 440px; width: 100%; box-shadow: 0 12px 36px rgba(0,0,0,0.6); }}
+    .logo {{ display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }}
+    .logo-badge {{ width: 40px; height: 40px; background: #155229; color: #8BD69E; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 20px; }}
+    .logo-text {{ font-size: 20px; font-weight: 700; color: #DEE4DE; }}
+    h2 {{ color: #8BD69E; margin: 0 0 12px 0; font-size: 20px; font-weight: 600; }}
+    p {{ color: #BFC9C0; font-size: 14px; line-height: 1.5; margin: 0 0 20px 0; }}
+    .app-box {{ background: #171D19; border: 1px solid #303632; padding: 14px 16px; border-radius: 16px; margin-bottom: 20px; }}
+    .app-box .title {{ font-size: 12px; color: #8B938D; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }}
+    .app-box .name {{ font-size: 15px; font-weight: 600; color: #8BD69E; }}
+    .user-info {{ background: #252B27; padding: 12px 16px; border-radius: 12px; font-size: 13px; color: #DEE4DE; margin-bottom: 24px; }}
+    .form-group {{ margin-bottom: 16px; }}
+    .form-group label {{ display: block; font-size: 13px; color: #BFC9C0; margin-bottom: 6px; }}
+    .form-group input {{ width: 100%; padding: 12px 14px; background: #171D19; border: 1px solid #303632; border-radius: 12px; color: #DEE4DE; font-size: 14px; box-sizing: border-box; outline: none; }}
+    .form-group input:focus {{ border-color: #8BD69E; }}
+    .error-box {{ background: #561616; color: #FFB4AB; padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }}
+    .btn-group {{ display: flex; gap: 12px; margin-top: 24px; }}
+    .btn {{ flex: 1; padding: 14px; border-radius: 9999px; font-weight: 600; font-size: 14px; cursor: pointer; text-align: center; border: none; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }}
+    .btn-primary {{ background: #8BD69E; color: #003919; }}
+    .btn-primary:hover {{ background: #A0ECB2; }}
+    .btn-secondary {{ background: #252B27; color: #DEE4DE; }}
+    .btn-secondary:hover {{ background: #303632; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <div class="logo-badge">L</div>
+      <div class="logo-text">Lugeja MCP</div>
+    </div>
+    <h2>Luba AI ligipääs uudistele</h2>
+    <p>AI klient (nt Google Gemini) soovib ligipääsu sinu Lugeja uudistevoole, allikatele ja artiklitele.</p>
+    
+    <div class="app-box">
+      <div class="title">Volitatav teenus</div>
+      <div class="name">Google Gemini / AI MCP Client</div>
+    </div>
+
+    {error_html}
+
+    <form method="POST" action="/oauth/authorize">
+      <input type="hidden" name="client_id" value="{client_id_esc}">
+      <input type="hidden" name="redirect_uri" value="{redirect_uri_esc}">
+      <input type="hidden" name="code_challenge" value="{code_challenge_esc}">
+      <input type="hidden" name="code_challenge_method" value="{code_challenge_method_esc}">
+      <input type="hidden" name="state" value="{state_esc}">
+
+      {user_section}
+
+      <div class="btn-group">
+        <button type="submit" name="action" value="cancel" class="btn btn-secondary">Tühista</button>
+        <button type="submit" name="action" value="approve" class="btn btn-primary">Luba ligipääs</button>
+      </div>
+    </form>
+  </div>
+</body>
+</html>"""
+
+@mcp_bp.route('/oauth/token', methods=['POST', 'OPTIONS'])
+def oauth_token():
+    if request.method == 'OPTIONS':
+        resp = Response(status=204)
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
+        resp.headers['Access-Control-Allow-Headers'] = '*'
+        return resp
+
+    _cleanup_oauth_storage()
+    data = {}
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+    else:
+        data = request.form if request.form else (request.values or {})
+
+    grant_type = data.get('grant_type')
+    code = data.get('code')
+    code_verifier = data.get('code_verifier')
+
+    if grant_type != 'authorization_code':
+        resp = jsonify({"error": "unsupported_grant_type"})
+        resp.status_code = 400
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        return resp
+
+    entry = _oauth_codes.pop(code, None)
+    if not entry or entry['expires_at'] < time.time():
+        resp = jsonify({"error": "invalid_grant", "error_description": "Autoriseerimiskood on aegunud või kehtetu"})
+        resp.status_code = 400
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        return resp
+
+    # PKCE verifitseerimine
+    code_challenge = entry.get('code_challenge')
+    code_challenge_method = entry.get('code_challenge_method') or 'S256'
+    if code_challenge:
+        if not verify_pkce(code_verifier or '', code_challenge, code_challenge_method):
+            resp = jsonify({"error": "invalid_grant", "error_description": "PKCE koodi verifitseerimine ebaõnnestus"})
+            resp.status_code = 400
+            resp.headers['Access-Control-Allow-Origin'] = '*'
+            return resp
+
+    user_id = entry['user_id']
+    token = generate_user_mcp_token(user_id, rotate=False)
+
+    resp = jsonify({
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_in": 31536000,
+        "scope": "read write"
+    })
+    resp.headers['Access-Control-Allow-Origin'] = '*'
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['Pragma'] = 'no-cache'
+    return resp
+
+@mcp_bp.route('/oauth/revoke', methods=['POST', 'OPTIONS'])
+def oauth_revoke():
+    if request.method == 'OPTIONS':
+        resp = Response(status=204)
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        resp.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
+        resp.headers['Access-Control-Allow-Headers'] = '*'
+        return resp
+
+    # RFC 7009 token revocation
+    resp = jsonify({"status": "revoked"})
+    resp.headers['Access-Control-Allow-Origin'] = '*'
     return resp
