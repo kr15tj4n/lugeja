@@ -968,29 +968,13 @@ def mcp_endpoint():
         resp.headers['Access-Control-Max-Age'] = '86400'
         return resp
 
-    # GET päring: teenuse staatus ja info
-    if request.method == 'GET':
-        info = {
-            "status": "ok",
-            "service": "Lugeja MCP Server",
-            "transport": "streamable-http",
-            "protocolVersion": MCP_PROTOCOL_VERSION,
-            "supportedVersions": SUPPORTED_VERSIONS,
-            "endpoints": {
-                "mcp": "/mcp"
-            },
-            "tools_count": len(TOOLS),
-            "auth": "Bearer token nõutud (Authorization: Bearer <MCP_API_KEY>)"
-        }
-        resp = jsonify(info)
-        resp.headers['Access-Control-Allow-Origin'] = '*'
-        return resp
-
-    # POST päring: JSON-RPC 2.0
+    # MCP autentimise kontroll
     user = authenticate_mcp_request(request)
     if not user:
         import lugeja
         base_url = lugeja.get_trusted_base_url()
+        has_auth = bool(request.headers.get('Authorization') or request.args.get('token') or request.args.get('key'))
+        err_part = 'error="invalid_token", ' if has_auth else ''
         err_body = {
             "jsonrpc": "2.0",
             "id": None,
@@ -1002,8 +986,28 @@ def mcp_endpoint():
         resp = jsonify(err_body)
         resp.status_code = 401
         resp.headers['Access-Control-Allow-Origin'] = '*'
-        resp.headers['WWW-Authenticate'] = f'Bearer realm="Lugeja MCP", error="invalid_token", resource_metadata="{base_url}/.well-known/oauth-protected-resource"'
+        resp.headers['WWW-Authenticate'] = f'Bearer realm="Lugeja MCP", {err_part}resource_metadata="{base_url}/.well-known/oauth-protected-resource", scope="read write"'
         return resp
+
+    # GET päring autentitud kasutajale: teenuse staatus ja info
+    if request.method == 'GET':
+        info = {
+            "status": "ok",
+            "service": "Lugeja MCP Server",
+            "transport": "streamable-http",
+            "protocolVersion": MCP_PROTOCOL_VERSION,
+            "supportedVersions": SUPPORTED_VERSIONS,
+            "endpoints": {
+                "mcp": "/mcp"
+            },
+            "tools_count": len(TOOLS),
+            "auth": "Authenticated"
+        }
+        resp = jsonify(info)
+        resp.headers['Access-Control-Allow-Origin'] = '*'
+        return resp
+
+    # POST päring: JSON-RPC 2.0
 
     try:
         req_json = request.get_json(force=True, silent=True)

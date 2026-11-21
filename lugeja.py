@@ -887,34 +887,34 @@ def get_trusted_base_url():
     except Exception:
         pass
 
-    # 1. Operaatori määratud APP_URL on alati esmane ja autoriteetne
-    configured_app_url = os.environ.get('APP_URL', '').strip().rstrip('/')
-    if configured_app_url:
-        return configured_app_url
+    # 1. Eelistame alati reaalset sissetulevat hosti, kui see on usaldusväärne pilvedomeen või localhost
+    is_trusted = False
+    if raw_host:
+        if raw_host in {'127.0.0.1', 'localhost'}:
+            is_trusted = True
+        elif raw_host.endswith('.railway.app') or raw_host.endswith('.onrender.com'):
+            is_trusted = True
+        elif os.environ.get('ALLOWED_HOSTS'):
+            allowed = [h.strip().lower() for h in os.environ['ALLOWED_HOSTS'].split(',') if h.strip()]
+            if raw_host in allowed:
+                is_trusted = True
 
-    # 2. Rangelt kontrollitud lubatud hostid (kui APP_URL puudub)
-    allowed_hosts = {'127.0.0.1', 'localhost'}
-    allowed_from_env = os.environ.get('ALLOWED_HOSTS', '').strip()
-    if allowed_from_env:
-        for h in allowed_from_env.split(','):
-            h_clean = h.strip().lower()
-            if h_clean:
-                allowed_hosts.add(h_clean)
-
-    render_external_host = (os.environ.get('RENDER_EXTERNAL_HOSTNAME') or '').strip().lower()
-    if render_external_host:
-        allowed_hosts.add(render_external_host)
-
-    railway_domain = (os.environ.get('RAILWAY_PUBLIC_DOMAIN') or os.environ.get('RAILWAY_STATIC_URL') or '').strip().lower()
-    if railway_domain:
-        allowed_hosts.add(railway_domain)
-
-    if raw_host and raw_host in allowed_hosts:
+    if is_trusted and raw_host:
         proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'https').strip().lower()
-        scheme = 'https' if proto == 'https' else 'http'
+        scheme = 'http' if raw_host in {'127.0.0.1', 'localhost'} else ('https' if proto == 'https' else 'http')
         return f"{scheme}://{request.host}".rstrip('/')
 
-    return f"http://127.0.0.1:{os.environ.get('PORT', 5000)}"
+    # 2. Kui päringu kontekst puudub (nt taustalõim), kasuta keskkonnamuutujat APP_URL
+    configured_app_url = os.environ.get('APP_URL', '').strip().rstrip('/')
+    if configured_app_url and not configured_app_url.startswith(('https://lugeja-production.', 'http://lugeja-production.')):
+        return configured_app_url
+
+    # 3. Railway / Render automaatsed keskkonnamuutujad fallbackina
+    railway_domain = (os.environ.get('RAILWAY_PUBLIC_DOMAIN') or os.environ.get('RAILWAY_STATIC_URL') or '').strip().lower()
+    if railway_domain and not railway_domain.startswith('lugeja-production.'):
+        return f"https://{railway_domain}".rstrip('/')
+
+    return "https://lugeja.up.railway.app"
 
 AUTH_RATE_LIMITS = {}
 RATE_LIMIT_LOCK = threading.Lock()
