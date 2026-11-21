@@ -202,7 +202,7 @@ TOOLS = [
         },
         "annotations": {
             "title": "Artiklite märkimine loetuks",
-            "readOnlyHint": False,
+            "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
             "openWorldHint": False
@@ -223,7 +223,7 @@ TOOLS = [
         },
         "annotations": {
             "title": "Artikli salvestamine Loe hiljem nimekirja",
-            "readOnlyHint": False,
+            "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
             "openWorldHint": False
@@ -597,24 +597,45 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             if not valid_ids:
                 return "Kehtivaid artiklite ID-sid ei edastatud.", True
 
+            valid_ids = valid_ids[:500]
+
             conn = lugeja.get_db_connection()
             try:
                 cursor = conn.cursor()
                 placeholders = ','.join(['?'] * len(valid_ids))
+
+                # Leiame seotud allikad enne uuendamist kärpimise jaoks (AGENTS.md: max 25 loetud lugu allika kohta)
+                cursor.execute(f"""
+                    SELECT DISTINCT source_id FROM articles
+                    WHERE id IN ({placeholders})
+                      AND is_read = 0
+                      AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+                """, valid_ids + [user_id])
+                source_rows = cursor.fetchall()
+                affected_source_ids = [
+                    r['source_id'] if isinstance(r, dict) or hasattr(r, '__getitem__') else r[0]
+                    for r in source_rows
+                ]
+
                 sql = f"""
                     UPDATE articles
                     SET is_read = 1
                     WHERE id IN ({placeholders})
+                      AND is_read = 0
                       AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
                 """
                 cursor.execute(sql, valid_ids + [user_id])
                 affected = cursor.rowcount if (hasattr(cursor, 'rowcount') and cursor.rowcount != -1) else len(valid_ids)
+
+                for s_id in affected_source_ids:
+                    lugeja.prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+
                 conn.commit()
             finally:
                 conn.close()
 
             if affected == 0:
-                return "Ühtegi artiklit ei märgitud loetuks (kontrolli, kas artiklite ID-d kuuluvad sulle).", False
+                return "Ühtegi artiklit ei märgitud loetuks (kontrolli, kas artiklite ID-d kuuluvad sulle või olid juba loetud).", False
             return f"Edukalt märgitud loetuks {affected} artiklit.", False
 
         elif tool_name == "save_read_later":
@@ -761,8 +782,8 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
     method = data.get('method')
     params = data.get('params') or {}
 
-    # Teavitused (Notifications) ei oota vastust
-    if method == "notifications/initialized":
+    # Teavitused (Notifications) ei oota JSON-RPC standardi kohaselt kunagi vastust
+    if (method and method.startswith("notifications/")) or (req_id is None and method):
         return None
 
     if not method:
@@ -793,7 +814,8 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
                 },
                 "instructions": (
                     "Lugeja on personaalne uudiste koondaja. Kasuta tööriistu kasutaja lugemata uudiste pärimiseks, "
-                    "otsinguks, artiklite täisteksti kraapimiseks ning loetuks või hiljem lugemiseks märkimiseks."
+                    "otsinguks ja artiklite täisteksti kraapimiseks. Ära kunagi kasuta tööriistu mark_as_read ega "
+                    "save_read_later automaatselt, välja arvatud juhul, kui kasutaja seda otseselt ja selgesõnaliselt palub."
                 )
             }
         }
@@ -1197,11 +1219,17 @@ def oauth_authorize():
     if parsed_redirect.fragment:
         return "Viga: redirect_uri ei tohi sisaldada fragmenti (#).", 400
 
+    cb_host = (parsed_redirect.hostname or '').lower()
+    is_google_cb = cb_host in ('localhost', '127.0.0.1') or cb_host.endswith('.google.com') or cb_host == 'google.com'
+
     with _oauth_lock:
         registered_client = _oauth_clients.get(client_id)
         if not registered_client:
             # Dünaamiliselt registreerime kliendi (nt Google Gemini, Claude vms avalik PKCE klient)
-            app_title = "Google Gemini" if ('gemini' in client_id.lower() or 'google' in client_id.lower()) else "AI MCP Klient"
+            if ('gemini' in client_id.lower() or 'google' in client_id.lower()) and is_google_cb:
+                app_title = "Google Gemini"
+            else:
+                app_title = f"AI MCP Klient ({cb_host})" if cb_host else "AI MCP Klient"
             registered_client = {
                 'client_name': app_title,
                 'client_secret': '',
@@ -1211,7 +1239,7 @@ def oauth_authorize():
         else:
             allowed_redirects = registered_client.get('redirect_uris') or []
             if allowed_redirects and redirect_uri not in allowed_redirects:
-                if 'google' in client_id.lower() or 'gemini' in client_id.lower():
+                if ('google' in client_id.lower() or 'gemini' in client_id.lower()) and is_google_cb:
                     allowed_redirects.append(redirect_uri)
                     registered_client['redirect_uris'] = allowed_redirects
                 else:
@@ -1341,6 +1369,7 @@ def oauth_authorize():
     <div class="app-box">
       <div class="title">Volitatav teenus</div>
       <div class="name">{app_name_esc}</div>
+      <div class="subtitle" style="font-size: 12px; color: #8B938D; margin-top: 6px; word-break: break-all;">Tagasisuunamise aadress: <code style="color: #DEE4DE;">{redirect_uri_esc}</code></div>
     </div>
 
     {error_html}

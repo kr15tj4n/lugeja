@@ -953,7 +953,7 @@ def get_client_ip():
         if forwarded:
             parts = [p.strip() for p in forwarded.split(',') if p.strip()]
             if parts:
-                return parts[-1]
+                return parts[0]
 
     # 3. Otseühendus (turvaline vaikeväärtus ilma võltsitavate päisteta)
     return request.remote_addr or '127.0.0.1'
