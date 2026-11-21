@@ -1102,9 +1102,12 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
         # Laeme teadaolevalt kustutatud artiklid, et vältida nende uuesti lisamist RSS uuendamisel
         deleted_urls = set()
         try:
-            cursor.execute("SELECT source_id, url FROM deleted_articles")
-            for dr in cursor.fetchall():
-                deleted_urls.add((dr[0], dr[1]))
+            source_ids = [int(s['id']) for s in sources]
+            if source_ids:
+                placeholders = ','.join(['?'] * len(source_ids))
+                cursor.execute(f"SELECT source_id, url FROM deleted_articles WHERE source_id IN ({placeholders})", source_ids)
+                for dr in cursor.fetchall():
+                    deleted_urls.add((dr[0], dr[1]))
         except Exception:
             pass
 
@@ -2703,8 +2706,8 @@ def toggle_read_later(current_user, article_id):
     else:
         new_val = 0 if current_val else 1
 
-    # Kui uudis eemaldatakse spetsiifiliselt "Loe hiljem" vaates, kustutatakse see andmebaasist
-    should_delete = bool(data.get('delete_article', False))
+    # Kui uudiselt eemaldatakse märge "Loe hiljem", kustutatakse see andmebaasist ja salvestatakse URL tabelisse deleted_articles
+    should_delete = bool(current_val and new_val == 0)
 
     if should_delete:
         try:
@@ -2714,7 +2717,7 @@ def toggle_read_later(current_user, article_id):
         cursor.execute("DELETE FROM articles WHERE id = ?", (article_id,))
         conn.commit()
     else:
-        cursor.execute("UPDATE articles SET is_read_later = ? WHERE id = ?", (new_val, article_id))
+        cursor.execute("UPDATE articles SET is_read_later = 1 WHERE id = ?", (article_id,))
         conn.commit()
 
     cursor.execute("""

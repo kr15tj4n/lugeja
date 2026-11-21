@@ -14,7 +14,7 @@
   * **Kahetasandiline Unicode-kindel märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise.
   * **Deterministlik ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
   * **Range turvalisus ja mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
-  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis võimaldab AI agentidel (nt Google Gemini, Claude, Cursor, Antigravity) JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni abil lugeda uudisvoogu, otsida artikleid, ekstraktida puhast täisteksti ja märkida lugusid loetuks.
+  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis võimaldab AI agentidel (nt Google Gemini, Claude, Cursor, Antigravity) JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni abil lugeda uudisvoogu, otsida artikleid, ekstraktida puhast täisteksti, märkida lugusid loetuks ning hallata 'Loe hiljem' nimekirja (salvestada ja kustutada).
 
 ---
 
@@ -144,7 +144,7 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Mobiilimenüü kerimislukk:** Kui allikate külgriba on mobiilivaates avatud, on taustal olev uudistevoog ja dokumendi keha liikumatu (`position: fixed`, `overflow: hidden`, `overscroll-behavior: contain`), tagades, et menüüd sirvides taustaleht kaasa ei liigu.
 * **Mobiilijaluse sujuv peitmine allikate avamisel:** Kui allikate menüü (külgriba sahtel) mobiilis avatakse, libiseb jaluse menüüriba (`.top-bar`) sujuvalt ekraani alla peitu (`translateY(...)`), tagades täieliku fookuse allikate nimekirjale. Allikate menüü sulgumisel libiseb jalus automaatselt tagasi vaatesse.
 * **Allikapõhine loetuks märkimine ja varasemad uudised:** Üldine nupp „Märgi kõik kuvatavad lood loetuks“ ja üldine nupp „Vaadatud“ on eemaldatud peamenüüst. Nupud „Kuva varasemad“ (`.btn-group-toggle-read`) ja „Märgi loetuks“ (`.btn-group-mark-read`) asuvad kõrvuti iga andmeallika päises. Iga andmeallika kohta hoitakse andmebaasis alles maksimaalselt 25 viimati loetud uudist (lugemata uudiseid kuni 500; hiljem lugemiseks salvestatud artiklid ei kustu kunagi). Kärbitud artiklite URL-id lisatakse tabelisse `deleted_articles`, vältides nende uuesti tõmbamist RSS-voost.
-* **„Loe hiljem“ vaate erireeglid:** „Loe hiljem“ nimekirjas kuvatakse salvestatud artiklid alati puhtalt nagu tavalised lugemata uudised ilma loetud staatuse ega tuhmumiseta. Selles vaates ei kuvata allika päises ega lugude kõrval nuppu „Märgi loetuks“ ega „Kuva varasemad“ ning artiklite avamisel või kerimisel ei arvestata ega muudeta loetud staatust. Tühja loendi korral ei kuvata abiteksti. Kui artikkel eemaldatakse „Loe hiljem“ vaates hiljem lugemisest (järjehoidja nupule vajutades), hajutatakse ja tõmmatakse kaardi kõrgus sujuvalt kokku (`.is-removing`, `opacity` ja `max-height` animatsioon) ning kustutatakse uudis andmebaasist lõplikult (`DELETE FROM articles`) ja selle URL salvestatakse tabelisse `deleted_articles`, et välistada loo uuesti lisandumist RSS uuendamisel (tavalises peavoos järjehoidja muutmisel artiklit ei kustutata).
+* **„Loe hiljem“ reeglid ja kustutamine:** „Loe hiljem“ nimekirjas kuvatakse salvestatud artiklid alati puhtalt nagu tavalised lugemata uudised ilma loetud staatuse ega tuhmumiseta. Selles vaates ei kuvata allika päises ega lugude kõrval nuppu „Märgi loetuks“ ega „Kuva varasemad“ ning artiklite avamisel või kerimisel ei arvestata ega muudeta loetud staatust. Tühja loendi korral ei kuvata abiteksti. Kui artikkel eemaldatakse hiljem lugemisest (järjehoidja nupule vajutades veebiliideses või MCP serveri `remove_read_later` kaudu), hajutatakse ja tõmmatakse kaardi kõrgus sujuvalt kokku (`.is-removing`, `opacity` ja `max-height` animatsioon), kustutatakse uudis andmebaasist lõplikult (`DELETE FROM articles`) ja selle URL salvestatakse tabelisse `deleted_articles`, et välistada loo uuesti lisandumist RSS uuendamisel. Veebiliides ja MCP server käituvad identselt: hiljem lugemise märke eemaldamine kustutab artikli andmebaasist.
 * **Tühja oleku kompaktne polster ja sisu:** Kui uudisvoog on tühi (nii „Kõik allikad“ vaates kui ka üksiku allika või kategooria vaates, kus lugemata uudiseid pole), kuvatakse teade „Kõik loetud“ koos RSS ikooniga (allikavaates ei kuvata eraldi nuppu „Kuva vaadatud lood“). Konteinerile rakendatakse klass `.has-empty-state` ning CSS selektor `.feed-container:not(:has(.article-item)):has(.source-empty-state)`, mis eemaldab uudisvoo lõpuni kerimiseks mõeldud 100vh alaserva polstri (`padding-bottom`), tagades, et sisu mahub täielikult ekraanile ning ebavajalikku kerimisriba ega lehe tühjusesse kerimist ei teki.
 * **Sujuv Marquee:** Kui allika nimi külgribal ei mahu kasti, kerib tekst sujuvalt edasi-tagasi ilma *layout thrashing*uta (mõõdetakse otse `scrollWidth` väärtust ilma stiilide sünkroonse ümberlülitamiseta).
 
@@ -344,7 +344,7 @@ erDiagram
 | `GET` | `/api/articles` | Tagastab artiklid (`source_id`, `category_id`, `include_read=0\|1`, `read_later=0\|1`). |
 | `POST` | `/api/articles/<id>/open` | Märgib artikli loetuks artiklilingil klikkimisel. |
 | `POST` | `/api/articles/<id>/read` | Märgib üksiku artikli loetuks või lugemata olekusse (`{ is_read: true\|false }`). |
-| `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false, delete_article: true\|false }`). Kui `delete_article: true` (kasutusel „Loe hiljem“ vaates), kustutatakse artikkel andmebaasist ja salvestatakse tabelisse `deleted_articles`. |
+| `POST` | `/api/articles/<id>/read-later` | Lülitab artikli "Loe hiljem" staatust (`{ is_read_later: true\|false }`). Märke eemaldamisel (`is_read_later: false`) kustutatakse artikkel andmebaasist ja salvestatakse URL tabelisse `deleted_articles`. |
 | `POST` | `/api/articles/read-batch` | Märgib artiklite massiivi loetuks (kasutusel kerimisel, max 500 ID-d). |
 | `POST` | `/api/articles/read-all` | Märgib kindla allika või kategooria artiklid loetuks (`?source_id=<id>` või `?category_id=<id>`). |
 | `POST` | `/api/refresh` | Käivitab väliste allikate kraapimise taustalõimes (päisenupust või kiirklahviga `r`). |
@@ -378,8 +378,9 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
 4. **`get_read_later`**: Tagastab kasutaja "Loe hiljem" nimekirja kuuluvad artiklid (`limit`, `readOnlyHint: true`).
 5. **`mark_as_read`**: Märgib artiklite massiivi loetuks (`article_ids: [id1, id2, ...]`, `readOnlyHint: false`).
 6. **`save_read_later`**: Lisab artikli kasutaja "Loe hiljem" nimekirja (`article_id`, `readOnlyHint: false`).
-7. **`list_sources`**: Tagastab tellitud uudisallikad, nende kategooriad ja lugemata uudiste arvud (`category`, `readOnlyHint: true`).
-8. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise (`readOnlyHint: false`).
+7. **`remove_read_later`**: Eemaldab artikli kasutaja "Loe hiljem" nimekirjast ja kustutab selle andmebaasist (`article_id`, valikuline `article_ids`, `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: true`). URL salvestatakse tabelisse `deleted_articles`.
+8. **`list_sources`**: Tagastab tellitud uudisallikad, nende kategooriad ja lugemata uudiste arvud (`category`, `readOnlyHint: true`).
+9. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise (`readOnlyHint: false`).
 
 #### MCP Ressursid ja Valmispromptid
 * **Ressursid**: `lugeja://feed/unread` (lugemata uudised), `lugeja://feed/read-later` (hiljem lugemiseks), `lugeja://sources` (allikad).
@@ -447,7 +448,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 4. **Model Context Protocol (MCP) Server (`mcp_server.py`):**
    - Loo Streamable HTTP JSON-RPC 2.0 otspunkt (`/mcp`, toetatud protokollid `2025-03-26` ja `2024-11-05`).
    - Implementeeri Bearer tokeni autentimine (`MCP_API_KEY` keskkonnamuutuja ja `users.api_token` andmebaasist).
-   - Implementeeri MCP tööriistad (`get_unread_news`, `search_news`, `read_article_fulltext`, `get_read_later`, `mark_as_read`, `save_read_later`, `list_sources`, `refresh_feeds`).
+   - Implementeeri MCP tööriistad (`get_unread_news`, `search_news`, `read_article_fulltext`, `get_read_later`, `mark_as_read`, `save_read_later`, `remove_read_later`, `list_sources`, `refresh_feeds`).
    - Implementeeri ressursid (`lugeja://...`) ja valmispromptid (`daily_briefing`, `topic_digest`).
 5. **Kasutajaliides (Frontend):**
    - Loo `templates/index.html` Jinja2 mall semantilise struktuuri, modaalakende ja ligipääsetavusega.

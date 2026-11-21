@@ -1815,8 +1815,15 @@ document.addEventListener('DOMContentLoaded', () => {
       artObj.is_read_later = newStatus ? 1 : 0;
     }
 
-    // Kui oleme "Loe hiljem" vaates ja kasutaja eemaldab artikli hiljem lugemisest
-    if (isReadLaterView && !newStatus) {
+    // Kui kasutaja eemaldab artikli hiljem lugemisest, kustub see andmebaasist ja eemaldatakse vaatest
+    if (!newStatus) {
+      if (typeof articleObserver !== 'undefined' && articleObserver) {
+        articleObserver.unobserve(element);
+      }
+      if (typeof readQueue !== 'undefined' && readQueue) {
+        readQueue.delete(numId);
+      }
+
       const currentHeight = element.offsetHeight;
       element.style.maxHeight = `${currentHeight}px`;
       // Sundreflow sujuvaks kokkutõmbumise animatsiooniks
@@ -1849,10 +1856,13 @@ document.addEventListener('DOMContentLoaded', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          is_read_later: newStatus ? 1 : 0,
-          delete_article: isReadLaterView && !newStatus
+          is_read_later: newStatus ? 1 : 0
         })
       });
+      if (!res.ok) {
+        showToast('Artikli eemaldamine ebaõnnestus', 'error');
+        return;
+      }
       const data = await res.json();
       if (data.read_later_count !== undefined) {
         updateReadLaterBadge(data.read_later_count);
@@ -1862,6 +1872,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } catch (err) {
       console.warn('Viga hiljem lugemiseks märkimisel:', err);
+      showToast('Võrguviga hiljem lugemiseks märkimisel', 'error');
     }
   }
 

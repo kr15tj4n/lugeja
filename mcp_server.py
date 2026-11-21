@@ -230,6 +230,31 @@ TOOLS = [
         }
     },
     {
+        "name": "remove_read_later",
+        "description": "Eemaldab artikli kasutaja 'Loe hiljem' nimekirjast ja kustutab selle andmebaasist.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "article_id": {
+                    "type": "integer",
+                    "description": "Artikli ID, mida hiljem lugemise nimekirjast eemaldada (kustutab artikli andmebaasist)."
+                },
+                "article_ids": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "Valikuline mitme artikli ID-de nimekiri, mida korraga eemaldada ja kustutada."
+                }
+            }
+        },
+        "annotations": {
+            "title": "Artikli eemaldamine Loe hiljem nimekirjast ja kustutamine",
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
         "name": "list_sources",
         "description": "Tagastab kasutaja tellitud allikad, kategooriad ja lugemata uudiste arvud.",
         "inputSchema": {
@@ -613,6 +638,68 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             if affected == 0:
                 return f"Artiklit ID-ga {article_id} ei leitud sinu allikate hulgast.", True
             return f"Artikkel ID {article_id} lisatud 'Loe hiljem' nimekirja.", False
+
+        elif tool_name == "remove_read_later":
+            article_id = args.get('article_id')
+            article_ids = args.get('article_ids')
+
+            target_ids = []
+            if article_id is not None:
+                try:
+                    target_ids.append(int(article_id))
+                except (ValueError, TypeError):
+                    pass
+            if isinstance(article_ids, list):
+                for i in article_ids:
+                    try:
+                        target_ids.append(int(i))
+                    except (ValueError, TypeError):
+                        pass
+            target_ids = [tid for tid in dict.fromkeys(target_ids) if tid > 0][:100]
+
+            if not target_ids:
+                return "Viga: 'article_id' või 'article_ids' on kohustuslik.", True
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                placeholders = ','.join(['?'] * len(target_ids))
+                cursor.execute(f"""
+                    SELECT a.id, a.source_id, a.url, a.title
+                    FROM articles a
+                    JOIN sources s ON a.source_id = s.id
+                    WHERE a.id IN ({placeholders}) AND s.user_id = ? AND a.is_read_later = 1
+                """, target_ids + [user_id])
+                rows = cursor.fetchall()
+
+                if not rows:
+                    if len(target_ids) == 1:
+                        return f"Artiklit ID-ga {target_ids[0]} ei leitud sinu 'Loe hiljem' nimekirjast.", True
+                    return "Ühtegi antud ID-dega artiklit ei leitud sinu 'Loe hiljem' nimekirjast.", True
+
+                found_ids = [r['id'] for r in rows]
+                found_placeholders = ','.join(['?'] * len(found_ids))
+
+                # Artiklid kustutatakse andmebaasist ja nende URL-id salvestatakse tabelisse deleted_articles
+                cursor.execute(f"""
+                    INSERT OR IGNORE INTO deleted_articles (source_id, url)
+                    SELECT source_id, url FROM articles
+                    WHERE id IN ({found_placeholders})
+                """, found_ids)
+                cursor.execute(f"DELETE FROM articles WHERE id IN ({found_placeholders})", found_ids)
+
+                conn.commit()
+            finally:
+                conn.close()
+
+            if len(found_ids) == 1 and len(target_ids) == 1:
+                return f"Artikkel ID {found_ids[0]} edukalt eemaldatud (kustutatud) 'Loe hiljem' nimekirjast.", False
+
+            msg = f"Edukalt eemaldatud (kustutatud) 'Loe hiljem' nimekirjast {len(found_ids)} artiklit."
+            missing_ids = [tid for tid in target_ids if tid not in found_ids]
+            if missing_ids:
+                msg += f" (Vahele jäetud puuduvad või mittesobivad ID-d: {missing_ids})"
+            return msg, False
 
         elif tool_name == "list_sources":
             category = args.get('category')

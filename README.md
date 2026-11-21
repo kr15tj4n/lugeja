@@ -13,7 +13,7 @@ Kiire, kaasaegne ja minimalistlik tumeda teemaga veebirakendus ning Progressive 
 - **Pealkirjade filter**: Soovimatute teemade ja märksõnade automaatne peitmine uudisvoost.
 - **"Loe kohe", "Loe hiljem" ja allikad**: Kiire ligipääs lugemata ja salvestatud lugudele koos loenduritega, teemapõhised kategooriad ja allikapõhine haldus.
 - **OPML 2.0 import ja eksport**: Lihtne tellimuste varundamine ja üleviimine teistest uudiselugejatest.
-- **AI ja MCP tugi**: Sisseehitatud pilvepõhine Model Context Protocol (Streamable HTTP) server koos OAuth 2.1 toega tehisintellekti agentidele (Google Gemini, Claude, Cursor, Antigravity) uudiste lugemiseks ja analüüsiks.
+- **AI ja MCP tugi**: Sisseehitatud pilvepõhine Model Context Protocol (Streamable HTTP) server koos OAuth 2.1 toega tehisintellekti agentidele (Google Gemini, Claude, Cursor, Antigravity) uudiste lugemiseks, analüüsiks ja "Loe hiljem" nimekirja halduseks.
 
 ---
 
