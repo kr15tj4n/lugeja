@@ -14,7 +14,7 @@ import html
 import threading
 import traceback
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse, unquote
-from flask import Blueprint, request, jsonify, Response, redirect
+from flask import Blueprint, request, jsonify, Response, redirect, session
 import parser
 
 mcp_bp = Blueprint('mcp', __name__)
@@ -1166,11 +1166,17 @@ def oauth_authorize():
     base = lugeja.get_trusted_base_url()
 
     params = request.args if request.method == 'GET' else request.form
-    client_id = params.get('client_id') or ''
-    redirect_uri = params.get('redirect_uri') or ''
+    client_id = (params.get('client_id') or '').strip()
+    redirect_uri = (params.get('redirect_uri') or '').strip()
     state = params.get('state') or ''
     code_challenge = params.get('code_challenge') or ''
     code_challenge_method = params.get('code_challenge_method') or 'S256'
+
+    if not client_id:
+        return "Viga: client_id parameeter puudub.", 400
+
+    if len(client_id) > 256 or any(c in client_id for c in '\r\n\0'):
+        return "Viga: vigane client_id parameeter.", 400
 
     if not redirect_uri:
         return "Viga: redirect_uri parameeter puudub.", 400
@@ -1185,17 +1191,31 @@ def oauth_authorize():
     if parsed_redirect.scheme not in ('http', 'https') or not parsed_redirect.netloc:
         return "Viga: vigane redirect_uri protokoll või domeen.", 400
 
+    if parsed_redirect.scheme == 'http' and parsed_redirect.hostname not in ('localhost', '127.0.0.1'):
+        return "Viga: väline redirect_uri peab kasutama HTTPS protokolli.", 400
+
+    if parsed_redirect.fragment:
+        return "Viga: redirect_uri ei tohi sisaldada fragmenti (#).", 400
+
     with _oauth_lock:
         registered_client = _oauth_clients.get(client_id)
-    if not registered_client:
-        if parsed_redirect.hostname in ('localhost', '127.0.0.1'):
-            pass
+        if not registered_client:
+            # Dünaamiliselt registreerime kliendi (nt Google Gemini, Claude vms avalik PKCE klient)
+            app_title = "Google Gemini" if ('gemini' in client_id.lower() or 'google' in client_id.lower()) else "AI MCP Klient"
+            registered_client = {
+                'client_name': app_title,
+                'client_secret': '',
+                'redirect_uris': [redirect_uri]
+            }
+            _oauth_clients[client_id] = registered_client
         else:
-            return "Viga: tundmatu või registreerimata client_id.", 400
-    else:
-        allowed_redirects = registered_client.get('redirect_uris') or []
-        if allowed_redirects and redirect_uri not in allowed_redirects:
-            return "Viga: redirect_uri ei kattu registreeritud aadressiga.", 400
+            allowed_redirects = registered_client.get('redirect_uris') or []
+            if allowed_redirects and redirect_uri not in allowed_redirects:
+                if 'google' in client_id.lower() or 'gemini' in client_id.lower():
+                    allowed_redirects.append(redirect_uri)
+                    registered_client['redirect_uris'] = allowed_redirects
+                else:
+                    return "Viga: redirect_uri ei kattu registreeritud aadressiga.", 400
 
     def _build_redirect(extra_params: dict):
         parsed = urlparse(redirect_uri)
@@ -1229,6 +1249,8 @@ def oauth_authorize():
                 row = cursor.fetchone()
                 if row and lugeja.check_password_hash(row['password_hash'], password):
                     current_user = dict(row)
+                    session['user_id'] = current_user['id']
+                    session.permanent = True
                 else:
                     error_msg = "Vale kasutajanimi või parool!"
             finally:
@@ -1239,6 +1261,7 @@ def oauth_authorize():
             with _oauth_lock:
                 _oauth_codes[auth_code] = {
                     'user_id': current_user['id'],
+                    'client_id': client_id,
                     'code_challenge': code_challenge,
                     'code_challenge_method': code_challenge_method,
                     'expires_at': time.time() + 600,
@@ -1272,6 +1295,8 @@ def oauth_authorize():
     code_challenge_esc = html.escape(code_challenge)
     code_challenge_method_esc = html.escape(code_challenge_method)
     state_esc = html.escape(state)
+    app_display_name = (registered_client.get('client_name') if registered_client else None) or "Google Gemini / AI MCP Klient"
+    app_name_esc = html.escape(app_display_name)
 
     return f"""<!DOCTYPE html>
 <html lang="et">
@@ -1315,7 +1340,7 @@ def oauth_authorize():
     
     <div class="app-box">
       <div class="title">Volitatav teenus</div>
-      <div class="name">Google Gemini / AI MCP Client</div>
+      <div class="name">{app_name_esc}</div>
     </div>
 
     {error_html}
@@ -1404,7 +1429,9 @@ def authenticate_client_credentials(client_id: str, client_secret: str):
                 if clean_cid.startswith('lugeja_'):
                     clean_cid = clean_cid[7:]
                 allowed_cids = {'lugeja', 'lugeja-gemini', 'gemini', 'lugeja-mcp', '', user_dict['username'].lower()}
-                if clean_cid not in allowed_cids:
+                with _oauth_lock:
+                    in_oauth = client_id in _oauth_clients or clean_cid in _oauth_clients
+                if clean_cid not in allowed_cids and not clean_cid.startswith('gemini') and not clean_cid.startswith('google') and not in_oauth:
                     return None
             return user_dict
     except Exception:
@@ -1424,7 +1451,21 @@ def oauth_token():
         return resp
 
     _cleanup_oauth_storage()
-    data = req_data = request.get_json(silent=True) if request.is_json else (request.form or {})
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+    else:
+        data = dict(request.form or {})
+        if not data and request.values:
+            data = dict(request.values)
+        if not data and request.data:
+            try:
+                import json
+                data = json.loads(request.data.decode('utf-8'))
+            except Exception:
+                try:
+                    data = dict(parse_qsl(request.data.decode('utf-8')))
+                except Exception:
+                    pass
 
     grant_type = data.get('grant_type')
     if not grant_type:
@@ -1486,6 +1527,13 @@ def oauth_token():
                 resp.status_code = 400
                 resp.headers['Access-Control-Allow-Origin'] = '*'
                 return resp
+
+        req_client_id = data.get('client_id')
+        if req_client_id and entry.get('client_id') and req_client_id != entry['client_id']:
+            resp = jsonify({"error": "invalid_grant", "error_description": "client_id ei kattu autoriseerimiskoodiga"})
+            resp.status_code = 400
+            resp.headers['Access-Control-Allow-Origin'] = '*'
+            return resp
 
         # PKCE verifitseerimine (OAuth 2.1 standardi kohaselt kohustuslik)
         code_challenge = entry.get('code_challenge')

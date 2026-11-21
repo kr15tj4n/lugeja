@@ -400,8 +400,8 @@ Kõik need väärtused koos mugavate kopeerimisnuppudega on kuvatud otse Lugeja 
 
 ##### 2. Google Gemini Brauseripõhine Volitus (OAuth 2.1 + PKCE)
 Kui klient toetab interaktiivset brauseri autoriseerimist, avastatakse serveri aadress `/.well-known/oauth-authorization-server` kaudu:
-1. Gemini suunab kasutaja aadressile `/oauth/authorize?client_id=...&redirect_uri=...&code_challenge=...&code_challenge_method=S256&state=...`.
-2. Kasutaja kinnitab ligipääsu Lugeja smaragdrohelisel nõusolekulehel.
+1. Gemini suunab kasutaja aadressile `/oauth/authorize?client_id=...&redirect_uri=...&code_challenge=...&code_challenge_method=S256&state=...`. Otspunkt aktsepteerib dünaamiliselt registreeritud kliente (`/oauth/register`), Google Gemini standardseid kliente ning kasutajanime `client_id`-na, kontrollides rangelt HTTPS redirect-aadressi ja kohustuslikku PKCE-d.
+2. Kasutaja kinnitab ligipääsu Lugeja smaragdrohelisel nõusolekulehel (olemasoleva seansi või parooliga sisselogimise teel).
 3. Lugeja suunab brauseri tagasi Gemini callback-aadressile ühekordse koodiga (`code`) ja väljastaja identifikaatoriga (`iss`).
 4. Gemini vahetab koodi ja `code_verifier` abil turvaliselt tokeni vastu otspunktis `/oauth/token`.
 
