@@ -383,16 +383,16 @@ def find_image_for_card(a_tag, base_url):
         if valid_src:
             return valid_src
 
-    # 2. Liigu vanematesse mööda kaardi hierarhiat (kuni 3 taset)
+    # 2. Liigu vanematesse mööda kaardi hierarhiat (kuni 5 taset)
     curr = a_tag
-    for _ in range(3):
+    for _ in range(5):
         curr = curr.parent
         if not curr or curr.name in ('[document]', 'html', 'body', 'main'):
             break
 
         # Kaardi piiride kontroll (Card containment):
-        # A) Kui konteiner sisaldab rohkem kui ühte pealkirja (h1-h4), oleme kaardist väljas (limit=2 tagab O(1) jõudluse)
-        headings = curr.find_all(['h1', 'h2', 'h3', 'h4'], limit=2)
+        # A) Kui konteiner sisaldab rohkem kui ühte pealkirja (h1-h6), oleme kaardist väljas (limit=2 tagab O(1) jõudluse)
+        headings = curr.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], limit=2)
         if len(headings) > 1:
             break
 

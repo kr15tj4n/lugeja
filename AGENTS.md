@@ -153,7 +153,7 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Jälgimisparameetrite eemaldamine (`strip_tracking_params`):** Artiklite URL-idest eemaldatakse ainult turundus- ja analüütikaparameetrid (`utm_*`, `fbclid`, `gclid`, `ref`, `source`, `itm_*`), säilitades sisulised parameetrid (nt `?id=123`, `?p=456`).
 * **Kaardi Piiride Tuvastamine (Card Containment in `find_image_for_card`):**
   * Pildi otsing ei tohi väljuda konkreetse artiklikaardi piiridest.
-  * Mööda vanemaid (`curr.parent`, kuni 3 taset) liikudes peatatakse otsing kohe, kui konteineris on rohkem kui üks pealkiri (`headings = curr.find_all(['h1', 'h2', 'h3', 'h4'], limit=2)` tagab $O(1)$ jõudluse) või teisi pika tekstiga artiklilinke (`has_other_articles`).
+  * Mööda vanemaid (`curr.parent`, kuni 5 taset) liikudes peatatakse otsing kohe, kui konteineris on rohkem kui üks pealkiri (`headings = curr.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], limit=2)` tagab $O(1)$ jõudluse) või teisi pika tekstiga artiklilinke (`has_other_articles`).
   * Esmalt kontrollitakse, kas pilt või `<picture>` element asub otse lingi sees või sama artikli URL-ile viitavas paralleellinkis.
   * Kui tekstilisel uudisel koondlehel oma kaardi sees pilti ei ole, tagastatakse puhtalt `None` (välistades lehe või veeru päise-, reklaam- või bännerpildi eksliku omistamise).
 * **Mitte-artikli Piltide ja Kohatäidete Filter (`IGNORE_IMG_REGEX`):**
