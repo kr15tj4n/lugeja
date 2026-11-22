@@ -387,7 +387,7 @@ def find_image_for_card(a_tag, base_url):
     curr = a_tag
     for _ in range(5):
         curr = curr.parent
-        if not curr or curr.name in ('[document]', 'html', 'body', 'main'):
+        if not curr or curr.name in ('[document]', 'html', 'body', 'main', 'header', 'footer', 'nav', 'aside'):
             break
 
         # Kaardi piiride kontroll (Card containment):
