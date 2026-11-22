@@ -75,6 +75,29 @@ def is_safe_url(url: str) -> bool:
     except Exception:
         return False
 
+def strip_tracking_params(url: str) -> str:
+    """
+    Eemaldab URL-ist turundus- ja jälgimisparameetrid (utm_*, fbclid jne),
+    säilitades sisulised parameetrid (nt ?id=123, ?p=456).
+    """
+    if not url or '?' not in url:
+        return url
+    try:
+        from urllib.parse import parse_qsl, urlencode, urlunparse
+        parsed = urlparse(url)
+        if not parsed.query:
+            return url
+        kept = []
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True):
+            kl = k.lower()
+            if kl.startswith('utm_') or kl in ('fbclid', 'gclid', 'ref', 'source', 'itm_source', 'itm_medium', 'itm_campaign'):
+                continue
+            kept.append((k, v))
+        new_query = urlencode(kept)
+        return urlunparse((parsed.scheme, parsed.netloc, parsed.path, parsed.params, new_query, parsed.fragment))
+    except Exception:
+        return url
+
 def sanitize_article_url(link: str, base_url: str = '') -> str:
     """
     Tagab, et artikli URL kasutab rangelt http või https protokolli
@@ -231,7 +254,7 @@ def extract_image_from_entry(entry):
             if u:
                 m_type = media.get('type', '').lower()
                 m_medium = media.get('medium', '').lower()
-                if m_medium == 'image' or m_type.startswith('image/') or not m_medium:
+                if m_medium == 'image' or m_type.startswith('image/') or (not m_medium and not m_type.startswith(('video/', 'audio/'))):
                     return u
 
     # 2. media_thumbnail
@@ -294,48 +317,110 @@ def extract_image_from_entry(entry):
 
     return None
 
+# Tuntud mitte-artikli ja kohatäite piltide regulaaravaldis (välistades valepositiivsed nagu upload, road jne)
+IGNORE_IMG_REGEX = re.compile(
+    r'(?:[._/-](?:ad|advert|banner|b%c3%a4nner|logo|icon|button|btn|avatar|profile|author|spacer|placeholder)[._/-]'
+    r'|1x1|pixel|tracking|tracker|blank\.gif|data:image)',
+    re.IGNORECASE
+)
+
+def is_ignored_image_url(url: str) -> bool:
+    """Kontrollib, kas pildi URL viitab bännerile, ikoonile või kohatäitele."""
+    if not url:
+        return True
+    return bool(IGNORE_IMG_REGEX.search(url))
+
+def extract_valid_img_src(element, base_url):
+    """
+    Eraldab <img> või <source> elemendist puhta pildi URL-i,
+    kontrollides srcset-i, data-src-i ja src-i ning välistades kohatäited ja bännerid.
+    """
+    if not element:
+        return None
+    src = None
+
+    # Esmalt kontrolli srcset-i (nii <source> kui ka <img> puhul)
+    srcset = element.get('srcset')
+    if srcset:
+        # Eraldame srcset kirjed komaga, millele järgneb tühik (vältides komasid URL parameetrites)
+        parts = re.split(r',\s+', srcset.strip())
+        if parts:
+            candidate = parts[0].strip().split(' ')[0]
+            if candidate and not is_ignored_image_url(candidate):
+                src = candidate
+
+    if not src and element.name == 'img':
+        src = (
+            element.get('src') or
+            element.get('data-src') or
+            element.get('data-original') or
+            element.get('data-lazy-src') or
+            element.get('data-hi-res-src')
+        )
+
+    if not src or not isinstance(src, str):
+        return None
+    src = src.strip()
+    if not src or is_ignored_image_url(src):
+        return None
+    return urljoin(base_url, src)
+
 def find_image_for_card(a_tag, base_url):
     """
-    Otsib artikli kaardist või selle ümbrusest pildi (img src, data-src, srcset jne).
-    Liigub mööda esivanemaid kuni 5 taset ülespoole.
+    Otsib universaalselt artikli kaardist sellele vastava pildi (img src, data-src, srcset jne).
+    Jälgib rangeid kaardi piire (card boundary), et vältida ühiste veergude,
+    nimekirjade või bännerite omistamist pildita tekstiuudistele.
     """
     if not a_tag:
         return None
 
+    raw_href = a_tag.get('href', '')
+    clean_target_path = urlparse(raw_href).path.rstrip('/')
+
+    # 1. Kontrolli kas a_tag enda sees on pilt või picture element
+    for el in a_tag.find_all(['source', 'img']):
+        valid_src = extract_valid_img_src(el, base_url)
+        if valid_src:
+            return valid_src
+
+    # 2. Liigu vanematesse mööda kaardi hierarhiat (kuni 3 taset)
     curr = a_tag
-    for _ in range(5):
+    for _ in range(3):
         curr = curr.parent
-        if not curr or curr.name == '[document]':
+        if not curr or curr.name in ('[document]', 'html', 'body', 'main'):
             break
 
-        # 1. Otsi img tage
-        for img in curr.find_all('img'):
-            src = (
-                img.get('src') or
-                img.get('data-src') or
-                img.get('data-original') or
-                img.get('data-lazy-src') or
-                img.get('data-hi-res-src')
-            )
-            # Kui on srcset, võta esimene URL
-            if not src and img.get('srcset'):
-                parts = img.get('srcset').split(',')
-                if parts:
-                    src = parts[0].strip().split(' ')[0]
+        # Kaardi piiride kontroll (Card containment):
+        # A) Kui konteiner sisaldab rohkem kui ühte pealkirja (h1-h4), oleme kaardist väljas (limit=2 tagab O(1) jõudluse)
+        headings = curr.find_all(['h1', 'h2', 'h3', 'h4'], limit=2)
+        if len(headings) > 1:
+            break
 
-            if src:
-                src = src.strip()
-                if any(bad in src.lower() for bad in ['data:image', 'spacer.gif', 'blank.gif', '1x1', 'pixel.gif', 'favicon']):
-                    continue
-                return urljoin(base_url, src)
+        # B) Kui konteiner sisaldab teisi uudiste linke (erineva teega ja sisuka tekstiga), peata varakult
+        has_other_articles = False
+        for l in curr.find_all('a', href=True):
+            p = urlparse(l['href']).path.rstrip('/')
+            if p and p != clean_target_path and len(clean_text(l.get_text())) > 15:
+                has_other_articles = True
+                break
+        if has_other_articles:
+            break
 
-        # 2. Otsi picture > source elemente
-        for source in curr.find_all('source'):
-            srcset = source.get('srcset')
-            if srcset:
-                src = srcset.split(',')[0].strip().split(' ')[0]
-                if src and not src.startswith('data:'):
-                    return urljoin(base_url, src)
+        # C) Esmalt otsi pilte, mis on seotud sama artikli lingiga (nt a[href=artikkel] > img)
+        if clean_target_path:
+            for l in curr.find_all('a', href=True):
+                p = urlparse(l['href']).path.rstrip('/')
+                if p == clean_target_path:
+                    for el in l.find_all(['source', 'img']):
+                        valid_src = extract_valid_img_src(el, base_url)
+                        if valid_src:
+                            return valid_src
+
+        # D) Otsi kõiki kehtivaid pilte antud kaardist
+        for el in curr.find_all(['source', 'img']):
+            valid_src = extract_valid_img_src(el, base_url)
+            if valid_src:
+                return valid_src
 
         # Kui oleme jõudnud <article> sildini, lõpetame otsingu
         if curr.name == 'article':
@@ -506,20 +591,23 @@ def scrape_articles_from_html(soup, base_url):
     # 4. Universaalne kraapimine lehe struktuuri järgi
     candidates = []
 
-    # Otsi esmalt article elemente
+    # Otsi esmalt article ja uudiste konteinerite elemente
     for art in soup.find_all(['article', 'div']):
-        # Kui klassis on news, story, post, item
         classes = " ".join(art.get('class', []))
         if any(w in classes.lower() for w in ['news', 'article', 'post', 'item', 'story', 'entry']):
-            for heading in art.find_all(['h1', 'h2', 'h3', 'h4', 'a']):
-                if heading.name == 'a' and heading.get('href'):
-                    candidates.append((heading, art))
-                else:
-                    a = heading.find('a', href=True)
-                    if a:
+            headings_found = False
+            for heading in art.find_all(['h1', 'h2', 'h3', 'h4']):
+                a = heading.find('a', href=True)
+                if a:
+                    candidates.append((a, art))
+                    headings_found = True
+            # Kui pealkirjasiltides linki ei leidunud, otsi sisuka tekstiga linke
+            if not headings_found:
+                for a in art.find_all('a', href=True):
+                    if len(clean_text(a.get_text())) > 18:
                         candidates.append((a, art))
 
-    # Kui article elementidest ei leitud piisavalt, otsi kõiki h1-h4 linke
+    # Kui elementidest ei leitud piisavalt, otsi kõiki h1-h4 linke üle lehe
     if len(candidates) < 5:
         for heading in soup.find_all(['h1', 'h2', 'h3', 'h4']):
             a = heading.find('a', href=True)
@@ -531,7 +619,7 @@ def scrape_articles_from_html(soup, base_url):
         if not href or href.startswith('#') or href.startswith('javascript:'):
             continue
 
-        clean_url = sanitize_article_url(href.split('?')[0], base_url)
+        clean_url = sanitize_article_url(strip_tracking_params(href), base_url)
         if not clean_url or clean_url in seen_urls:
             continue
 

@@ -148,6 +148,19 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Tühja oleku kompaktne polster ja sisu:** Kui uudisvoog on tühi (nii „Kõik allikad“ vaates kui ka üksiku allika või kategooria vaates, kus lugemata uudiseid pole), kuvatakse teade „Kõik loetud“ koos RSS ikooniga (allikavaates ei kuvata eraldi nuppu „Kuva vaadatud lood“). Konteinerile rakendatakse klass `.has-empty-state` ning CSS selektor `.feed-container:not(:has(.article-item)):has(.source-empty-state)`, mis eemaldab uudisvoo lõpuni kerimiseks mõeldud 100vh alaserva polstri (`padding-bottom`), tagades, et sisu mahub täielikult ekraanile ning ebavajalikku kerimisriba ega lehe tühjusesse kerimist ei teki.
 * **Sujuv Marquee:** Kui allika nimi külgribal ei mahu kasti, kerib tekst sujuvalt edasi-tagasi ilma *layout thrashing*uta (mõõdetakse otse `scrollWidth` väärtust ilma stiilide sünkroonse ümberlülitamiseta).
 
+### 5.7. Universaalne Veebikraapimine ja Kaardipõhine Pildituvastus
+* **Universaalne HTML Kraapimine (`parser.py`):** Kui allikal puudub standardne RSS/Atom voog, kasutatakse BeautifulSoup4-põhist universaalset heuristilist kraapimist (`scrape_articles_from_html`).
+* **Jälgimisparameetrite eemaldamine (`strip_tracking_params`):** Artiklite URL-idest eemaldatakse ainult turundus- ja analüütikaparameetrid (`utm_*`, `fbclid`, `gclid`, `ref`, `source`, `itm_*`), säilitades sisulised parameetrid (nt `?id=123`, `?p=456`).
+* **Kaardi Piiride Tuvastamine (Card Containment in `find_image_for_card`):**
+  * Pildi otsing ei tohi väljuda konkreetse artiklikaardi piiridest.
+  * Mööda vanemaid (`curr.parent`, kuni 3 taset) liikudes peatatakse otsing kohe, kui konteineris on rohkem kui üks pealkiri (`headings = curr.find_all(['h1', 'h2', 'h3', 'h4'], limit=2)` tagab $O(1)$ jõudluse) või teisi pika tekstiga artiklilinke (`has_other_articles`).
+  * Esmalt kontrollitakse, kas pilt või `<picture>` element asub otse lingi sees või sama artikli URL-ile viitavas paralleellinkis.
+  * Kui tekstilisel uudisel koondlehel oma kaardi sees pilti ei ole, tagastatakse puhtalt `None` (välistades lehe või veeru päise-, reklaam- või bännerpildi eksliku omistamise).
+* **Mitte-artikli Piltide ja Kohatäidete Filter (`IGNORE_IMG_REGEX`):**
+  * Piiritletud regulaaravaldis (`(?:[._/-](?:ad|advert|banner|b%c3%a4nner|logo|icon|button|btn|avatar|profile|author|spacer|placeholder)[._/-]|1x1|pixel|tracking|tracker|blank\.gif|data:image)`) välistab bännerid, reklaamid, logod ja autorite profiilipildid, vältides valepositiivseid vasteid legitiimsetes sõnades (nt `upload`, `road`, `head`, `lead`).
+* **CDN `srcset` Turvaline Parsimine:**
+  * `<source>` ja `<img>` elementide `srcset` väärtused parsitakse spetsifikatsioonikohase regulaaravaldisega `re.split(r',\s+', ...)`, vältides komasid sisaldavate dünaamiliste CDN URL parameetrite (nt Thumbor, Delfi CDN `/filters:format(webp),quality(85)/`) vigast tükeldamist.
+
 ---
 
 ## 6. Andmemudelid ja Andmebaasi Skeem
