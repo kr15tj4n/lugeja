@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const mobileTotalUnreadBadgeEl = document.getElementById('mobileTotalUnreadBadge');
   const btnTopBarAll = document.getElementById('btnTopBarAll');
   const topBarItemAll = document.getElementById('topBarItemAll');
+  const navItemAll = document.getElementById('navItemAll');
   const navItemReadLater = document.getElementById('navItemReadLater');
   const readLaterBadgeEl = document.getElementById('readLaterBadge');
   const mobileReadLaterBadgeEl = document.getElementById('mobileReadLaterBadge');
@@ -224,8 +225,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function escapeHtml(text) {
-    if (!text) return '';
-    return text
+    if (text === null || text === undefined) return '';
+    return String(text)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -1476,6 +1477,9 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
+        const currentSrc = (sourcesData || []).find(s => s.id === sId);
+        const currentSrcTitle = (currentSrc && currentSrc.name) ? `${escapeHtml(currentSrc.name)} kõik loetud` : 'Kõik loetud';
+
         listEl.innerHTML = `
           <div class="source-empty-state">
             <div class="empty-illustration-wrap" style="width: 72px; height: 72px; margin-bottom: 0.85rem;">
@@ -1487,7 +1491,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </svg>
               </div>
             </div>
-            <div class="empty-title" style="font-size: 1.15rem;">Kõik loetud</div>
+            <div class="empty-title" style="font-size: 1.15rem;">${currentSrcTitle}</div>
             <div class="empty-actions">
               <button class="btn btn-primary btn-empty-group-show-read">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1646,7 +1650,7 @@ document.addEventListener('DOMContentLoaded', () => {
               </svg>
             </div>
           </div>
-          <div class="empty-title">Kõik loetud</div>
+          <div class="empty-title">${escapeHtml((src && src.name) || 'Allikas')} kõik loetud</div>
           <div class="empty-actions">
             <button class="btn btn-primary" id="btnEmptySourceShowRead">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1655,7 +1659,7 @@ document.addEventListener('DOMContentLoaded', () => {
               </svg>
               Kuva varasemad
             </button>
-            <button class="btn btn-secondary" id="btnEmptySourceBackAll">
+            <button class="btn btn-primary" id="btnEmptySourceBackAll">
               Kõik allikad
             </button>
           </div>
