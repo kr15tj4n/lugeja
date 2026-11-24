@@ -665,6 +665,11 @@ document.addEventListener('DOMContentLoaded', () => {
       articleObserver.unobserve(element);
     }
 
+    const groupEl = element.closest('.source-group');
+    if (groupEl) {
+      updateGroupMarkReadButton(groupEl, element.dataset.sourceId);
+    }
+
     clearTimeout(readQueueTimeout);
     readQueueTimeout = setTimeout(flushReadQueue, 800);
   }
@@ -1398,15 +1403,49 @@ document.addEventListener('DOMContentLoaded', () => {
     return artEl;
   }
 
+  function updateGroupMarkReadButton(groupEl, sourceId) {
+    if (!groupEl || isReadLaterView) return;
+    const sId = parseInt(sourceId, 10);
+    const hasUnread = Boolean(groupEl.querySelector('.article-item:not(.is-read)'));
+    const btnMarkRead = groupEl.querySelector('.btn-group-mark-read');
+
+    if (!hasUnread) {
+      if (btnMarkRead) {
+        btnMarkRead.remove();
+      }
+    } else if (!btnMarkRead) {
+      const actionsEl = groupEl.querySelector('.source-actions');
+      if (actionsEl) {
+        const newBtn = document.createElement('button');
+        newBtn.className = 'btn btn-secondary btn-icon-only btn-group-mark-read';
+        newBtn.title = 'Märgi loetuks';
+        newBtn.setAttribute('aria-label', 'Märgi loetuks');
+        newBtn.dataset.sourceId = sId;
+        newBtn.innerHTML = `
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        `;
+        newBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await fetch(`/api/articles/read-all?source_id=${sId}`, { method: 'POST' });
+          await loadSources();
+          await loadArticles();
+        });
+        actionsEl.appendChild(newBtn);
+      }
+    }
+  }
+
   async function toggleSourceReadArticles(sId, groupEl, btnToggle) {
-    if (btnToggle.disabled) return;
-    btnToggle.disabled = true;
+    if (btnToggle && btnToggle.disabled) return;
+    if (btnToggle) btnToggle.disabled = true;
 
     const isCurrentlyShowing = expandedReadSources.has(sId);
 
     if (isCurrentlyShowing) {
       expandedReadSources.delete(sId);
-      btnToggle.classList.remove('active');
+      if (btnToggle) btnToggle.classList.remove('active');
 
       // Eemaldame loetud artiklid articlesData massiivist
       articlesData = (articlesData || []).filter(a => !(a.source_id === sId && a.is_read));
@@ -1416,19 +1455,55 @@ document.addEventListener('DOMContentLoaded', () => {
 
       listEl.innerHTML = '';
       if (unread.length === 0) {
+        if (currentSourceId && currentSourceId === sId) {
+          const src = (sourcesData || []).find(s => s.id === currentSourceId);
+          if (src) {
+            renderSingleSourceEmptyFeed(src);
+            setupIntersectionObserver();
+            syncSidebarUnreadCountsFromArticles();
+            updateScrollTopButton();
+            if (btnToggle) btnToggle.disabled = false;
+            return;
+          }
+        }
+
+        if (!articlesData || articlesData.length === 0) {
+          renderFeed();
+          setupIntersectionObserver();
+          syncSidebarUnreadCountsFromArticles();
+          updateScrollTopButton();
+          if (btnToggle) btnToggle.disabled = false;
+          return;
+        }
+
         listEl.innerHTML = `
           <div class="source-empty-state">
-            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
-              <path d="M4 11a9 9 0 0 1 9 9"></path>
-              <path d="M4 4a16 16 0 0 1 16 16"></path>
-              <circle cx="5" cy="19" r="1"></circle>
-            </svg>
-            <div class="empty-title">Kõik loetud</div>
+            <div class="empty-illustration-wrap" style="width: 72px; height: 72px; margin-bottom: 0.85rem;">
+              <div class="empty-icon-circle" style="width: 58px; height: 58px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 26px; height: 26px;">
+                  <path d="M4 11a9 9 0 0 1 9 9"></path>
+                  <path d="M4 4a16 16 0 0 1 16 16"></path>
+                  <circle cx="5" cy="19" r="1"></circle>
+                </svg>
+              </div>
+            </div>
+            <div class="empty-title" style="font-size: 1.15rem;">Kõik loetud</div>
+            <div class="empty-actions">
+              <button class="btn btn-primary btn-empty-group-show-read">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                Kuva varasemad
+              </button>
+            </div>
           </div>
         `;
-        if (!articlesData || articlesData.length === 0) {
-          feedContainerEl.classList.add('has-empty-state');
-          document.body.classList.add('has-empty-feed');
+        const btnGroupShowRead = listEl.querySelector('.btn-empty-group-show-read');
+        if (btnGroupShowRead) {
+          btnGroupShowRead.addEventListener('click', () => {
+            if (btnToggle) btnToggle.click();
+          });
         }
       } else {
         feedContainerEl.classList.remove('has-empty-state');
@@ -1443,13 +1518,14 @@ document.addEventListener('DOMContentLoaded', () => {
         pill.textContent = `${unread.length} artiklit`;
       }
 
+      updateGroupMarkReadButton(groupEl, sId);
       setupIntersectionObserver();
       syncSidebarUnreadCountsFromArticles();
       updateScrollTopButton();
-      btnToggle.disabled = false;
+      if (btnToggle) btnToggle.disabled = false;
     } else {
       expandedReadSources.add(sId);
-      btnToggle.classList.add('active');
+      if (btnToggle) btnToggle.classList.add('active');
 
       try {
         const res = await fetch(`/api/articles?source_id=${sId}&include_read=1&_t=${Date.now()}`);
@@ -1472,6 +1548,35 @@ document.addEventListener('DOMContentLoaded', () => {
           if (timeB !== timeA) return timeB.localeCompare(timeA);
           return (b.id || 0) - (a.id || 0);
         });
+
+        // Tagame, et päises on lülitusnupp varasemate lugude sulgemiseks
+        let actionsEl = groupEl.querySelector('.source-actions');
+        if (!actionsEl) {
+          actionsEl = document.createElement('div');
+          actionsEl.className = 'source-actions';
+          groupEl.querySelector('.source-group-header')?.appendChild(actionsEl);
+        }
+        let btnToggleHeader = actionsEl.querySelector('.btn-group-toggle-read');
+        if (!btnToggleHeader) {
+          btnToggleHeader = document.createElement('button');
+          btnToggleHeader.className = 'btn btn-secondary btn-icon-only btn-group-toggle-read active';
+          btnToggleHeader.title = 'Kuva varasemad';
+          btnToggleHeader.setAttribute('aria-label', 'Kuva varasemad');
+          btnToggleHeader.dataset.sourceId = sId;
+          btnToggleHeader.innerHTML = `
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          `;
+          btnToggleHeader.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await toggleSourceReadArticles(sId, groupEl, btnToggleHeader);
+          });
+          actionsEl.insertBefore(btnToggleHeader, actionsEl.firstChild);
+        } else {
+          btnToggleHeader.classList.add('active');
+        }
 
         const listEl = groupEl.querySelector('.source-articles-list');
         if (!listEl) return;
@@ -1499,16 +1604,17 @@ document.addEventListener('DOMContentLoaded', () => {
           pill.textContent = `${fetched.length} artiklit`;
         }
 
+        updateGroupMarkReadButton(groupEl, sId);
         setupIntersectionObserver();
         syncSidebarUnreadCountsFromArticles();
         updateScrollTopButton();
       } catch (err) {
         console.error('Viga loetud artiklite laadimisel:', err);
         expandedReadSources.delete(sId);
-        btnToggle.classList.remove('active');
+        if (btnToggle) btnToggle.classList.remove('active');
         showToast('Loetud uudiste laadimine ebaõnnestus', 'error');
       } finally {
-        btnToggle.disabled = false;
+        if (btnToggle) btnToggle.disabled = false;
       }
     }
   }
@@ -1518,7 +1624,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.add('has-empty-feed');
     feedContainerEl.innerHTML = '';
 
-    const isShowingRead = expandedReadSources.has(src.id);
     const groupEl = document.createElement('section');
     groupEl.className = 'source-group';
     groupEl.dataset.sourceId = src.id;
@@ -1529,46 +1634,47 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="source-name">${escapeHtml(src.name)}</span>
           <span class="source-type-pill">0 artiklit</span>
         </div>
-        <div class="source-actions">
-          <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Kuva varasemad" aria-label="Kuva varasemad" data-source-id="${src.id}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          </button>
-          <button class="btn btn-secondary btn-icon-only btn-group-mark-read" title="Märgi loetuks" aria-label="Märgi loetuks" data-source-id="${src.id}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-          </button>
-        </div>
       </div>
       <div class="source-articles-list">
         <div class="source-empty-state">
-          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 40px; height: 40px; margin: 0 auto 0.75rem auto; opacity: 0.75;">
-            <path d="M4 11a9 9 0 0 1 9 9"></path>
-            <path d="M4 4a16 16 0 0 1 16 16"></path>
-            <circle cx="5" cy="19" r="1"></circle>
-          </svg>
+          <div class="empty-illustration-wrap">
+            <div class="empty-icon-circle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 11a9 9 0 0 1 9 9"></path>
+                <path d="M4 4a16 16 0 0 1 16 16"></path>
+                <circle cx="5" cy="19" r="1"></circle>
+              </svg>
+            </div>
+          </div>
           <div class="empty-title">Kõik loetud</div>
+          <div class="empty-actions">
+            <button class="btn btn-primary" id="btnEmptySourceShowRead">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              Kuva varasemad
+            </button>
+            <button class="btn btn-secondary" id="btnEmptySourceBackAll">
+              Kõik allikad
+            </button>
+          </div>
         </div>
       </div>
     `;
 
-    const btnToggleReadGroup = groupEl.querySelector('.btn-group-toggle-read');
-    if (btnToggleReadGroup) {
-      btnToggleReadGroup.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        await toggleSourceReadArticles(src.id, groupEl, btnToggleReadGroup);
+    const btnEmptySourceShowRead = groupEl.querySelector('#btnEmptySourceShowRead');
+    if (btnEmptySourceShowRead) {
+      btnEmptySourceShowRead.addEventListener('click', async () => {
+        await toggleSourceReadArticles(src.id, groupEl, btnEmptySourceShowRead);
       });
     }
 
-    const btnMarkRead = groupEl.querySelector('.btn-group-mark-read');
-    if (btnMarkRead) {
-      btnMarkRead.addEventListener('click', async (e) => {
-        await fetch(`/api/articles/read-all?source_id=${src.id}`, { method: 'POST' });
-        await loadSources();
-        await loadArticles();
+    const btnEmptySourceBackAll = groupEl.querySelector('#btnEmptySourceBackAll');
+    if (btnEmptySourceBackAll) {
+      btnEmptySourceBackAll.addEventListener('click', () => {
+        if (navItemAll) navItemAll.click();
+        else if (btnTopBarAll) btnTopBarAll.click();
       });
     }
 
@@ -1593,35 +1699,138 @@ document.addEventListener('DOMContentLoaded', () => {
       feedContainerEl.classList.add('has-empty-state');
       document.body.classList.add('has-empty-feed');
       const hasNoSources = (!isReadLaterView && sourcesLoaded && sourcesData.length === 0);
-      const emptyTitle = isReadLaterView 
-        ? 'Hiljem lugemiseks salvestatud artikleid ei ole' 
-        : (hasNoSources ? 'Ühtegi allikat ei leitud' : 'Kõik loetud');
-      const emptyDesc = isReadLaterView 
-        ? '' 
-        : (hasNoSources ? 'Uudiste lugemiseks lisa esmalt mõni allikas.' : '');
+      const cat = (!isReadLaterView && currentCategoryId) ? (categoriesData || []).find(c => c.id === currentCategoryId) : null;
 
-      feedContainerEl.innerHTML = `
-        <div class="empty-state">
-          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            ${isReadLaterView 
-              ? '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>' 
-              : (hasNoSources 
-                ? '<circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>' 
-                : '<path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1"></circle>')}
-          </svg>
-          <div class="empty-title">${emptyTitle}</div>
-          ${emptyDesc ? `<div class="empty-desc">${emptyDesc}</div>` : ''}
-          ${hasNoSources 
-            ? '<button class="btn btn-primary" id="btnEmptyAddSource" style="margin-top: 14px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Lisa allikas</button>' 
-            : ''}
+      let emptyTitle = 'Kõik loetud';
+      let emptyDesc = '';
+      let illustrationHtml = `
+        <div class="empty-illustration-wrap">
+          <div class="empty-icon-circle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 11a9 9 0 0 1 9 9"></path>
+              <path d="M4 4a16 16 0 0 1 16 16"></path>
+              <circle cx="5" cy="19" r="1"></circle>
+            </svg>
+          </div>
         </div>
       `;
+      let actionsHtml = `
+        <div class="empty-actions">
+          <button class="btn btn-primary" id="btnEmptyRefresh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+            </svg>
+            Värskenda kohe
+          </button>
+        </div>
+      `;
+
+      if (isReadLaterView) {
+        emptyTitle = 'Ühtegi salvestatud lugu pole';
+        emptyDesc = '';
+        illustrationHtml = `
+          <div class="empty-illustration-wrap">
+            <div class="empty-icon-circle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </div>
+          </div>
+        `;
+        actionsHtml = `
+          <div class="empty-actions">
+            <button class="btn btn-primary" id="btnEmptyBrowseAll">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 11a9 9 0 0 1 9 9"></path>
+                <path d="M4 4a16 16 0 0 1 16 16"></path>
+                <circle cx="5" cy="19" r="1"></circle>
+              </svg>
+              Vaata uudiseid
+            </button>
+          </div>
+        `;
+      } else if (hasNoSources) {
+        emptyTitle = 'Ühtegi allikat ei leitud';
+        emptyDesc = 'Uudiste lugemiseks lisa esmalt mõni RSS-voog või veebileht.';
+        illustrationHtml = `
+          <div class="empty-illustration-wrap">
+            <div class="empty-icon-circle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+          </div>
+        `;
+        actionsHtml = `
+          <div class="empty-actions">
+            <button class="btn btn-primary" id="btnEmptyAddSource">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              Lisa allikas
+            </button>
+          </div>
+        `;
+      } else if (cat) {
+        emptyTitle = 'Kõik loetud';
+        emptyDesc = `Kategoorias „${escapeHtml(cat.name)}“ ei ole hetkel uusi lugemata uudiseid.`;
+        actionsHtml = `
+          <div class="empty-actions">
+            <button class="btn btn-secondary" id="btnEmptyBrowseAll">
+              Kõik allikad
+            </button>
+            <button class="btn btn-primary" id="btnEmptyRefresh">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+              </svg>
+              Värskenda kohe
+            </button>
+          </div>
+        `;
+      }
+
+      feedContainerEl.innerHTML = `
+        <div class="empty-state ${isReadLaterView ? 'view-read-later' : ''}">
+          ${illustrationHtml}
+          <div class="empty-title">${emptyTitle}</div>
+          ${emptyDesc ? `<div class="empty-desc">${emptyDesc}</div>` : ''}
+          ${actionsHtml}
+        </div>
+      `;
+
+      const btnEmptyRefresh = feedContainerEl.querySelector('#btnEmptyRefresh');
+      if (btnEmptyRefresh) {
+        btnEmptyRefresh.addEventListener('click', async () => {
+          const icon = btnEmptyRefresh.querySelector('svg');
+          if (icon) icon.style.animation = 'spin 0.8s linear infinite';
+          btnEmptyRefresh.disabled = true;
+          try {
+            await syncFeedFromDb({ showFeedback: true });
+          } finally {
+            if (icon) icon.style.animation = '';
+            btnEmptyRefresh.disabled = false;
+          }
+        });
+      }
+
+      const btnEmptyBrowseAll = feedContainerEl.querySelector('#btnEmptyBrowseAll');
+      if (btnEmptyBrowseAll) {
+        btnEmptyBrowseAll.addEventListener('click', () => {
+          if (navItemAll) navItemAll.click();
+          else if (btnTopBarAll) btnTopBarAll.click();
+        });
+      }
+
       const btnEmptyAddSource = feedContainerEl.querySelector('#btnEmptyAddSource');
       if (btnEmptyAddSource) {
         btnEmptyAddSource.addEventListener('click', () => {
           document.getElementById('btnAddSourceChoice')?.click() || document.getElementById('btnOpenAddDropdown')?.click();
         });
       }
+
       updateScrollTopButton();
       return;
     }
@@ -1650,6 +1859,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const groupEl = document.createElement('section');
       groupEl.className = 'source-group';
       groupEl.dataset.sourceId = group.source_id;
+      const hasUnread = group.articles.some(a => !a.is_read);
 
       groupEl.innerHTML = `
         <div class="source-group-header">
@@ -1665,11 +1875,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 <circle cx="12" cy="12" r="3"></circle>
               </svg>
             </button>
+            ${hasUnread ? `
             <button class="btn btn-secondary btn-icon-only btn-group-mark-read" title="Märgi loetuks" aria-label="Märgi loetuks" data-source-id="${group.source_id}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </button>
+            ` : ''}
           </div>
           ` : ''}
         </div>
@@ -1726,6 +1938,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (articleObserver) {
         articleObserver.unobserve(element);
       }
+      const groupEl = element.closest('.source-group');
+      if (groupEl) {
+        updateGroupMarkReadButton(groupEl, sourceId);
+      }
     }
 
     if (readQueue.has(numId)) {
@@ -1776,6 +1992,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const artObj = articlesData.find(a => a.id === numId);
     if (artObj) {
       artObj.is_read = newStatus ? 1 : 0;
+    }
+
+    const groupEl = element.closest('.source-group');
+    if (groupEl) {
+      updateGroupMarkReadButton(groupEl, sourceId);
     }
 
     // Kui võeti loetuks märkimine tagasi, eemalda batch järjekorrast
@@ -3175,9 +3396,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function fallbackCopy(input, callback) {
     try {
+      const prevType = input.type;
+      if (prevType === 'password') input.type = 'text';
       input.select();
       input.setSelectionRange(0, 99999);
       const successful = document.execCommand('copy');
+      if (prevType === 'password') input.type = prevType;
       if (successful) {
         callback();
       } else {
@@ -3198,6 +3422,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnToggleMcpSecretText) {
         btnToggleMcpSecretText.textContent = isPassword ? 'Peida' : 'Kuva';
       }
+    });
+  }
+
+  // MCP seadistuse kokkuvolditava kaardi (akordioni) lüliti
+  const btnToggleMcpConfig = document.getElementById('btnToggleMcpConfig');
+  const mcpConfigSection = document.getElementById('mcpConfigSection');
+  if (btnToggleMcpConfig && mcpConfigSection) {
+    btnToggleMcpConfig.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isCurrentlyCollapsed = mcpConfigSection.classList.contains('collapsed');
+      mcpConfigSection.classList.toggle('collapsed');
+      btnToggleMcpConfig.setAttribute('aria-expanded', isCurrentlyCollapsed ? 'true' : 'false');
     });
   }
 
@@ -3281,11 +3517,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  function clearMcpFormInputs() {
+    const srv = document.getElementById('mcpServerUrlInput');
+    const cid = document.getElementById('mcpClientIdInput');
+    const sec = document.getElementById('mcpClientSecretInput');
+    const tok = document.getElementById('mcpTokenUrlInput');
+    if (srv) srv.value = '';
+    if (cid) cid.value = '';
+    if (sec) sec.value = '';
+    if (tok) tok.value = '';
+  }
+
   // ==========================================================================
   // Kasutajahaldus ja Autentimise funktsioonid
   // ==========================================================================
   function handleAuthRequired() {
     currentUser = null;
+    clearMcpFormInputs();
     showAuthOverlay('login');
   }
 
@@ -3590,16 +3838,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
       userProfileModal.classList.add('open');
+      const item = document.getElementById('topBarItemUserMenu');
+      if (item) item.classList.add('active');
+      if (btnUserMenu) btnUserMenu.classList.add('active');
     }
   }
 
   function closeUserProfileModal() {
     if (userProfileModal) {
       userProfileModal.classList.remove('open');
+      const item = document.getElementById('topBarItemUserMenu');
+      if (item) item.classList.remove('active');
+      if (btnUserMenu) btnUserMenu.classList.remove('active');
       const secInput = document.getElementById('mcpClientSecretInput');
       const toggleText = document.getElementById('btnToggleMcpSecretText');
       if (secInput) secInput.type = 'password';
       if (toggleText) toggleText.textContent = 'Kuva';
+      const mcpSection = document.getElementById('mcpConfigSection');
+      const btnToggleMcp = document.getElementById('btnToggleMcpConfig');
+      if (mcpSection) mcpSection.classList.add('collapsed');
+      if (btnToggleMcp) btnToggleMcp.setAttribute('aria-expanded', 'false');
     }
   }
 
@@ -3745,6 +4003,7 @@ document.addEventListener('DOMContentLoaded', () => {
       console.warn('Väljalogimise viga:', e);
     }
     closeUserProfileModal();
+    clearMcpFormInputs();
     await clearOfflineDataCache();
     currentUser = null;
     localStorage.removeItem('lugeja_user_initial');

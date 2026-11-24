@@ -34,7 +34,7 @@
   --md-sys-color-secondary-container: #384B3C;
   --md-sys-color-on-secondary-container: #D2E8D3;
 
-  /* M3 Tertiary Tones (Warm Amber - "Loe hiljem" & Admin) */
+  /* M3 Tertiary Tones (Warm Amber - Admin) */
   --md-sys-color-tertiary: #FFB951;
   --md-sys-color-on-tertiary: #452B00;
   --md-sys-color-tertiary-container: #633F00;
@@ -538,51 +538,6 @@ body {
   border-color: transparent;
 }
 
-/* "Loe hiljem" M3 Tertiary Amber Tonal Palette */
-#readLaterBadge.has-unread {
-  background: var(--md-sys-color-tertiary-container);
-  color: var(--md-sys-color-on-tertiary-container);
-  border-color: transparent;
-}
-
-#navItemReadLater.active {
-  background: var(--md-sys-color-tertiary-container);
-  color: var(--md-sys-color-on-tertiary-container);
-}
-
-#navItemReadLater.active:hover {
-  background: #784D00;
-  color: var(--md-sys-color-on-tertiary-container);
-}
-
-#navItemReadLater.active .nav-icon {
-  color: var(--md-sys-color-on-tertiary-container);
-}
-
-#navItemReadLater.active .nav-icon svg {
-  stroke: var(--md-sys-color-on-tertiary-container);
-}
-
-#navItemReadLater.active:hover .nav-icon {
-  color: var(--md-sys-color-on-tertiary-container);
-}
-
-#navItemReadLater.active:hover .nav-icon svg {
-  stroke: var(--md-sys-color-on-tertiary-container);
-}
-
-#navItemReadLater.active .nav-badge.has-unread {
-  background: var(--md-sys-color-tertiary);
-  color: var(--md-sys-color-on-tertiary);
-  border-color: transparent;
-}
-
-#navItemReadLater.active .nav-badge:not(.has-unread) {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--md-sys-color-on-tertiary-container);
-  border-color: transparent;
-}
-
 /* Allikate ja kategooriate grupeerimine (M3 Navigation Drawer Section) */
 .category-group {
   display: flex;
@@ -904,14 +859,10 @@ body {
     color: var(--md-sys-color-on-surface);
   }
 
-  .sidebar.collapsed #navItemAll.active .nav-icon {
+  .sidebar.collapsed #navItemAll.active .nav-icon,
+  .sidebar.collapsed #navItemReadLater.active .nav-icon {
     background: var(--md-sys-color-primary-container);
     color: var(--md-sys-color-on-primary-container);
-  }
-
-  .sidebar.collapsed #navItemReadLater.active .nav-icon {
-    background: var(--md-sys-color-tertiary-container);
-    color: var(--md-sys-color-on-tertiary-container);
   }
 
   .sidebar.collapsed #navItemAll .nav-icon svg,
@@ -948,11 +899,6 @@ body {
     box-shadow: var(--md-sys-elevation-1);
     z-index: 2;
     pointer-events: none;
-  }
-
-  .sidebar.collapsed #navItemReadLater .nav-badge {
-    background: var(--md-sys-color-tertiary);
-    color: var(--md-sys-color-on-tertiary);
   }
 
   .sidebar.collapsed #navItemAll .nav-badge:not(.has-unread),
@@ -1155,6 +1101,21 @@ body {
 .feed-container:not(:has(.article-item)):has(.source-empty-state),
 .feed-container:has(.empty-state) {
   padding-bottom: 3rem;
+}
+
+.feed-container.has-empty-state {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - var(--header-height) - 3rem);
+  min-height: calc(100dvh - var(--header-height) - 3rem);
+}
+
+.feed-container.has-empty-state .source-group {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
 }
 
 /* M3 Elevated / Outlined Card (Allika grupp) */
@@ -1425,14 +1386,14 @@ body {
 }
 
 .btn-read-later:hover {
-  background: var(--md-sys-color-tertiary-container);
-  color: var(--md-sys-color-on-tertiary-container);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
   border-color: transparent;
 }
 
 .btn-read-later.active {
-  color: var(--md-sys-color-on-tertiary-container);
-  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-primary-container);
+  background: var(--md-sys-color-primary-container);
   border-color: transparent;
 }
 
@@ -1466,12 +1427,14 @@ body {
 /* M3 Tühi olek (Empty State Card) */
 .empty-state {
   text-align: center;
-  padding: 4rem 1.5rem;
+  padding: 3.5rem 2rem;
   background: var(--md-sys-color-surface-container-low);
   border: 1px solid var(--va-line);
   border-radius: var(--md-sys-shape-corner-extra-large);
-  margin-top: 1rem;
   box-shadow: var(--md-sys-elevation-1);
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
 }
 
 /* Allika sisene tühi olek (täiesti raamivaba, et välistada topelt raamid) */
@@ -1484,28 +1447,64 @@ body {
   border-radius: 0 !important;
   box-shadow: none !important;
   margin: 0 !important;
+  width: 100%;
 }
 
-.empty-icon {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 1rem auto;
-  color: var(--md-sys-color-primary);
-  opacity: 0.85;
+/* Tühjade vaadete illustratsioon */
+.empty-illustration-wrap {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 1.35rem auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-icon-circle {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--md-sys-color-on-primary-container);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+}
+
+.empty-icon-circle svg {
+  width: 34px;
+  height: 34px;
+  stroke: var(--md-sys-color-on-primary-container);
 }
 
 .empty-title {
   font-size: 1.35rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--md-sys-color-on-surface);
   margin-bottom: 0.5rem;
 }
 
 .empty-desc {
   font-size: 0.92rem;
+  line-height: 1.55;
   color: var(--md-sys-color-on-surface-variant);
   max-width: 420px;
   margin: 0 auto 1.5rem auto;
+}
+
+.empty-desc:empty {
+  display: none;
+}
+
+.empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
 }
 
 /* ==========================================================================
@@ -2041,37 +2040,38 @@ select.form-select option {
     transition: color 0.16s var(--md-sys-motion-standard);
   }
 
-  /* Kasutaja avatari nupp mobiiliribal: sümmeetriliselt tsentreeritud */
+  /* Kasutajakonto nupp mobiilse menüüribal: ühtne disain ülejäänud nuppudega */
   .top-bar .btn-user-avatar {
     background: transparent !important;
     border: 1px solid transparent !important;
+    box-shadow: none !important;
     margin: 0 auto !important;
     padding: 0 !important;
   }
 
   .top-bar .btn-user-avatar .user-avatar-initial {
-    width: 26px !important;
-    height: 26px !important;
-    border-radius: 50% !important;
-    background: var(--md-sys-color-primary-container) !important;
-    border: 1.5px solid rgba(139, 214, 158, 0.4) !important;
-    color: var(--md-sys-color-on-primary-container) !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    font-size: 0.78rem !important;
-    font-family: var(--va-mono) !important;
-    font-weight: 600 !important;
-    flex-shrink: 0 !important;
-    margin: 0 auto !important;
-    transform: none !important;
+    display: none !important;
   }
 
-  .top-bar .btn-user-avatar .user-avatar-initial svg {
-    width: 15px !important;
-    height: 15px !important;
+  .top-bar .btn-user-avatar .mobile-user-icon {
     display: block !important;
+    width: 22px !important;
+    height: 22px !important;
+    color: var(--md-sys-color-on-surface-variant) !important;
+    stroke: currentColor !important;
+    flex-shrink: 0 !important;
     margin: 0 auto !important;
+    transition: color 0.16s var(--md-sys-motion-standard), stroke 0.16s var(--md-sys-motion-standard);
+  }
+
+  .top-bar .btn-user-avatar:hover .mobile-user-icon {
+    color: var(--md-sys-color-on-surface) !important;
+  }
+
+  .top-bar #btnUserMenu.active .mobile-user-icon,
+  .top-bar #btnUserMenu.active svg {
+    stroke: var(--md-sys-color-primary) !important;
+    color: var(--md-sys-color-primary) !important;
   }
 
   /* Aktiivsed nupud mobiilijalusel: puudub elliptiline taust, valitud ikoon koos tekstiga eristuvad värviga */
@@ -2086,7 +2086,9 @@ select.form-select option {
   }
 
   .top-bar #btnToggleSidebar.active svg,
-  .top-bar #btnTopBarAll.active svg {
+  .top-bar #btnTopBarAll.active svg,
+  .top-bar #btnUserMenu.active svg,
+  .top-bar #btnUserMenu.active .mobile-user-icon {
     stroke: var(--md-sys-color-primary) !important;
     color: var(--md-sys-color-primary) !important;
   }
@@ -2095,22 +2097,20 @@ select.form-select option {
   .top-bar #topBarItemSidebar.active .nav-btn-label,
   .top-bar #topBarItemSidebar:has(#btnToggleSidebar.active) .nav-btn-label,
   .top-bar #topBarItemAll.active .nav-btn-label,
-  .top-bar #topBarItemAll:has(#btnTopBarAll.active) .nav-btn-label {
+  .top-bar #topBarItemAll:has(#btnTopBarAll.active) .nav-btn-label,
+  .top-bar #topBarItemReadLater.active .nav-btn-label,
+  .top-bar #topBarItemReadLater:has(#btnTopBarReadLater.active) .nav-btn-label,
+  .top-bar #topBarItemUserMenu.active .nav-btn-label,
+  .top-bar #topBarItemUserMenu:has(#btnUserMenu.active) .nav-btn-label {
     color: var(--md-sys-color-primary) !important;
     font-weight: 600 !important;
   }
 
-  /* Aktiivne "Loe hiljem" (M3 Tertiary Amber) */
+  /* Aktiivne "Loe hiljem" (M3 Primary Emerald) */
   .top-bar #btnTopBarReadLater.active svg {
-    stroke: var(--md-sys-color-tertiary) !important;
-    fill: var(--md-sys-color-tertiary) !important;
-    color: var(--md-sys-color-tertiary) !important;
-  }
-
-  .top-bar #topBarItemReadLater.active .nav-btn-label,
-  .top-bar #topBarItemReadLater:has(#btnTopBarReadLater.active) .nav-btn-label {
-    color: var(--md-sys-color-tertiary) !important;
-    font-weight: 600 !important;
+    stroke: var(--md-sys-color-primary) !important;
+    fill: var(--md-sys-color-primary) !important;
+    color: var(--md-sys-color-primary) !important;
   }
 
   /* Puudutamisel "Loe hiljem" nupu taustavärv puudub */
@@ -2151,12 +2151,6 @@ select.form-select option {
   .top-bar .top-bar-badge.has-unread {
     background: var(--md-sys-color-primary) !important;
     color: var(--md-sys-color-on-primary) !important;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4) !important;
-  }
-
-  .top-bar #mobileReadLaterBadge.has-unread {
-    background: var(--md-sys-color-tertiary) !important;
-    color: var(--md-sys-color-on-tertiary) !important;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4) !important;
   }
 
@@ -2251,6 +2245,18 @@ select.form-select option {
   .feed-container:not(:has(.article-item)):has(.source-empty-state),
   .feed-container:has(.empty-state) {
     padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .feed-container.has-empty-state {
+    min-height: calc(100dvh - 100px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)) !important;
+    justify-content: center !important;
+    align-items: center !important;
+  }
+
+  .empty-state {
+    padding: 2.5rem 1.25rem !important;
+    margin: 0 !important;
+    border-radius: var(--md-sys-shape-corner-large) !important;
   }
 
   /* Kerimise nool üles (FAB) asetseb mugavalt alumise menüüriba kohal */
@@ -2401,6 +2407,10 @@ select.form-select option {
 
 .user-avatar-initial:not(:has(svg)) {
   transform: translateY(0.5px);
+}
+
+.mobile-user-icon {
+  display: none !important;
 }
 
 /* Kasutaja profiili modaal */
@@ -2572,21 +2582,83 @@ select.form-select option {
   flex-shrink: 0;
 }
 
-/* AI & MCP seadistuse sektsioon (Gemini, Claude, Cursor) */
+/* AI & MCP seadistuse sektsioon (MCP seadistamine - Kokkuvolditav akordion) */
 .mcp-config-section {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  padding: 0.9rem;
+  padding: 0.85rem 0.95rem;
   border-radius: var(--md-sys-shape-corner-large);
   background: var(--md-sys-color-surface-container);
   border: 1px solid rgba(64, 73, 66, 0.55);
+  width: 100%;
+  transition: border-color 0.18s var(--md-sys-motion-standard), background-color 0.18s var(--md-sys-motion-standard);
+}
+
+.mcp-toggle-header {
+  background: transparent;
+  border: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  outline: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mcp-toggle-header:hover .keyword-filters-title {
+  color: var(--md-sys-color-primary);
+}
+
+.mcp-chevron-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-on-surface-variant);
+  transition: all 0.18s var(--md-sys-motion-standard);
+  flex-shrink: 0;
+}
+
+.mcp-chevron-icon {
+  transition: transform 0.22s var(--md-sys-motion-standard);
+}
+
+.mcp-config-section.collapsed .mcp-chevron-icon {
+  transform: rotate(-90deg);
+}
+
+.mcp-toggle-header:hover .mcp-chevron-wrap {
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-state-hover);
+}
+
+.mcp-config-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  width: 100%;
+  margin-top: 0.65rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(64, 73, 66, 0.35);
+}
+
+.mcp-config-section.collapsed .mcp-config-body {
+  display: none;
 }
 
 .mcp-field-group {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  width: 100%;
 }
 
 .mcp-field-group .form-label {
@@ -2601,13 +2673,18 @@ select.form-select option {
   display: flex;
   gap: 0.4rem;
   align-items: center;
+  width: 100%;
 }
 
 .mcp-input-row .form-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
   font-size: 0.8rem;
   font-family: monospace;
   padding: 0.4rem 0.6rem;
   height: 32px;
+  text-overflow: ellipsis;
 }
 
 .mcp-input-row .btn {
@@ -2615,6 +2692,13 @@ select.form-select option {
   padding: 0 0.75rem;
   font-size: 0.75rem;
   flex-shrink: 0;
+}
+
+.mcp-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
 }
 
 /* Kasutaja pealkirjade filtri sektsioon (Keyword filters) */
