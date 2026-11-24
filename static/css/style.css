@@ -2253,13 +2253,18 @@ select.form-select option {
     align-items: center !important;
   }
 
-  .empty-state {
+  .empty-state,
+  .feed-container.has-empty-state .source-group {
     padding: 2.5rem 1.25rem !important;
     margin: 0 !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
     border-radius: 0 !important;
+  }
+
+  .feed-container.has-empty-state .source-group-header {
+    display: none !important;
   }
 
   /* Kerimise nool üles (FAB) asetseb mugavalt alumise menüüriba kohal */

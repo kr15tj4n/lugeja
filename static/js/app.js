@@ -1478,7 +1478,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const currentSrc = (sourcesData || []).find(s => s.id === sId);
-        const currentSrcTitle = (currentSrc && currentSrc.name) ? `${escapeHtml(currentSrc.name)} kõik loetud` : 'Kõik loetud';
+        const currentSrcTitle = (currentSrc && currentSrc.name) ? `${escapeHtml(currentSrc.name)} - kõik loetud` : 'Kõik loetud';
 
         listEl.innerHTML = `
           <div class="source-empty-state">
@@ -1650,7 +1650,7 @@ document.addEventListener('DOMContentLoaded', () => {
               </svg>
             </div>
           </div>
-          <div class="empty-title">${escapeHtml((src && src.name) || 'Allikas')} kõik loetud</div>
+          <div class="empty-title">${escapeHtml((src && src.name) || 'Allikas')} - kõik loetud</div>
           <div class="empty-actions">
             <button class="btn btn-primary" id="btnEmptySourceShowRead">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
