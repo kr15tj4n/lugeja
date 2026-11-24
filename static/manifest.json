@@ -1,7 +1,7 @@
 {
-  "name": "Lugeja - Uudisvood",
+  "name": "Lugeja - MCP Juhtpaneel",
   "short_name": "Lugeja",
-  "description": "Minimalistlik, kiire ja kaasaegne RSS uudistelugeja",
+  "description": "Lugeja - Kaasaegne MCP-põhine uudistemootor ja juhtpaneel",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

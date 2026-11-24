@@ -14,6 +14,7 @@ TALLINN_TZ = ZoneInfo("Europe/Tallinn")
 import base64
 import hashlib
 import html
+import json
 import re
 import secrets
 import smtplib
@@ -541,18 +542,7 @@ def init_db():
     except Exception:
         pass
 
-    # 1. Categories tabel (kasutajapõhine)
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS categories (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-            name TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE(user_id, name)
-        )
-    """)
-
-    # 2. Sources tabel (kasutajapõhine)
+    # 1. Sources tabel (kasutajapõhine, paindlike siltidega)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS sources (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -561,14 +551,14 @@ def init_db():
             url TEXT NOT NULL,
             is_rss BOOLEAN DEFAULT 1,
             logo_url TEXT,
-            category_id INTEGER REFERENCES categories (id) ON DELETE SET NULL,
+            tags TEXT DEFAULT '',
             last_polled_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(user_id, url)
         )
     """)
 
-    # 3. Articles tabel (allikapõhine, kuulub allika kaudu kasutajale)
+    # 2. Articles tabel (allikapõhine, kuulub allika kaudu kasutajale)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS articles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -636,6 +626,40 @@ def init_db():
     except Exception:
         pass
 
+    # Migratsioon: lisame vajadusel tags veeru allikate tabelisse
+    try:
+        cursor.execute("ALTER TABLE sources ADD COLUMN tags TEXT DEFAULT ''")
+    except Exception:
+        pass
+
+    # Migratsioon: kopeeri vanad kategooriate nimed tags veergu, kui categories tabel veel eksisteerib
+    try:
+        cursor.execute("""
+            UPDATE sources
+            SET tags = LOWER((SELECT name FROM categories WHERE categories.id = sources.category_id))
+            WHERE category_id IS NOT NULL AND (tags IS NULL OR tags = '')
+        """)
+    except Exception:
+        pass
+
+    # Kustuta vanad kategooriate indeksid ja tabel
+    try:
+        cursor.execute("DROP INDEX IF EXISTS idx_categories_user")
+    except Exception:
+        pass
+    try:
+        cursor.execute("DROP INDEX IF EXISTS idx_categories_user_name")
+    except Exception:
+        pass
+    try:
+        cursor.execute("DROP INDEX IF EXISTS idx_sources_category")
+    except Exception:
+        pass
+    try:
+        cursor.execute("DROP TABLE IF EXISTS categories")
+    except Exception:
+        pass
+
     # 4. Password resets tabel (parooli taastamise koodid)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS password_resets (
@@ -671,10 +695,8 @@ def init_db():
 
     # Indeksid kiireks pärimiseks
     try:
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_categories_user ON categories(user_id)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_categories_user_name ON categories(user_id, name COLLATE NOCASE)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_sources_user ON sources(user_id)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_sources_category ON sources(category_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_sources_tags ON sources(tags)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_source_read ON articles(source_id, is_read)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_source_read_pub ON articles(source_id, is_read, published_at DESC, id DESC)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC)")
@@ -1543,7 +1565,7 @@ def auth_reset_password():
 
     data = request.get_json(silent=True) or {}
     raw_token = (data.get('token') or '').strip()
-    new_password = (data.get('new_password') or '').strip()
+    new_password = (data.get('new_password') or data.get('password') or '').strip()
 
     if not raw_token:
         return jsonify({'error': 'Taastamiskood (token) puudub!'}), 400
@@ -1711,7 +1733,6 @@ def auth_delete_account(current_user):
                 ("DELETE FROM deleted_articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
                 ("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
                 ("DELETE FROM sources WHERE user_id = ?", (user_id,)),
-                ("DELETE FROM categories WHERE user_id = ?", (user_id,)),
                 ("DELETE FROM password_resets WHERE user_id = ?", (user_id,)),
                 ("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,)),
                 ("DELETE FROM users WHERE id = ?", (user_id,))
@@ -1722,8 +1743,6 @@ def auth_delete_account(current_user):
             cursor.execute("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,))
             # Kustutame kasutaja allikad
             cursor.execute("DELETE FROM sources WHERE user_id = ?", (user_id,))
-            # Kustutame kasutaja kategooriad
-            cursor.execute("DELETE FROM categories WHERE user_id = ?", (user_id,))
             # Kustutame kasutaja paroolitaastamised
             cursor.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
             # Kustutame kasutaja märksõnafiltrid
@@ -1906,118 +1925,260 @@ def delete_keyword_filter(current_user, filter_id):
     })
 
 
+def clean_tags(tags_input):
+    """Puhastab ja normaliseerib sildid komadega eraldatud unikaalseks stringiks."""
+    if not tags_input:
+        return ""
+    if isinstance(tags_input, list):
+        items = tags_input
+    else:
+        items = str(tags_input).replace(';', ',').split(',')
+    cleaned = []
+    seen = set()
+    for item in items:
+        t = str(item).strip().lower().replace(',', '')
+        if t and t not in seen and len(t) <= 30:
+            seen.add(t)
+            cleaned.append(t)
+    return ','.join(cleaned)
+
 # ==============================================================================
-# Kategooriate marsruudid (Categories API)
+# Märksõnafiltrite import ja eksport
 # ==============================================================================
 
-@app.route('/api/categories', methods=['GET'])
+@app.route('/api/filters/keywords/export', methods=['GET'])
 @login_required
-def get_categories(current_user):
+def export_keyword_filters(current_user):
+    """Ekspordib kasutaja märksõnafiltrid puhta tekstifailina (.txt)."""
     conn = get_db_connection()
     cursor = conn.cursor()
+    filters = get_user_keyword_filters(cursor, current_user['id'])
+    conn.close()
+
+    lines = [f['keyword'] for f in filters]
+    text_content = "\n".join(lines) + ("\n" if lines else "")
+
+    filename = f"lugeja_keywords_{datetime.now(TALLINN_TZ).strftime('%Y%m%d_%H%M%S')}.txt"
+    return Response(
+        text_content,
+        mimetype='text/plain',
+        headers={
+            'Content-Disposition': f'attachment; filename="{filename}"',
+            'Content-Type': 'text/plain; charset=utf-8'
+        }
+    )
+
+@app.route('/api/filters/keywords/import', methods=['POST'])
+@login_required
+def import_keyword_filters(current_user):
+    """Impordib märksõnu tekstifailist, JSON-ist või tekstist ja lisab need unikaalsena."""
+    raw_keywords = []
+
+    if 'file' in request.files:
+        f = request.files['file']
+        if f and f.filename:
+            content = f.read().decode('utf-8', errors='ignore')
+            if f.filename.endswith('.json'):
+                try:
+                    parsed = json.loads(content)
+                    if isinstance(parsed, list):
+                        raw_keywords = [str(x) for x in parsed]
+                    elif isinstance(parsed, dict) and 'keywords' in parsed:
+                        raw_keywords = [str(x) for x in parsed['keywords']]
+                except Exception:
+                    raw_keywords = content.splitlines()
+            else:
+                raw_keywords = content.splitlines()
+    else:
+        data = request.get_json(silent=True) or {}
+        if 'keywords' in data and isinstance(data['keywords'], list):
+            raw_keywords = [str(x) for x in data['keywords']]
+        elif 'text' in data:
+            raw_keywords = str(data['text']).splitlines()
+
+    if not raw_keywords:
+        return jsonify({'error': 'Ühtegi märksõna ei leitud impordiks!'}), 400
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT keyword FROM keyword_filters WHERE user_id = ?", (current_user['id'],))
+    existing_keywords = {str(r['keyword']).strip().casefold() for r in cursor.fetchall()}
+
+    added_count = 0
+    skipped_count = 0
+
+    for kw in raw_keywords:
+        clean_kw = kw.strip()
+        if not clean_kw or len(clean_kw) > 80:
+            skipped_count += 1
+            continue
+
+        if clean_kw.casefold() in existing_keywords:
+            skipped_count += 1
+            continue
+
+        if len(existing_keywords) >= 50:
+            skipped_count += 1
+            continue
+
+        try:
+            cursor.execute("""
+                INSERT INTO keyword_filters (user_id, keyword)
+                VALUES (?, ?)
+            """, (current_user['id'], clean_kw))
+            existing_keywords.add(clean_kw.casefold())
+            added_count += 1
+        except Exception:
+            skipped_count += 1
+
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'added_count': added_count,
+        'skipped_count': skipped_count,
+        'total_count': len(existing_keywords),
+        'message': f"Imporditi {added_count} uut märksõna. {skipped_count} jäeti vahele (duplikaadid või limiit)."
+    })
+
+# ==============================================================================
+# Diagnostika ja Haldus (Control Plane Diagnostics API)
+# ==============================================================================
+
+@app.route('/api/diagnostics', methods=['GET'])
+@login_required
+def get_diagnostics(current_user):
+    """Tagastab süsteemi ja konto diagnostika ülevaate Control Plane töölauale."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
     user_keywords = get_user_keyword_filters(cursor, current_user['id'])
     kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
     join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
 
-    query_params = [current_user['id']]
-    if kw_params:
-        query_params.extend(kw_params)
-    query_params.append(current_user['id'])
+    cursor.execute("SELECT COUNT(*) FROM sources WHERE user_id = ?", (current_user['id'],))
+    row = cursor.fetchone()
+    total_sources = row[0] if row else 0
 
-    cursor.execute(f"""
-        SELECT c.id, c.name, c.created_at,
-               COUNT(DISTINCT s.id) as source_count,
-               COUNT(CASE WHEN a.is_read = 0 THEN 1 END) as unread_count
-        FROM categories c
-        LEFT JOIN sources s ON c.id = s.category_id AND s.user_id = ?
-        LEFT JOIN articles a ON s.id = a.source_id{join_kw_clause}
-        WHERE c.user_id = ?
-        GROUP BY c.id
-        ORDER BY c.name COLLATE NOCASE ASC
-    """, query_params)
-    rows = cursor.fetchall()
-    categories = [dict(r) for r in rows]
-    conn.close()
-    return jsonify({'categories': categories})
+    cursor.execute("SELECT MAX(last_polled_at) FROM sources WHERE user_id = ?", (current_user['id'],))
+    lp_row = cursor.fetchone()
+    last_polled_at = lp_row[0] if lp_row and lp_row[0] else None
 
-@app.route('/api/categories', methods=['POST'])
-@login_required
-def add_category(current_user):
-    data = request.get_json(silent=True) or {}
-    name = (data.get('name') or '').strip()
-    if not name:
-        return jsonify({'error': 'Kategooria nimi on kohustuslik!'}), 400
+    unread_sql = f"""
+        SELECT COUNT(a.id)
+        FROM articles a
+        JOIN sources s ON a.source_id = s.id
+        WHERE s.user_id = ? AND a.is_read = 0{join_kw_clause}
+    """
+    unread_params = [current_user['id']] + list(kw_params)
+    cursor.execute(unread_sql, unread_params)
+    unr_row = cursor.fetchone()
+    total_unread = unr_row[0] if unr_row else 0
 
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("INSERT INTO categories (user_id, name) VALUES (?, ?) RETURNING id", (current_user['id'], name))
-        ret_row = cursor.fetchone()
-        category_id = ret_row[0] if ret_row else cursor.lastrowid
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        err_str = str(e).lower()
-        if 'unique' in err_str or 'already exists' in err_str:
-            return jsonify({'error': 'Sellise nimega kategooria on juba olemas!'}), 400
-        app.logger.error(f"Kategooria lisamisel tekkis viga: {e}", exc_info=True)
-        return jsonify({'error': 'Kategooria lisamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
+    rl_sql = f"""
+        SELECT COUNT(a.id)
+        FROM articles a
+        JOIN sources s ON a.source_id = s.id
+        WHERE s.user_id = ? AND a.is_read_later = 1{join_kw_clause}
+    """
+    cursor.execute(rl_sql, unread_params)
+    rl_row = cursor.fetchone()
+    total_read_later = rl_row[0] if rl_row else 0
+
+    rec_sql = f"""
+        SELECT a.id, a.title, a.url, a.published_at, a.is_read, a.is_read_later, s.name as source_name, s.tags as source_tags
+        FROM articles a
+        JOIN sources s ON a.source_id = s.id
+        WHERE s.user_id = ?{join_kw_clause}
+        ORDER BY a.published_at DESC, a.id DESC
+        LIMIT 10
+    """
+    cursor.execute(rec_sql, unread_params)
+    recent_articles = [dict(r) for r in cursor.fetchall()]
+    if user_keywords:
+        recent_articles = filter_articles_by_keywords(recent_articles, user_keywords)
 
     conn.close()
+
+    is_refreshing = (current_user['id'] in active_user_refreshes) or global_is_refreshing
+
     return jsonify({
-        'success': True,
-        'category': {
-            'id': category_id,
-            'name': name
-        }
-    }), 201
-
-@app.route('/api/categories/<int:category_id>', methods=['PUT'])
-@login_required
-def update_category(current_user, category_id):
-    data = request.get_json(silent=True) or {}
-    name = (data.get('name') or '').strip()
-    if not name:
-        return jsonify({'error': 'Kategooria nimi on kohustuslik!'}), 400
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("UPDATE categories SET name = ? WHERE id = ? AND user_id = ?", (name, category_id, current_user['id']))
-        if cursor.rowcount == 0:
-            conn.close()
-            return jsonify({'error': 'Kategooriat ei leitud'}), 404
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        err_str = str(e).lower()
-        if 'unique' in err_str or 'already exists' in err_str:
-            return jsonify({'error': 'Sellise nimega kategooria on juba olemas!'}), 400
-        app.logger.error(f"Kategooria uuendamisel tekkis viga: {e}", exc_info=True)
-        return jsonify({'error': 'Kategooria uuendamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
-
-    conn.close()
-    return jsonify({
-        'success': True,
-        'category': {
-            'id': category_id,
-            'name': name
-        }
+        'total_sources': total_sources,
+        'total_unread': total_unread,
+        'total_read_later': total_read_later,
+        'last_polled_at': last_polled_at,
+        'is_refreshing': is_refreshing,
+        'recent_articles': recent_articles,
+        'database': 'Turso' if IS_TURSO else 'SQLite',
+        'keyword_filters_count': len(user_keywords)
     })
 
-@app.route('/api/categories/<int:category_id>', methods=['DELETE'])
+# ==============================================================================
+# Loe hiljem haldus (Read Later API)
+# ==============================================================================
+
+@app.route('/api/articles/read-later', methods=['GET'])
 @login_required
-def delete_category(current_user, category_id):
+def get_read_later_articles(current_user):
+    """Tagastab kasutaja 'Loe hiljem' nimekirja kuuluvad artiklid."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    try:
-        cursor.execute("UPDATE sources SET category_id = NULL WHERE category_id = ? AND user_id = ?", (category_id, current_user['id']))
-    except Exception:
-        pass
-    cursor.execute("DELETE FROM categories WHERE id = ? AND user_id = ?", (category_id, current_user['id']))
-    conn.commit()
+
+    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+    join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+
+    sql = f"""
+        SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
+               s.name as source_name, s.logo_url as source_logo, s.tags as source_tags
+        FROM articles a
+        JOIN sources s ON a.source_id = s.id
+        WHERE s.user_id = ? AND a.is_read_later = 1{join_kw_clause}
+        ORDER BY a.published_at DESC, a.id DESC
+        LIMIT 100
+    """
+    params = [current_user['id']] + list(kw_params)
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
     conn.close()
-    return jsonify({'success': True})
+
+    articles = [dict(r) for r in rows]
+    if user_keywords:
+        articles = filter_articles_by_keywords(articles, user_keywords)
+
+    return jsonify({'articles': articles, 'count': len(articles)})
+
+@app.route('/api/articles/<int:article_id>/read-later', methods=['DELETE'])
+@login_required
+def remove_article_from_read_later(current_user, article_id):
+    """Eemaldab artikli 'Loe hiljem' nimekirjast ja kustutab selle andmebaasist."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT a.id, a.source_id, a.url
+        FROM articles a
+        JOIN sources s ON a.source_id = s.id
+        WHERE a.id = ? AND s.user_id = ? AND a.is_read_later = 1
+    """, (article_id, current_user['id']))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'error': 'Artiklit ei leitud Loe hiljem nimekirjast!'}), 404
+
+    source_id = row['source_id']
+    url = row['url']
+
+    try:
+        cursor.execute("INSERT OR IGNORE INTO deleted_articles (source_id, url) VALUES (?, ?)", (source_id, url))
+        cursor.execute("DELETE FROM articles WHERE id = ?", (article_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    return jsonify({'success': True, 'id': article_id})
 
 # ==============================================================================
 # Allikate marsruudid (Sources API)
@@ -2036,19 +2197,22 @@ def get_sources(current_user):
     query_params.append(current_user['id'])
 
     cursor.execute(f"""
-        SELECT s.id, s.name, s.url, s.is_rss, s.logo_url, s.last_polled_at, s.category_id,
-               c.name as category_name,
+        SELECT s.id, s.name, s.url, s.is_rss, s.logo_url, s.tags, s.last_polled_at, s.created_at,
                COUNT(CASE WHEN a.is_read = 0 THEN 1 END) as unread_count,
                COUNT(a.id) as total_count
         FROM sources s
-        LEFT JOIN categories c ON s.category_id = c.id
         LEFT JOIN articles a ON s.id = a.source_id{join_kw_clause}
         WHERE s.user_id = ?
         GROUP BY s.id
         ORDER BY s.name COLLATE NOCASE ASC
     """, query_params)
     rows = cursor.fetchall()
-    sources = [dict(r) for r in rows]
+    sources = []
+    for r in rows:
+        d = dict(r)
+        raw_tags = d.get('tags') or ''
+        d['tags_list'] = [t.strip() for t in raw_tags.split(',') if t.strip()]
+        sources.append(d)
 
     rl_params = [current_user['id']]
     rl_kw_clause = ""
@@ -2080,29 +2244,13 @@ def add_source(current_user):
     url = data.get('url', '').strip()
     name = data.get('name', '').strip()
     logo_url = data.get('logo_url', '').strip()
-    category_id_raw = data.get('category_id')
-    category_id = None
-    if category_id_raw is not None and str(category_id_raw).strip() != '':
-        try:
-            category_id = int(category_id_raw)
-        except (ValueError, TypeError):
-            category_id = None
+    tags = clean_tags(data.get('tags', ''))
 
     if not url:
         return jsonify({'error': 'URL on kohustuslik!'}), 400
 
     if not parser.is_safe_url(url):
         return jsonify({'error': 'Lubamatu või sisevõrgu veebiaadress!'}), 400
-
-    # Kui kategooria on määratud, veendu et see kuulub sellele kasutajale
-    if category_id is not None:
-        conn_cat = get_db_connection()
-        cur_cat = conn_cat.cursor()
-        cur_cat.execute("SELECT id FROM categories WHERE id = ? AND user_id = ?", (category_id, current_user['id']))
-        cat_found = cur_cat.fetchone()
-        conn_cat.close()
-        if not cat_found:
-            category_id = None
 
     # Tuvasta allika omadused turvaliselt
     try:
@@ -2130,10 +2278,10 @@ def add_source(current_user):
     cursor = conn.cursor()
     try:
         cursor.execute("""
-            INSERT INTO sources (user_id, name, url, is_rss, logo_url, category_id)
+            INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
             VALUES (?, ?, ?, ?, ?, ?)
             RETURNING id
-        """, (current_user['id'], final_name, final_url, is_rss, final_logo, category_id))
+        """, (current_user['id'], final_name, final_url, is_rss, final_logo, tags))
         ret_row = cursor.fetchone()
         source_id = ret_row[0] if ret_row else cursor.lastrowid
         conn.commit()
@@ -2161,7 +2309,8 @@ def add_source(current_user):
             'url': final_url,
             'is_rss': is_rss,
             'logo_url': final_logo,
-            'category_id': category_id
+            'tags': tags,
+            'tags_list': [t for t in tags.split(',') if t]
         }
     }), 201
 
@@ -2171,13 +2320,7 @@ def update_source(current_user, source_id):
     data = request.get_json(silent=True) or {}
     name = data.get('name', '').strip()
     url = data.get('url', '').strip()
-    category_id_raw = data.get('category_id')
-    category_id = None
-    if category_id_raw is not None and str(category_id_raw).strip() != '':
-        try:
-            category_id = int(category_id_raw)
-        except (ValueError, TypeError):
-            category_id = None
+    tags = clean_tags(data.get('tags', ''))
 
     if not name or not url:
         return jsonify({'error': 'Nimi ja veebiaadress on kohustuslikud!'}), 400
@@ -2188,17 +2331,11 @@ def update_source(current_user, source_id):
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT id, name, url, is_rss, logo_url, category_id FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
+    cursor.execute("SELECT id, name, url, is_rss, logo_url, tags FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
     source = cursor.fetchone()
     if not source:
         conn.close()
         return jsonify({'error': 'Allikat ei leitud'}), 404
-
-    # Kui kategooria on määratud, veendu et see kuulub sellele kasutajale
-    if category_id is not None:
-        cursor.execute("SELECT id FROM categories WHERE id = ? AND user_id = ?", (category_id, current_user['id']))
-        if not cursor.fetchone():
-            category_id = None
 
     url_changed = (url != source['url'])
     is_rss = source['is_rss']
@@ -2217,9 +2354,9 @@ def update_source(current_user, source_id):
     try:
         cursor.execute("""
             UPDATE sources
-            SET name = ?, url = ?, is_rss = ?, logo_url = ?, category_id = ?
+            SET name = ?, url = ?, is_rss = ?, logo_url = ?, tags = ?
             WHERE id = ? AND user_id = ?
-        """, (name, url, is_rss, final_logo, category_id, source_id, current_user['id']))
+        """, (name, url, is_rss, final_logo, tags, source_id, current_user['id']))
         conn.commit()
     except Exception as e:
         conn.close()
@@ -2231,7 +2368,6 @@ def update_source(current_user, source_id):
 
     conn.close()
 
-    # Kui URL muutus, värskenda uudiseid taustal
     if url_changed:
         thread = threading.Thread(target=refresh_all_sources, args=(source_id, True, current_user['id']))
         thread.daemon = True
@@ -2245,7 +2381,8 @@ def update_source(current_user, source_id):
             'url': url,
             'is_rss': is_rss,
             'logo_url': final_logo,
-            'category_id': category_id
+            'tags': tags,
+            'tags_list': [t for t in tags.split(',') if t]
         }
     })
 
@@ -2271,21 +2408,20 @@ def delete_source(current_user, source_id):
     return jsonify({'success': True})
 
 # ==============================================================================
-# OPML eksport
+# OPML eksport ja import (Siltidega)
 # ==============================================================================
 
 @app.route('/api/export/opml', methods=['GET'])
 @login_required
 def export_opml(current_user):
-    """Ekspordib kasutaja uudisteallikad standardse OPML 2.0 XML failina koos kategooriatega."""
+    """Ekspordib kasutaja uudisteallikad standardse OPML 2.0 XML failina koos siltidega."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT s.id, s.name, s.url, s.is_rss, s.category_id, c.name as category_name
+        SELECT s.id, s.name, s.url, s.is_rss, s.tags
         FROM sources s
-        LEFT JOIN categories c ON s.category_id = c.id
         WHERE s.user_id = ?
-        ORDER BY c.name COLLATE NOCASE ASC, s.name COLLATE NOCASE ASC
+        ORDER BY s.name COLLATE NOCASE ASC
     """, (current_user['id'],))
     rows = cursor.fetchall()
     sources = [dict(r) for r in rows]
@@ -2310,42 +2446,24 @@ def export_opml(current_user):
 
     body = ET.SubElement(opml, 'body')
 
-    # Grupeerime kategooriate kaupa
-    categories_dict = {}
-    uncategorized = []
-
     for s in sources:
-        cat_name = s.get('category_name')
-        if cat_name:
-            if cat_name not in categories_dict:
-                categories_dict[cat_name] = []
-            categories_dict[cat_name].append(s)
-        else:
-            uncategorized.append(s)
-
-    def add_outline(parent, s):
         name = (s.get('name') or '').strip() or 'Nimetu allikas'
         url = (s.get('url') or '').strip()
         parsed = urlparse(url)
         html_url = f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else url
-        ET.SubElement(parent, 'outline', {
+        tags_val = (s.get('tags') or '').strip()
+
+        attribs = {
             'text': name,
             'title': name,
             'type': 'rss',
             'xmlUrl': url,
             'htmlUrl': html_url
-        })
+        }
+        if tags_val:
+            attribs['category'] = tags_val
 
-    for cat_name, cat_sources in categories_dict.items():
-        cat_outline = ET.SubElement(body, 'outline', {
-            'text': cat_name,
-            'title': cat_name
-        })
-        for s in cat_sources:
-            add_outline(cat_outline, s)
-
-    for s in uncategorized:
-        add_outline(body, s)
+        ET.SubElement(body, 'outline', attribs)
 
     if hasattr(ET, 'indent'):
         ET.indent(opml, space='  ')
@@ -2361,8 +2479,8 @@ def export_opml(current_user):
         }
     )
 
-def extract_opml_feeds(element, current_category=None):
-    """Parsib OPML puust rekursiivselt välja uudisteallikad ja nende kategooriad."""
+def extract_opml_feeds(element, current_tags=None):
+    """Parsib OPML puust rekursiivselt välja uudisteallikad ja nende sildid."""
     feeds = []
     for child in element:
         tag = child.tag.split('}')[-1].lower() if '}' in child.tag else child.tag.lower()
@@ -2372,6 +2490,14 @@ def extract_opml_feeds(element, current_category=None):
             html_url = (attrs.get('htmlurl') or '').strip()
             feed_type = (attrs.get('type') or '').lower()
             name = (attrs.get('text') or attrs.get('title') or '').strip()
+            cat_attr = (attrs.get('category') or '').strip()
+
+            combined_tags = []
+            if current_tags:
+                combined_tags.append(current_tags)
+            if cat_attr:
+                combined_tags.append(cat_attr)
+            feed_tags = clean_tags(','.join(combined_tags))
 
             child_outlines = [c for c in child if (c.tag.split('}')[-1].lower() if '}' in c.tag else c.tag.lower()) == 'outline']
 
@@ -2380,28 +2506,28 @@ def extract_opml_feeds(element, current_category=None):
                     'name': name or html_url or xml_url,
                     'url': xml_url,
                     'html_url': html_url,
-                    'category': current_category
+                    'tags': feed_tags
                 })
             elif feed_type in ('rss', 'atom') and html_url:
                 feeds.append({
                     'name': name or html_url,
                     'url': html_url,
                     'html_url': html_url,
-                    'category': current_category
+                    'tags': feed_tags
                 })
 
             if child_outlines:
-                cat_name = name if name else current_category
-                feeds.extend(extract_opml_feeds(child, current_category=cat_name))
+                folder_tag = name if name else current_tags
+                feeds.extend(extract_opml_feeds(child, current_tags=folder_tag))
         elif tag in ('body', 'opml'):
-            feeds.extend(extract_opml_feeds(child, current_category=current_category))
+            feeds.extend(extract_opml_feeds(child, current_tags=current_tags))
 
     return feeds
 
 @app.route('/api/import/opml', methods=['POST'])
 @login_required
 def import_opml(current_user):
-    """Impordib kasutaja uudisteallikad ja kategooriad üleslaaditud OPML failist."""
+    """Impordib kasutaja uudisteallikad ja sildid üleslaaditud OPML failist."""
     if 'file' not in request.files:
         return jsonify({'error': 'Ühtegi faili ei edastatud!'}), 400
 
@@ -2420,11 +2546,9 @@ def import_opml(current_user):
     if len(file_bytes) > 10 * 1024 * 1024:
         return jsonify({'error': 'Fail on liiga suur (maksimaalselt 10 MB)!'}), 400
 
-    # Eemalda võimalik UTF-8 BOM
     if file_bytes.startswith(b'\xef\xbb\xbf'):
         file_bytes = file_bytes[3:]
 
-    # Turvaline XML parsimine (XXE ja Entity Expansion kaitse)
     if b'<!ENTITY' in file_bytes or b'<!DOCTYPE' in file_bytes:
         if b'SYSTEM' in file_bytes or b'PUBLIC' in file_bytes:
             return jsonify({'error': 'OPML fail sisaldab keelatud väliseid olemideklaratsioone!'}), 400
@@ -2446,7 +2570,6 @@ def import_opml(current_user):
     if not raw_feeds:
         return jsonify({'error': 'OPML failist ei leitud ühtegi uudisteallika (RSS/Atom) voogu!'}), 400
 
-    # Eemalda duplikaadid samast OPML failist
     seen_urls = set()
     feeds = []
     for f in raw_feeds:
@@ -2461,10 +2584,6 @@ def import_opml(current_user):
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    # Laadi olemasolevad kategooriad ja allikad
-    cursor.execute("SELECT id, name FROM categories WHERE user_id = ?", (current_user['id'],))
-    categories_map = {row['name'].strip().lower(): row['id'] for row in cursor.fetchall()}
-
     cursor.execute("SELECT url FROM sources WHERE user_id = ?", (current_user['id'],))
     existing_urls = {row['url'].strip().lower() for row in cursor.fetchall()}
 
@@ -2472,7 +2591,6 @@ def import_opml(current_user):
 
     imported_count = 0
     skipped_count = 0
-    categories_created = 0
     new_source_ids = []
 
     for feed in feeds:
@@ -2482,33 +2600,12 @@ def import_opml(current_user):
             continue
 
         url_lower = feed_url.lower()
-
         if url_lower in existing_urls:
             skipped_count += 1
             continue
 
-        category_id = None
-        cat_name = (feed.get('category') or '').strip()
-        if cat_name:
-            cat_key = cat_name.lower()
-            if cat_key in categories_map:
-                category_id = categories_map[cat_key]
-            else:
-                try:
-                    cursor.execute("INSERT INTO categories (user_id, name) VALUES (?, ?) RETURNING id", (current_user['id'], cat_name))
-                    ret_row = cursor.fetchone()
-                    category_id = ret_row[0] if ret_row else cursor.lastrowid
-                    categories_map[cat_key] = category_id
-                    categories_created += 1
-                except Exception as cat_err:
-                    print(f"Hoiatus kategooria loomisel OPML impordis: {cat_err}")
-                    cursor.execute("SELECT id FROM categories WHERE user_id = ? AND LOWER(name) = LOWER(?)", (current_user['id'], cat_name))
-                    found_cat = cursor.fetchone()
-                    if found_cat:
-                        category_id = found_cat[0]
-                        categories_map[cat_key] = category_id
+        feed_tags = clean_tags(feed.get('tags', ''))
 
-        # Genereeri favicon logo domeeni järgi
         try:
             parsed = urlparse(feed_url if feed_url.startswith(('http://', 'https://')) else 'https://' + feed_url)
             domain = parsed.netloc.replace('www.', '')
@@ -2520,10 +2617,10 @@ def import_opml(current_user):
 
         try:
             cursor.execute("""
-                INSERT INTO sources (user_id, name, url, is_rss, logo_url, category_id)
+                INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
                 VALUES (?, ?, ?, 1, ?, ?)
                 RETURNING id
-            """, (current_user['id'], feed_name, feed_url, logo_url, category_id))
+            """, (current_user['id'], feed_name, feed_url, logo_url, feed_tags))
             ret_row = cursor.fetchone()
             new_source_id = ret_row[0] if ret_row else cursor.lastrowid
             if new_source_id:
@@ -2537,7 +2634,6 @@ def import_opml(current_user):
     conn.commit()
     conn.close()
 
-    # Kui imporditi uusi allikaid, käivita taustavärskendus ALATI asünkroonselt
     if new_source_ids:
         try:
             threading.Thread(
@@ -2551,14 +2647,11 @@ def import_opml(current_user):
     msg = f"Imporditi edukalt {imported_count} allikat."
     if skipped_count > 0:
         msg += f" ({skipped_count} oli juba olemas)."
-    if categories_created > 0:
-        msg += f" Loodi {categories_created} uut kategooriat."
 
     return jsonify({
         'success': True,
         'imported_count': imported_count,
         'skipped_count': skipped_count,
-        'categories_created': categories_created,
         'message': msg
     })
 
@@ -2571,7 +2664,7 @@ def import_opml(current_user):
 @login_required
 def get_articles(current_user):
     source_id = request.args.get('source_id', type=int)
-    category_id = request.args.get('category_id', type=int)
+    tag = (request.args.get('tag') or '').strip().lower()
     include_read = request.args.get('include_read', '0') == '1'
     read_later = request.args.get('read_later', '0') == '1'
     limit_per_source = request.args.get('limit', type=int)
@@ -2608,9 +2701,9 @@ def get_articles(current_user):
     if source_id:
         conditions.append("a.source_id = ?")
         params.append(source_id)
-    elif category_id:
-        conditions.append("s.category_id = ?")
-        params.append(category_id)
+    elif tag:
+        conditions.append("instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0")
+        params.append(tag.strip().lower().replace(' ', ''))
 
     kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
     if kw_conditions:
@@ -2852,7 +2945,7 @@ def mark_articles_batch(current_user):
 @login_required
 def mark_all_read(current_user):
     source_id = request.args.get('source_id', type=int)
-    category_id = request.args.get('category_id', type=int)
+    tag = (request.args.get('tag') or '').strip().lower()
     read_later = request.args.get('read_later', '0') == '1'
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -2879,13 +2972,16 @@ def mark_all_read(current_user):
             WHERE source_id = ? AND is_read = 0
               AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
         """, (source_id, current_user['id']))
-    elif category_id:
+    elif tag:
         cursor.execute("""
             UPDATE articles
             SET is_read = 1
-            WHERE source_id IN (SELECT id FROM sources WHERE category_id = ? AND user_id = ?)
-              AND is_read = 0
-        """, (category_id, current_user['id']))
+            WHERE is_read = 0
+              AND source_id IN (
+                  SELECT id FROM sources
+                  WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
+              )
+        """, (current_user['id'], tag.replace(' ', '')))
     else:
         cursor.execute("""
             UPDATE articles
@@ -2898,8 +2994,11 @@ def mark_all_read(current_user):
         # Kärbime loetud uudised (kuni 25 viimast allika kohta)
         if source_id:
             prune_unread_articles(cursor, source_id, max_unread=500, max_read=25)
-        elif category_id:
-            cursor.execute("SELECT id FROM sources WHERE category_id = ? AND user_id = ?", (category_id, current_user['id']))
+        elif tag:
+            cursor.execute("""
+                SELECT id FROM sources
+                WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
+            """, (current_user['id'], tag.replace(' ', '')))
             for s_row in cursor.fetchall():
                 s_id = s_row['id'] if isinstance(s_row, dict) or hasattr(s_row, '__getitem__') else s_row[0]
                 prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)

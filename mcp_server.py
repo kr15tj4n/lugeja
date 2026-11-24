@@ -41,7 +41,7 @@ def handle_mcp_preflight():
         resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, HEAD'
         req_headers = request.headers.get('Access-Control-Request-Headers') or (
             'Authorization, Content-Type, Accept, Origin, X-Requested-With, '
-            'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma'
+            'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma, *'
         )
         resp.headers['Access-Control-Allow-Headers'] = req_headers
         resp.headers['Access-Control-Expose-Headers'] = (
@@ -66,10 +66,14 @@ def add_mcp_cors_headers(response):
         response.headers['Access-Control-Allow-Origin'] = '*'
 
     response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, HEAD'
-    response.headers['Access-Control-Allow-Headers'] = (
-        'Authorization, Content-Type, Accept, Origin, X-Requested-With, '
-        'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma'
-    )
+    req_headers = request.headers.get('Access-Control-Request-Headers')
+    if req_headers:
+        response.headers['Access-Control-Allow-Headers'] = req_headers
+    else:
+        response.headers['Access-Control-Allow-Headers'] = (
+            'Authorization, Content-Type, Accept, Origin, X-Requested-With, '
+            'MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, Cache-Control, Pragma, *'
+        )
     response.headers['Access-Control-Expose-Headers'] = (
         'Authorization, WWW-Authenticate, Content-Type, MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Session-Id'
     )
@@ -92,9 +96,9 @@ TOOLS = [
                     "description": "Maksimaalne tagastatavate artiklite arv (vaikimisi 15, max 50).",
                     "default": 15
                 },
-                "category": {
+                "tag": {
                     "type": "string",
-                    "description": "Valikuline kategooria filter (nt 'Uudised', 'Tehnoloogia')."
+                    "description": "Valikuline sildi filter (nt 'uudised', 'tehnoloogia', 'ai')."
                 },
                 "source_id": {
                     "type": "integer",
@@ -256,18 +260,150 @@ TOOLS = [
     },
     {
         "name": "list_sources",
-        "description": "Tagastab kasutaja tellitud allikad, kategooriad ja lugemata uudiste arvud.",
+        "description": "Tagastab kasutaja tellitud uudisallikad, nende sildid ja lugemata uudiste arvud.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "category": {
+                "tag": {
                     "type": "string",
-                    "description": "Valikuline kategooria filter."
+                    "description": "Valikuline sildi filter (nt 'tehnoloogia')."
                 }
             }
         },
         "annotations": {
             "title": "Tellitud allikate nimekiri",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "add_source",
+        "description": "Lisab kasutajale uue uudisallika (RSS voo või veebilehe), määrab valikulised sildid ja käivitab selle esmase sünkroonimise.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "Allika veebiaadress või RSS voo URL."
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Valikuline allika nimi. Kui puudub, tuvastatakse automaatselt."
+                },
+                "tags": {
+                    "type": "string",
+                    "description": "Valikulised sildid komadega eraldatult (nt 'uudised,tehnoloogia')."
+                }
+            },
+            "required": ["url"]
+        },
+        "annotations": {
+            "title": "Uudisallika lisamine",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+            "openWorldHint": True
+        }
+    },
+    {
+        "name": "remove_source",
+        "description": "Kustutab allika ja kõik sellega seotud artiklid kasutaja profiilist.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_id": {
+                    "type": "integer",
+                    "description": "Kustutatava uudisallika ID."
+                }
+            },
+            "required": ["source_id"]
+        },
+        "annotations": {
+            "title": "Uudisallika kustutamine",
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "add_keyword_filter",
+        "description": "Lisab uue ignoreeritava märksõna musta nimekirja (pealkirjade filter).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "keyword": {
+                    "type": "string",
+                    "description": "Ignoreeritav märksõna (kuni 80 tähemärki)."
+                }
+            },
+            "required": ["keyword"]
+        },
+        "annotations": {
+            "title": "Märksõnafiltri lisamine",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "add_keyword_filters",
+        "description": "Lisab mitu ignoreeritavat märksõna korraga musta nimekirja.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "keywords": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Märksõnade loend, mida lisada musta nimekirja."
+                }
+            },
+            "required": ["keywords"]
+        },
+        "annotations": {
+            "title": "Mitme märksõnafiltri lisamine",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "remove_keyword_filter",
+        "description": "Eemaldab märksõna kasutaja mustast nimekirjast kas ID või märksõna teksti järgi.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "filter_id": {
+                    "type": "integer",
+                    "description": "Kustutatava filtri ID."
+                },
+                "keyword": {
+                    "type": "string",
+                    "description": "Kustutatav märksõna tekstina (kui filter_id puudub)."
+                }
+            }
+        },
+        "annotations": {
+            "title": "Märksõnafiltri eemaldamine",
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "list_keyword_filters",
+        "description": "Tagastab kasutaja aktiivsed märksõnafiltrid (must nimekiri).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {}
+        },
+        "annotations": {
+            "title": "Märksõnafiltrite nimekiri",
             "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
@@ -307,7 +443,13 @@ RESOURCES = [
     {
         "uri": "lugeja://sources",
         "name": "Tellitud uudisallikad",
-        "description": "Kasutaja tellitud RSS ja veebiallikate nimekiri koos kategooriatega.",
+        "description": "Kasutaja tellitud RSS ja veebiallikate nimekiri koos siltidega.",
+        "mimeType": "text/plain"
+    },
+    {
+        "uri": "lugeja://filters",
+        "name": "Aktiivsed märksõnafiltrid",
+        "description": "Kasutaja aktiivne pealkirjade märksõnade must nimekiri.",
         "mimeType": "text/plain"
     }
 ]
@@ -318,8 +460,8 @@ PROMPTS = [
         "description": "Koostab tänahommikuse uudiste ülevaate: koondab olulisemad teemad ja teeb lühikokkuvõtte.",
         "arguments": [
             {
-                "name": "category",
-                "description": "Valikuline kategooria kitsendus (nt 'Uudised', 'Tehnoloogia')",
+                "name": "tag",
+                "description": "Valikuline sildi kitsendus (nt 'uudised', 'tehnoloogia', 'ai')",
                 "required": False
             }
         ]
@@ -419,7 +561,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
     try:
         if tool_name == "get_unread_news":
             limit = min(max(int(args.get('limit', 15)), 1), 50)
-            category = args.get('category')
+            tag = (args.get('tag') or '').strip().lower()
             source_id = args.get('source_id')
 
             conn = lugeja.get_db_connection()
@@ -429,17 +571,16 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 kw_conditions, kw_params = lugeja.build_keyword_sql_conditions(user_keywords, table_prefix='a.')
 
                 sql = """
-                    SELECT a.id, a.title, a.url, a.published_at, s.name as source_name, c.name as category_name
+                    SELECT a.id, a.title, a.url, a.published_at, s.name as source_name, s.tags as source_tags
                     FROM articles a
                     JOIN sources s ON a.source_id = s.id
-                    LEFT JOIN categories c ON s.category_id = c.id
                     WHERE s.user_id = ? AND a.is_read = 0
                 """
                 params = [user_id]
 
-                if category:
-                    sql += " AND c.name = ?"
-                    params.append(category)
+                if tag:
+                    sql += " AND instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0"
+                    params.append(tag.strip().lower().replace(' ', ''))
                 if source_id:
                     sql += " AND a.source_id = ?"
                     params.append(int(source_id))
@@ -464,10 +605,10 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
 
             result_lines = [f"Leitud {len(articles)} viimast lugemata artiklit:"]
             for art in articles:
-                cat_str = f" [{art.get('category_name')}]" if art.get('category_name') else ""
+                tag_str = f" [{art.get('source_tags')}]" if art.get('source_tags') else ""
                 result_lines.append(
                     f"- [ID: {art['id']}] {art['title']}\n"
-                    f"  Allikas: {art['source_name']}{cat_str} | Aeg: {art['published_at']}\n"
+                    f"  Allikas: {art['source_name']}{tag_str} | Aeg: {art['published_at']}\n"
                     f"  Link: {art['url']}"
                 )
             return "\n\n".join(result_lines), False
@@ -489,10 +630,9 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 escaped_q = lugeja.escape_sql_like(query)
                 sql = """
                     SELECT a.id, a.title, a.url, a.published_at, a.is_read, a.is_read_later,
-                           s.name as source_name, c.name as category_name
+                           s.name as source_name, s.tags as source_tags
                     FROM articles a
                     JOIN sources s ON a.source_id = s.id
-                    LEFT JOIN categories c ON s.category_id = c.id
                     WHERE s.user_id = ?
                       AND (a.title LIKE ? ESCAPE '\\' OR s.name LIKE ? ESCAPE '\\')
                 """
@@ -524,9 +664,10 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 status = "Loetud" if art.get('is_read') else "Lugemata"
                 if art.get('is_read_later'):
                     status += ", Salvestatud hiljem"
+                tag_str = f" [{art.get('source_tags')}]" if art.get('source_tags') else ""
                 result_lines.append(
                     f"- [ID: {art['id']}] {art['title']}\n"
-                    f"  Allikas: {art['source_name']} ({status}) | Aeg: {art['published_at']}\n"
+                    f"  Allikas: {art['source_name']}{tag_str} ({status}) | Aeg: {art['published_at']}\n"
                     f"  Link: {art['url']}"
                 )
             return "\n\n".join(result_lines), False
@@ -536,6 +677,10 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             url = args.get('url')
 
             if not url and article_id:
+                try:
+                    aid = int(article_id)
+                except (ValueError, TypeError):
+                    return f"Vigane artikli ID: {article_id}", True
                 conn = lugeja.get_db_connection()
                 try:
                     cursor = conn.cursor()
@@ -544,7 +689,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                         FROM articles a
                         JOIN sources s ON a.source_id = s.id
                         WHERE a.id = ? AND s.user_id = ?
-                    """, (int(article_id), user_id))
+                    """, (aid, user_id))
                     row = cursor.fetchone()
                 finally:
                     conn.close()
@@ -568,10 +713,9 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             try:
                 cursor = conn.cursor()
                 cursor.execute("""
-                    SELECT a.id, a.title, a.url, a.published_at, s.name as source_name, c.name as category_name
+                    SELECT a.id, a.title, a.url, a.published_at, s.name as source_name, s.tags as source_tags
                     FROM articles a
                     JOIN sources s ON a.source_id = s.id
-                    LEFT JOIN categories c ON s.category_id = c.id
                     WHERE s.user_id = ? AND a.is_read_later = 1
                     ORDER BY a.published_at DESC LIMIT ?
                 """, (user_id, limit))
@@ -585,7 +729,8 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
 
             lines = [f"Salvestatud 'Loe hiljem' artiklid ({len(articles)} tk):"]
             for art in articles:
-                lines.append(f"- [ID: {art['id']}] {art['title']} ({art['source_name']})\n  Link: {art['url']}")
+                tag_str = f" [{art.get('source_tags')}]" if art.get('source_tags') else ""
+                lines.append(f"- [ID: {art['id']}] {art['title']} ({art['source_name']}{tag_str})\n  Link: {art['url']}")
             return "\n\n".join(lines), False
 
         elif tool_name == "mark_as_read":
@@ -701,7 +846,6 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 found_ids = [r['id'] for r in rows]
                 found_placeholders = ','.join(['?'] * len(found_ids))
 
-                # Artiklid kustutatakse andmebaasist ja nende URL-id salvestatakse tabelisse deleted_articles
                 cursor.execute(f"""
                     INSERT OR IGNORE INTO deleted_articles (source_id, url)
                     SELECT source_id, url FROM articles
@@ -723,23 +867,22 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             return msg, False
 
         elif tool_name == "list_sources":
-            category = args.get('category')
+            tag = (args.get('tag') or '').strip().lower()
             conn = lugeja.get_db_connection()
             try:
                 cursor = conn.cursor()
                 sql = """
-                    SELECT s.id, s.name, s.url, c.name as category_name,
+                    SELECT s.id, s.name, s.url, s.tags,
                            (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id AND a.is_read = 0) as unread_count
                     FROM sources s
-                    LEFT JOIN categories c ON s.category_id = c.id
                     WHERE s.user_id = ?
                 """
                 params = [user_id]
-                if category:
-                    sql += " AND c.name = ?"
-                    params.append(category)
+                if tag:
+                    sql += " AND instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0"
+                    params.append(tag.strip().lower().replace(' ', ''))
 
-                sql += " ORDER BY c.name ASC, s.name ASC"
+                sql += " ORDER BY s.name ASC"
                 cursor.execute(sql, params)
                 rows = cursor.fetchall()
             finally:
@@ -751,9 +894,200 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
 
             lines = [f"Kasutaja tellitud allikad ({len(sources)} tk):"]
             for s in sources:
-                cat = f" [{s.get('category_name')}]" if s.get('category_name') else ""
-                lines.append(f"- [ID: {s['id']}] {s['name']}{cat} — Lugemata: {s['unread_count']} tk\n  Voog: {s['url']}")
+                tags_str = f" [sildid: {s.get('tags')}]" if s.get('tags') else ""
+                lines.append(f"- [ID: {s['id']}] {s['name']}{tags_str} — Lugemata: {s['unread_count']} tk\n  Voog: {s['url']}")
             return "\n\n".join(lines), False
+
+        elif tool_name == "add_source":
+            url = (args.get('url') or '').strip()
+            name = (args.get('name') or '').strip()
+            tags = lugeja.clean_tags(args.get('tags', ''))
+
+            if not url:
+                return "Viga: 'url' on kohustuslik.", True
+
+            if not parser.is_safe_url(url):
+                return "Viga: Lubamatu või sisevõrgu veebiaadress.", True
+
+            try:
+                meta = parser.discover_source(url)
+            except Exception as disc_err:
+                from urllib.parse import urlparse
+                parsed = urlparse(url if url.startswith(('http://', 'https://')) else 'https://' + url)
+                domain = parsed.netloc.replace('www.', '')
+                name_parts = domain.split('.')
+                default_name = name_parts[0].capitalize() if name_parts else domain
+                meta = {
+                    'name': default_name,
+                    'url': url if url.startswith(('http://', 'https://')) else 'https://' + url,
+                    'is_rss': False,
+                    'logo_url': f"https://www.google.com/s2/favicons?domain={domain}&sz=64"
+                }
+
+            final_name = name if name else (meta.get('name') or url)
+            final_url = meta.get('url') or url
+            final_logo = meta.get('logo_url')
+            is_rss = 1 if meta.get('is_rss') else 0
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    RETURNING id
+                """, (user_id, final_name, final_url, is_rss, final_logo, tags))
+                ret_row = cursor.fetchone()
+                source_id = ret_row[0] if ret_row else cursor.lastrowid
+                conn.commit()
+            except Exception as e:
+                err_str = str(e).lower()
+                if 'unique' in err_str or 'already exists' in err_str:
+                    return "See allikas või URL on juba lisatud.", True
+                return f"Viga allika lisamisel: {str(e)}", True
+            finally:
+                conn.close()
+
+            threading.Thread(
+                target=lugeja.refresh_all_sources,
+                args=(source_id, True, user_id),
+                daemon=True
+            ).start()
+
+            tag_info = f" Siltidega: [{tags}]." if tags else ""
+            return f"Uudisallikas '{final_name}' (ID: {source_id}) edukalt lisatud!{tag_info} Esmast sünkroonimist alustati taustal.", False
+
+        elif tool_name == "remove_source":
+            source_id = args.get('source_id')
+            if not source_id:
+                return "Viga: 'source_id' on kohustuslik.", True
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, name FROM sources WHERE id = ? AND user_id = ?", (int(source_id), user_id))
+                source = cursor.fetchone()
+                if not source:
+                    return f"Allikat ID-ga {source_id} ei leitud sinu kontolt.", True
+
+                src_name = source['name']
+                cursor.execute("DELETE FROM deleted_articles WHERE source_id = ?", (int(source_id),))
+                cursor.execute("DELETE FROM articles WHERE source_id = ?", (int(source_id),))
+                cursor.execute("DELETE FROM sources WHERE id = ? AND user_id = ?", (int(source_id), user_id))
+                conn.commit()
+            finally:
+                conn.close()
+
+            return f"Allikas '{src_name}' (ID: {source_id}) ja sellega seotud artiklid on edukalt kustutatud.", False
+
+        elif tool_name == "add_keyword_filter":
+            keyword = (args.get('keyword') or '').strip()
+            if not keyword:
+                return "Viga: 'keyword' on kohustuslik.", True
+            if len(keyword) > 80:
+                return "Viga: Märksõna pikkus võib olla maksimaalselt 80 tähemärki.", True
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, keyword FROM keyword_filters WHERE user_id = ?", (user_id,))
+                rows = cursor.fetchall()
+                if len(rows) >= 50:
+                    return "Viga: Maksimaalne märksõnade limiit (50) on saavutatud.", True
+
+                for r in rows:
+                    ex = r['keyword'] if hasattr(r, 'keys') else r[1]
+                    if str(ex).strip().casefold() == keyword.casefold():
+                        return f"Märksõna '{keyword}' on juba lisatud.", False
+
+                cursor.execute("INSERT INTO keyword_filters (user_id, keyword) VALUES (?, ?)", (user_id, keyword))
+                conn.commit()
+            finally:
+                conn.close()
+
+            return f"Märksõna '{keyword}' lisatud musta nimekirja.", False
+
+        elif tool_name == "add_keyword_filters":
+            raw_kws = args.get('keywords', [])
+            if not isinstance(raw_kws, list) or not raw_kws:
+                return "Viga: 'keywords' peab olema mittetühi tekstide nimekiri.", True
+
+            conn = lugeja.get_db_connection()
+            added = 0
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT keyword FROM keyword_filters WHERE user_id = ?", (user_id,))
+                existing = {str(r['keyword']).strip().casefold() for r in cursor.fetchall()}
+
+                for item in raw_kws:
+                    kw = str(item).strip()
+                    if not kw or len(kw) > 80 or kw.casefold() in existing or len(existing) >= 50:
+                        continue
+                    cursor.execute("INSERT INTO keyword_filters (user_id, keyword) VALUES (?, ?)", (user_id, kw))
+                    existing.add(kw.casefold())
+                    added += 1
+
+                conn.commit()
+            finally:
+                conn.close()
+
+            return f"Musta nimekirja lisati {added} uut märksõna. Kokku on aktiivseid filtreid {len(existing)}.", False
+
+        elif tool_name == "remove_keyword_filter":
+            filter_id = args.get('filter_id')
+            keyword = (args.get('keyword') or '').strip()
+
+            if not filter_id and not keyword:
+                return "Viga: Määra kas 'filter_id' või 'keyword'.", True
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                if filter_id:
+                    try:
+                        fid = int(filter_id)
+                    except (ValueError, TypeError):
+                        return f"Vigane filtri ID: {filter_id}", True
+                    cursor.execute("SELECT id, keyword FROM keyword_filters WHERE id = ? AND user_id = ?", (fid, user_id))
+                    row = cursor.fetchone()
+                else:
+                    cursor.execute("SELECT id, keyword FROM keyword_filters WHERE user_id = ?", (user_id,))
+                    rows = cursor.fetchall()
+                    row = None
+                    kw_cf = keyword.casefold()
+                    for r in rows:
+                        k_val = r['keyword'] if hasattr(r, 'keys') else r[1]
+                        if str(k_val).strip().casefold() == kw_cf:
+                            row = r
+                            break
+
+                if not row:
+                    return "Märksõnafiltrit ei leitud sinu nimekirjast.", True
+
+                found_id = row['id'] if hasattr(row, 'keys') else row[0]
+                found_kw = row['keyword'] if hasattr(row, 'keys') else row[1]
+                cursor.execute("DELETE FROM keyword_filters WHERE id = ? AND user_id = ?", (found_id, user_id))
+                conn.commit()
+            finally:
+                conn.close()
+
+            return f"Märksõna '{found_kw}' edukalt eemaldatud.", False
+
+        elif tool_name == "list_keyword_filters":
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                filters = lugeja.get_user_keyword_filters(cursor, user_id)
+            finally:
+                conn.close()
+
+            if not filters:
+                return "Kasutajal pole ühtegi aktiivset märksõnafiltrit.", False
+
+            lines = [f"Aktiivsed märksõnafiltrid ({len(filters)} tk):"]
+            for f in filters:
+                lines.append(f"- [ID: {f['id']}] {f['keyword']}")
+            return "\n".join(lines), False
 
         elif tool_name == "refresh_feeds":
             new_count = lugeja.refresh_all_sources(user_id=user_id)
@@ -883,6 +1217,8 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
             text, _ = execute_tool("get_read_later", {"limit": 20}, user)
         elif uri == "lugeja://sources":
             text, _ = execute_tool("list_sources", {}, user)
+        elif uri == "lugeja://filters":
+            text, _ = execute_tool("list_keyword_filters", {}, user)
         else:
             return {
                 "jsonrpc": "2.0",
@@ -919,9 +1255,9 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
         name = params.get('name')
         p_args = params.get('arguments') or {}
         if name == "daily_briefing":
-            cat_filter = f" kategoorias '{p_args.get('category')}'" if p_args.get('category') else ""
+            tag_filter = f" sildiga '{p_args.get('tag')}'" if p_args.get('tag') else ""
             prompt_text = (
-                f"Palun koosta mulle tänahommikune uudiste ülevaade Lugejast{cat_filter}.\n"
+                f"Palun koosta mulle tänahommikune uudiste ülevaade Lugejast{tag_filter}.\n"
                 f"1. Kasuta tööriista 'get_unread_news', et leida viimased olulised uudised.\n"
                 f"2. Vajadusel loe täpsemat sisu tööriistaga 'read_article_fulltext'.\n"
                 f"3. Eemalda klikisööt ja kollane meedia, too välja 3-5 peamist teemat ja lühikokkuvõtted.\n"
@@ -983,12 +1319,7 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
 def mcp_endpoint():
     # CORS Preflight päringud
     if request.method == 'OPTIONS':
-        resp = Response(status=204)
-        resp.headers['Access-Control-Allow-Origin'] = '*'
-        resp.headers['Access-Control-Allow-Methods'] = 'POST, GET, OPTIONS'
-        resp.headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, Accept'
-        resp.headers['Access-Control-Max-Age'] = '86400'
-        return resp
+        return handle_mcp_preflight()
 
     # MCP autentimise kontroll
     user = authenticate_mcp_request(request)

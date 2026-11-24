@@ -3,14 +3,14 @@
  * Tagab PWA funktsionaalsuse, välkkiire laadimise ja võrguühenduseta (offline) toe.
  */
 
-const CACHE_NAME = 'lugeja-shell-v50';
+const CACHE_NAME = 'lugeja-shell-v55';
 const DATA_CACHE_NAME = 'lugeja-data';
 
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
-  '/static/css/style.css?v=50',
-  '/static/js/app.js?v=50',
+  '/static/css/style.css?v=55',
+  '/static/js/app.js?v=55',
   '/static/css/style.css',
   '/static/js/app.js',
   '/static/favicon.svg',
@@ -81,14 +81,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1. API GET päringud (/api/sources, /api/categories, /api/articles):
+  // Välista täielikult MCP, OAuth, autentimine, diagnostika ja failieksport (Network Only, ei vahemälustata)
+  if (
+    url.pathname.startsWith('/mcp') ||
+    url.pathname.startsWith('/oauth/') ||
+    url.pathname.startsWith('/.well-known/') ||
+    url.pathname.startsWith('/api/auth/') ||
+    url.pathname.startsWith('/api/user/') ||
+    url.pathname.startsWith('/api/diagnostics') ||
+    url.pathname.includes('/refresh') ||
+    url.pathname.includes('/export')
+  ) {
+    return;
+  }
+
+  // 1. API GET päringud (/api/sources, /api/articles):
   // Network First, aga võrguühenduse puudumisel tagasta eelmine vahemälu versioon
   if (url.pathname.startsWith('/api/')) {
-    // Ära vahemälusta refresh staatuse, autentimise ega tundlike kasutajaandmete päringuid
-    if (url.pathname.includes('/refresh') || url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/user/')) {
-      return;
-    }
-
     const cacheReq = getCleanApiRequest(req);
 
     event.respondWith(

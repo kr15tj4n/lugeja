@@ -1,232 +1,143 @@
 /**
- * Lugeja - Frontend JavaScript
- * IntersectionObserver, Fetch API, live-filtreerimine, auto-refresh
+ * Lugeja - Control Plane Dashboard JavaScript
+ * Material Design 3, Headless MCP Server Haldus ja Uudistemootor
  */
-
-// Brauseri automaatse kerimisasendi meeldejätmise keelamine dünaamilise uudisvoo puhul
-if ('scrollRestoration' in history) {
-  history.scrollRestoration = 'manual';
-}
 
 document.addEventListener('DOMContentLoaded', () => {
   // Olek (State)
-  let currentUser = null; // Sisselogitud kasutaja objekt { id, username, is_admin, created_at }
-  let currentSourceId = null; // null tähendab "Kõik"
-  let currentCategoryId = null; // null tähendab, et kategooria järgi ei filtreerita
-  let isReadLaterView = false;
-  let readLaterCount = 0;
-  const expandedReadSources = new Set();
-  let articlesData = [];
+  let currentUser = null;
   let sourcesData = [];
-  let categoriesData = [];
-  let collapsedCategories = new Set();
-  let sourcesLoaded = false;
-  let articlesLoaded = false;
-  let isUpdating = false;
-  let feedReachedEnd = false; // Tähistab, et uudisvoo kerimine on jõudnud lõppu
-
-  // IntersectionObserver loetuks märkimiseks
-  let articleObserver = null;
-  const readQueue = new Set();
-  let readQueueTimeout = null;
+  let keywordsData = [];
+  let readLaterData = [];
+  let diagnosticsData = null;
+  let mcpToken = '';
+  let activeResetToken = window.INITIAL_RESET_TOKEN || null;
+  let systemHasUsers = true;
+  let isRefreshing = false;
+  let pendingDeleteSourceId = null;
 
   // DOM elemendid
-  const sourcesListEl = document.getElementById('sourcesList');
-  const feedContainerEl = document.getElementById('feedContainer');
-  const totalUnreadBadgeEl = document.getElementById('totalUnreadBadge');
-  const mobileTotalUnreadBadgeEl = document.getElementById('mobileTotalUnreadBadge');
-  const btnTopBarAll = document.getElementById('btnTopBarAll');
-  const topBarItemAll = document.getElementById('topBarItemAll');
-  const navItemAll = document.getElementById('navItemAll');
-  const navItemReadLater = document.getElementById('navItemReadLater');
-  const readLaterBadgeEl = document.getElementById('readLaterBadge');
-  const mobileReadLaterBadgeEl = document.getElementById('mobileReadLaterBadge');
-  const btnTopBarReadLater = document.getElementById('btnTopBarReadLater');
-  const topBarItemReadLater = document.getElementById('topBarItemReadLater');
   const btnRefresh = document.getElementById('btnRefresh');
-  const topBarItemRefresh = document.getElementById('topBarItemRefresh');
   const refreshIcon = document.getElementById('refreshIcon');
-  const btnScrollTop = document.getElementById('btnScrollTop');
+  const btnUserMenu = document.getElementById('btnUserMenu');
+  const userAvatarInitial = document.getElementById('userAvatarInitial');
 
-  // Rippmenüü ("Lisa")
-  const addDropdownWrap = document.getElementById('addDropdownWrap');
-  const btnOpenAddDropdown = document.getElementById('btnOpenAddDropdown');
-  const addDropdownMenu = document.getElementById('addDropdownMenu');
-  const btnAddSourceChoice = document.getElementById('btnAddSourceChoice');
-  const btnAddCategoryChoice = document.getElementById('btnAddCategoryChoice');
+  // Metrikate elemendid
+  const metricSourcesCount = document.getElementById('metricSourcesCount');
+  const metricUnreadCount = document.getElementById('metricUnreadCount');
+  const metricReadLaterCount = document.getElementById('metricReadLaterCount');
+  const metricLastPolled = document.getElementById('metricLastPolled');
+  const metricDbInfo = document.getElementById('metricDbInfo');
 
-  // Kategooria valikud allika modaalides
-  const sourceCategorySelect = document.getElementById('sourceCategory');
-  const editSourceCategorySelect = document.getElementById('editSourceCategory');
+  // Allikate haldus
+  const sourcesTableBadge = document.getElementById('sourcesTableBadge');
+  const sourcesTableBody = document.getElementById('sourcesTableBody');
+  const sourcesSearchInput = document.getElementById('sourcesSearchInput');
+  const btnOpenAddSource = document.getElementById('btnOpenAddSource');
+  const btnExportOpml = document.getElementById('btnExportOpml');
+  const btnImportOpml = document.getElementById('btnImportOpml');
+  const opmlFileInput = document.getElementById('opmlFileInput');
 
-  // Allika lisamise modaal
+  // Märksõnade filter
+  const keywordsCountBadge = document.getElementById('keywordsCountBadge');
+  const keywordInlineForm = document.getElementById('keywordInlineForm');
+  const keywordInput = document.getElementById('keywordInput');
+  const keywordChipsContainer = document.getElementById('keywordChipsContainer');
+  const btnExportKeywords = document.getElementById('btnExportKeywords');
+  const btnOpenImportKeywords = document.getElementById('btnOpenImportKeywords');
+
+  // Loe hiljem
+  const readLaterCountBadge = document.getElementById('readLaterCountBadge');
+  const readLaterTableBody = document.getElementById('readLaterTableBody');
+
+  // MCP seadistus
+  const btnPingMcp = document.getElementById('btnPingMcp');
+  const btnPingMcpText = document.getElementById('btnPingMcpText');
+  const mcpServerUrl = document.getElementById('mcpServerUrl');
+  const mcpClientId = document.getElementById('mcpClientId');
+  const mcpApiKey = document.getElementById('mcpApiKey');
+  const btnToggleApiKey = document.getElementById('btnToggleApiKey');
+  const mcpTokenUrl = document.getElementById('mcpTokenUrl');
+  const btnRegenerateToken = document.getElementById('btnRegenerateToken');
+  const btnCopyClaudeSnippet = document.getElementById('btnCopyClaudeSnippet');
+  const claudeSnippet = document.getElementById('claudeSnippet');
+
+  // Viimased artiklid
+  const recentArticlesBadge = document.getElementById('recentArticlesBadge');
+  const recentArticlesTableBody = document.getElementById('recentArticlesTableBody');
+
+  // Modaalid
   const addSourceModal = document.getElementById('addSourceModal');
   const btnCloseAddSource = document.getElementById('btnCloseAddSource');
   const btnCancelAddSource = document.getElementById('btnCancelAddSource');
   const addSourceForm = document.getElementById('addSourceForm');
-  const btnSubmitSource = document.getElementById('btnSubmitSource');
+  const sourceUrlInput = document.getElementById('sourceUrl');
+  const sourceNameInput = document.getElementById('sourceName');
+  const sourceTagsInput = document.getElementById('sourceTags');
 
-  // Allika kustutamise kinnitusmodaal
+  const editSourceModal = document.getElementById('editSourceModal');
+  const btnCloseEditSource = document.getElementById('btnCloseEditSource');
+  const btnCancelEditSource = document.getElementById('btnCancelEditSource');
+  const editSourceForm = document.getElementById('editSourceForm');
+  const editSourceId = document.getElementById('editSourceId');
+  const editSourceName = document.getElementById('editSourceName');
+  const editSourceUrl = document.getElementById('editSourceUrl');
+  const editSourceTags = document.getElementById('editSourceTags');
+
   const deleteSourceModal = document.getElementById('deleteSourceModal');
-  const deleteSourceNameEl = document.getElementById('deleteSourceName');
+  const deleteSourceName = document.getElementById('deleteSourceName');
   const btnCloseDeleteModal = document.getElementById('btnCloseDeleteModal');
   const btnCancelDeleteSource = document.getElementById('btnCancelDeleteSource');
   const btnConfirmDeleteSource = document.getElementById('btnConfirmDeleteSource');
-  let pendingDeleteSource = null;
 
-  // Allika muutmise modaal
-  const editSourceModal = document.getElementById('editSourceModal');
-  const editSourceForm = document.getElementById('editSourceForm');
-  const editSourceIdInput = document.getElementById('editSourceId');
-  const editSourceNameInput = document.getElementById('editSourceName');
-  const editSourceUrlInput = document.getElementById('editSourceUrl');
-  const btnCloseEditSource = document.getElementById('btnCloseEditSource');
-  const btnCancelEditSource = document.getElementById('btnCancelEditSource');
-  const btnSubmitEditSource = document.getElementById('btnSubmitEditSource');
+  const importKeywordsModal = document.getElementById('importKeywordsModal');
+  const btnCloseImportKeywords = document.getElementById('btnCloseImportKeywords');
+  const btnCancelImportKeywords = document.getElementById('btnCancelImportKeywords');
+  const btnSubmitImportKeywords = document.getElementById('btnSubmitImportKeywords');
+  const keywordsFileInput = document.getElementById('keywordsFileInput');
+  const keywordsPasteText = document.getElementById('keywordsPasteText');
 
-  // Kategooria lisamise modaal
-  const addCategoryModal = document.getElementById('addCategoryModal');
-  const btnCloseAddCategory = document.getElementById('btnCloseAddCategory');
-  const btnCancelAddCategory = document.getElementById('btnCancelAddCategory');
-  const addCategoryForm = document.getElementById('addCategoryForm');
-  const categoryNameInput = document.getElementById('categoryName');
-  const btnSubmitCategory = document.getElementById('btnSubmitCategory');
-
-  // Kategooria muutmise modaal
-  const editCategoryModal = document.getElementById('editCategoryModal');
-  const btnCloseEditCategory = document.getElementById('btnCloseEditCategory');
-  const btnCancelEditCategory = document.getElementById('btnCancelEditCategory');
-  const editCategoryForm = document.getElementById('editCategoryForm');
-  const editCategoryIdInput = document.getElementById('editCategoryId');
-  const editCategoryNameInput = document.getElementById('editCategoryName');
-  const btnSubmitEditCategory = document.getElementById('btnSubmitEditCategory');
-
-  // Kategooria kustutamise kinnitusmodaal
-  const deleteCategoryModal = document.getElementById('deleteCategoryModal');
-  const deleteCategoryTargetName = document.getElementById('deleteCategoryTargetName');
-  const btnCloseDeleteCategoryModal = document.getElementById('btnCloseDeleteCategoryModal');
-  const btnCancelDeleteCategory = document.getElementById('btnCancelDeleteCategory');
-  const btnConfirmDeleteCategory = document.getElementById('btnConfirmDeleteCategory');
-  let pendingDeleteCategory = null;
-
-  // Külgriba ja mobiilne menüü
-  const btnToggleSidebar = document.getElementById('btnToggleSidebar');
-  const sidebarOverlay = document.getElementById('sidebarOverlay');
-  const sidebar = document.getElementById('sidebar');
-
-  // Kasutajahaldus ja profiili modaal
-  const btnUserMenu = document.getElementById('btnUserMenu');
-  const userAvatarInitial = document.getElementById('userAvatarInitial');
   const userProfileModal = document.getElementById('userProfileModal');
   const btnCloseUserProfileModal = document.getElementById('btnCloseUserProfileModal');
   const userProfileAvatarInitial = document.getElementById('userProfileAvatarInitial');
   const userProfileUsername = document.getElementById('userProfileUsername');
   const userProfileRoleBadge = document.getElementById('userProfileRoleBadge');
   const userProfileCreated = document.getElementById('userProfileCreated');
-  const userProfileEmailRow = document.getElementById('userProfileEmailRow');
   const userProfileEmailVal = document.getElementById('userProfileEmailVal');
   const btnOpenEditEmail = document.getElementById('btnOpenEditEmail');
   const profileEmailEditForm = document.getElementById('profileEmailEditForm');
   const profileEmailInput = document.getElementById('profileEmailInput');
   const btnCancelProfileEmail = document.getElementById('btnCancelProfileEmail');
-  const btnProfileExportOpml = document.getElementById('btnProfileExportOpml');
-  const btnProfileImportOpml = document.getElementById('btnProfileImportOpml');
-  const btnProfileImportOpmlText = document.getElementById('btnProfileImportOpmlText');
-  const btnProfileRefresh = document.getElementById('btnProfileRefresh');
-  const btnProfileRefreshText = document.getElementById('btnProfileRefreshText');
-  const opmlFileInput = document.getElementById('opmlFileInput');
   const btnLogout = document.getElementById('btnLogout');
   const btnOpenDeleteAccountModal = document.getElementById('btnOpenDeleteAccountModal');
 
-  // Pealkirjade märksõnafiltrite elemendid
-  const keywordFiltersSection = document.getElementById('keywordFiltersSection');
-  const keywordFilterCount = document.getElementById('keywordFilterCount');
-  const keywordAddForm = document.getElementById('keywordAddForm');
-  const keywordInput = document.getElementById('keywordInput');
-  const btnAddKeyword = document.getElementById('btnAddKeyword');
-  const keywordChipsWrap = document.getElementById('keywordChipsWrap');
-  let keywordFilters = [];
-
-  const USER_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
-  const USER_LARGE_ICON_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
-
-  // Taastame salvestatud kasutaja initsiaali koheselt (väldib igasugust virvendust või küsimärki lehe laadimisel)
-  const savedInitial = localStorage.getItem('lugeja_user_initial');
-  if (savedInitial) {
-    if (userAvatarInitial) userAvatarInitial.textContent = savedInitial;
-    if (userProfileAvatarInitial) userProfileAvatarInitial.textContent = savedInitial;
-  }
-
-  // Kasutaja kustutamise kinnitusmodaal
   const deleteAccountModal = document.getElementById('deleteAccountModal');
   const deleteAccountUsername = document.getElementById('deleteAccountUsername');
   const btnCloseDeleteAccountModal = document.getElementById('btnCloseDeleteAccountModal');
   const btnCancelDeleteAccount = document.getElementById('btnCancelDeleteAccount');
   const btnConfirmDeleteAccount = document.getElementById('btnConfirmDeleteAccount');
 
-  // Autentimise kiht ja vormid
+  // Autentimine
   const authOverlay = document.getElementById('authOverlay');
-  const authTabs = document.getElementById('authTabs');
   const tabLogin = document.getElementById('tabLogin');
   const tabRegister = document.getElementById('tabRegister');
+  const loginForm = document.getElementById('loginForm');
+  const registerForm = document.getElementById('registerForm');
+  const forgotPasswordForm = document.getElementById('forgotPasswordForm');
+  const resetPasswordForm = document.getElementById('resetPasswordForm');
   const authErrorBanner = document.getElementById('authErrorBanner');
   const authSuccessBanner = document.getElementById('authSuccessBanner');
-  const loginForm = document.getElementById('loginForm');
-  const loginUsernameInput = document.getElementById('loginUsername');
-  const loginPasswordInput = document.getElementById('loginPassword');
   const btnForgotPassword = document.getElementById('btnForgotPassword');
-
-  const registerForm = document.getElementById('registerForm');
-  const regUsernameInput = document.getElementById('regUsername');
-  const regEmailInput = document.getElementById('regEmail');
-  const regPasswordInput = document.getElementById('regPassword');
-  const regPasswordConfirmInput = document.getElementById('regPasswordConfirm');
-  const authAdminHint = document.getElementById('authAdminHint');
-
-  const forgotPasswordForm = document.getElementById('forgotPasswordForm');
-  const forgotIdentifierInput = document.getElementById('forgotIdentifier');
-  const btnSubmitForgot = document.getElementById('btnSubmitForgot');
   const btnBackToLoginFromForgot = document.getElementById('btnBackToLoginFromForgot');
-
-  const resetPasswordForm = document.getElementById('resetPasswordForm');
-  const resetNewPasswordInput = document.getElementById('resetNewPassword');
-  const resetNewPasswordConfirmInput = document.getElementById('resetNewPasswordConfirm');
-  const btnSubmitReset = document.getElementById('btnSubmitReset');
   const btnBackToLoginFromReset = document.getElementById('btnBackToLoginFromReset');
 
-  let activeResetToken = window.INITIAL_RESET_TOKEN || new URLSearchParams(window.location.search).get('token') || '';
+  // ============================================================================
+  // Abifunktsioonid (Helpers)
+  // ============================================================================
 
-  // Toast
-  const toastContainer = document.getElementById('toastContainer');
-
-  // ==========================================================================
-  // Teavitused (Toasts)
-  // ==========================================================================
-  function showToast(message, type = 'success') {
-    const toast = document.createElement('div');
-    toast.className = `toast toast-${type}`;
-    toast.innerHTML = `
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        ${type === 'success' 
-          ? '<path d="M20 6L9 17l-5-5"/>' 
-          : '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'}
-      </svg>
-      <span>${escapeHtml(message)}</span>
-    `;
-    toastContainer.appendChild(toast);
-
-    // Animatsioon
-    requestAnimationFrame(() => toast.classList.add('show'));
-
-    setTimeout(() => {
-      toast.classList.remove('show');
-      setTimeout(() => toast.remove(), 300);
-    }, 3500);
-  }
-
-  function escapeHtml(text) {
-    if (text === null || text === undefined) return '';
-    return String(text)
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -234,3320 +145,45 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/'/g, '&#039;');
   }
 
-  function sanitizeUrl(url) {
-    if (!url || typeof url !== 'string') return '#';
-    const clean = url.trim();
-    if (/^https?:\/\//i.test(clean)) {
-      return clean;
-    }
-    return '#';
-  }
-
-  function sanitizeImageUrl(url) {
-    if (!url || typeof url !== 'string') return '';
-    let clean = url.trim();
-    if (clean.startsWith('//')) {
-      clean = (typeof window !== 'undefined' ? window.location.protocol : 'https:') + clean;
-    } else if (typeof window !== 'undefined' && window.location.protocol === 'https:' && clean.startsWith('http://')) {
-      clean = 'https://' + clean.slice(7);
-    }
-    if (/^https?:\/\//i.test(clean) || /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,/i.test(clean)) {
-      return clean;
-    }
-    return '';
-  }
-
-  // ==========================================================================
-  // Kuupäeva ja kellaaja vormindamine (lihtsalt kuupäev ja kellaaeg)
-  // ==========================================================================
-  function formatDateTime(dateString) {
-    if (!dateString) return '';
-    const s = String(dateString).trim();
-    // Andmebaasis salvestatakse avaldamise aeg Eesti ajas (Europe/Tallinn) kujul "YYYY-MM-DD HH:MM:SS".
-    // Toetab ka murdsekundeid .123 ning T-eraldajat:
-    const match = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
-    if (match) {
-      const [, y, m, d, hh, mm] = match;
-      return `${d}.${m}.${y} ${hh}:${mm}`;
-    }
-    // Safari / WebKit vajab ISO stringis tühiku asemel 'T'-d:
-    const normalized = s.includes(' ') && !s.includes('T') ? s.replace(' ', 'T') : s;
-    const date = new Date(normalized);
-    if (isNaN(date.getTime())) return dateString;
-
-    const pad = (n) => String(n).padStart(2, '0');
-    const day = pad(date.getDate());
-    const month = pad(date.getMonth() + 1);
-    const year = date.getFullYear();
-    const hours = pad(date.getHours());
-    const minutes = pad(date.getMinutes());
-
-    return `${day}.${month}.${year} ${hours}:${minutes}`;
-  }
-
-  // ==========================================================================
-  // IntersectionObserver ja kerimise seadistus:
-  // Artikkel märgitakse automaatselt loetuks AINULT siis, kui kasutaja on sellest
-  // mööda kerinud ja see on liikunud ekraani ülaservast (päise tagant) ülesse välja.
-  // ==========================================================================
-  let scrollCheckTimeout = null;
-  let activeViewKey = ''; // Aktiivse vaate unikaalne võti vaatevahetuse tuvastamiseks
-
-  function resetFeedScrollPosition() {
-    flushReadQueue();
-    if (articleObserver) {
-      articleObserver.disconnect();
-    }
-    clearTimeout(scrollCheckTimeout);
-    feedReachedEnd = false;
-    lastActiveScrollY = 0;
-    lastNavScrollY = 0;
-    if (topBarEl) {
-      topBarEl.classList.remove('bar-hidden');
-    }
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    if (btnScrollTop) {
-      btnScrollTop.classList.remove('visible');
-    }
-  }
-
-  function markAllRemainingFeedArticlesAsRead() {
-    if (isReadLaterView) return;
-    if (!feedContainerEl) return;
-    const unreadArticles = feedContainerEl.querySelectorAll('.article-item:not(.is-read)');
-    if (unreadArticles.length > 0) {
-      unreadArticles.forEach((el) => {
-        const articleId = parseInt(el.dataset.id, 10);
-        if (articleId) {
-          queueArticleAsRead(articleId, el);
-        }
-      });
-      flushReadQueue();
-    }
-  }
-
-  function checkFeedScrollPosition(deepCheck = false) {
-    if (document.hidden || document.body.classList.contains('modal-open')) return;
-    if (isReadLaterView) return;
-    if (!articlesData || articlesData.length === 0 || feedContainerEl.classList.contains('has-empty-state')) return;
-
-    const windowHeight = window.innerHeight;
-    const scrollHeight = document.documentElement.scrollHeight;
-    const scrollY = window.scrollY || document.documentElement.scrollTop;
-    const distanceToBottom = scrollHeight - (scrollY + windowHeight);
-
-    // Kas uudisvoo kerimine on jõudnud lõppu?
-    const isAtBottom = scrollHeight > windowHeight && (
-      distanceToBottom <= 100 ||
-      (deepCheck && distanceToBottom <= windowHeight * 0.8 && feedContainerEl.querySelectorAll('.article-item:not(.is-read)').length === 0)
-    );
-
-    if (isAtBottom) {
-      if (!feedReachedEnd) {
-        feedReachedEnd = true;
-        markAllRemainingFeedArticlesAsRead();
-      }
-    } else if (distanceToBottom > 200) {
-      feedReachedEnd = false;
-    }
-  }
-
-  function checkScrolledPastArticles() {
-    // Kui dokument on taustal või modaalaken on avatud või vaadatakse Loe hiljem vaadet, ei tohi artikleid loetuks märkida
-    if (document.hidden || document.body.classList.contains('modal-open') || isReadLaterView) return;
-
-    const windowHeight = window.innerHeight;
-    const scrollHeight = document.documentElement.scrollHeight;
-    const scrollY = window.scrollY || document.documentElement.scrollTop;
-    const distanceToBottom = scrollHeight - (scrollY + windowHeight);
-    const isAtBottom = scrollHeight > windowHeight && distanceToBottom <= 100;
-
-    const unreadArticles = feedContainerEl ? feedContainerEl.querySelectorAll('.article-item:not(.is-read)') : [];
-    if (unreadArticles.length === 0) return;
-
-    // 1. Lugemise faas (Read phase): teeme geomeetrilised mõõtmised ilma DOM-i muutmata
-    const toMarkRead = [];
-    for (let i = 0; i < unreadArticles.length; i++) {
-      const el = unreadArticles[i];
-      const rect = el.getBoundingClientRect();
-
-      // Kuna uudisvoog on vertikaalselt järjestatud, siis ekraani allservast allpool olevate artiklite
-      // puhul teame, et kõik järgnevad on veelgi kaugemal all. Katkestame tsükli varakult (säästab 99% tööst)!
-      if (rect.top > windowHeight + 100) {
-        break;
-      }
-
-      // Märgime loetuks, kui artikkel on vaateväljast üles välja keritud või lehe allservas ülaossa jõudnud
-      if (rect.height > 0 && ((rect.bottom <= 50 && rect.top < 50) || (isAtBottom && rect.top <= 100))) {
-        toMarkRead.push(el);
-      }
-    }
-
-    // 2. Kirjutamise faas (Write phase): muudame DOM-i alles pärast kõigi mõõtmiste lõppu
-    if (toMarkRead.length > 0) {
-      for (let i = 0; i < toMarkRead.length; i++) {
-        const el = toMarkRead[i];
-        const articleId = parseInt(el.dataset.id, 10);
-        if (articleId) {
-          queueArticleAsRead(articleId, el);
-        }
-      }
-    }
-  }
-
-  function setupIntersectionObserver() {
-    if (articleObserver) {
-      articleObserver.disconnect();
-    }
-
-    // "Loe hiljem" vaates ei jälgita ega märgita artikleid kunagi automaatselt loetuks
-    if (isReadLaterView) {
-      return;
-    }
-
-    // Jälgime elementide liikumist vaateväljast välja
-    const options = {
-      root: null,
-      rootMargin: '0px',
-      threshold: 0
-    };
-
-    articleObserver = new IntersectionObserver((entries) => {
-      // Kui leht on taustal või modaalaken on lahti või vaadatakse Loe hiljem vaadet, ignoreerime vaatleja sündmusi
-      if (document.hidden || document.body.classList.contains('modal-open') || isReadLaterView) return;
-
-      entries.forEach((entry) => {
-        const articleEl = entry.target;
-        const articleId = parseInt(articleEl.dataset.id, 10);
-        const isRead = articleEl.classList.contains('is-read');
-
-        if (isRead || !articleId) return;
-
-        const rect = entry.boundingClientRect;
-        // Artikkel märgitakse loetuks AINULT siis, kui ta on lahkunud vaateväljast ÜLESPOOLE
-        // ning tal on reaalne kõrgus (mitte taustal olles 0x0 mõõtmed)
-        if (!entry.isIntersecting && rect.height > 0 && rect.bottom <= 50 && rect.top < 50) {
-          queueArticleAsRead(articleId, articleEl);
-        }
-      });
-    }, options);
-
-    // Vaatleme kõiki lugemata artikleid
-    document.querySelectorAll('.article-item:not(.is-read)').forEach((el) => {
-      articleObserver.observe(el);
-    });
-  }
-
-  // ==========================================================================
-  // Mobiilse alaserva menüüriba kerimismehaanika (peida alla / too nähtavale)
-  // ==========================================================================
-  const topBarEl = document.querySelector('.top-bar');
-  let lastNavScrollY = 0;
-
-  function handleMobileNavScroll() {
-    if (!topBarEl) return;
-    if (window.innerWidth > 900) {
-      if (topBarEl.classList.contains('bar-hidden')) {
-        topBarEl.classList.remove('bar-hidden');
-      }
-      return;
-    }
-
-    // Ära peida menüüd, kui avatud on mobiilne külgriba või modaalaken
-    if (document.body.classList.contains('modal-open') || (sidebar && sidebar.classList.contains('mobile-open'))) {
-      if (sidebar && sidebar.classList.contains('mobile-open')) {
-        if (!topBarEl.classList.contains('bar-hidden')) {
-          topBarEl.classList.add('bar-hidden');
-        }
-      }
-      return;
-    }
-
-    const currentScrollY = Math.max(0, window.scrollY || document.documentElement.scrollTop);
-    const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-
-    // Lehe päises (kuni 15px) olgu menüü alati nähtaval
-    if (currentScrollY <= 15) {
-      if (topBarEl.classList.contains('bar-hidden')) {
-        topBarEl.classList.remove('bar-hidden');
-      }
-      lastNavScrollY = currentScrollY;
-      return;
-    }
-
-    // Väldime elastse tagasipõrke (rubber-banding) anomaaliaid lehe lõpus
-    if (maxScrollY > 0 && currentScrollY >= maxScrollY - 10) {
-      lastNavScrollY = currentScrollY;
-      return;
-    }
-
-    const scrollDelta = currentScrollY - lastNavScrollY;
-
-    // Allapoole kerimine (vähemalt 8px liikumist) -> menüü sujuvalt ekraani alla peitu
-    if (scrollDelta > 8) {
-      if (!topBarEl.classList.contains('bar-hidden')) {
-        topBarEl.classList.add('bar-hidden');
-      }
-    }
-    // Ülespoole kerimine (vähemalt 8px liikumist) -> menüü sujuvalt tagasi nähtavale
-    else if (scrollDelta < -8) {
-      if (topBarEl.classList.contains('bar-hidden')) {
-        topBarEl.classList.remove('bar-hidden');
-      }
-    }
-
-    lastNavScrollY = currentScrollY;
-  }
-
-  // ==========================================================================
-  // Tagasi üles kerimise noole haldus (Scroll to Top FAB)
-  // ==========================================================================
-  function getLastArticleElement() {
-    if (!feedContainerEl) return null;
-    const groups = feedContainerEl.getElementsByClassName('source-group');
-    if (groups.length > 0) {
-      const lastGroup = groups[groups.length - 1];
-      const items = lastGroup.getElementsByClassName('article-item');
-      if (items.length > 0) return items[items.length - 1];
-    }
-    const allItems = feedContainerEl.getElementsByClassName('article-item');
-    return allItems.length > 0 ? allItems[allItems.length - 1] : null;
-  }
-
-  function updateScrollTopButton() {
-    if (!btnScrollTop) return;
-
-    const scrollY = window.scrollY || document.documentElement.scrollTop;
-    // Kui lehe alguses (vähem kui 100px keritud), pole noolt vaja
-    if (scrollY <= 100) {
-      if (btnScrollTop.classList.contains('visible')) {
-        btnScrollTop.classList.remove('visible');
-      }
-      return;
-    }
-
-    if (!feedContainerEl || feedContainerEl.classList.contains('has-empty-state')) {
-      if (btnScrollTop.classList.contains('visible')) {
-        btnScrollTop.classList.remove('visible');
-      }
-      return;
-    }
-
-    const lastArticle = getLastArticleElement();
-    if (!lastArticle) {
-      if (btnScrollTop.classList.contains('visible')) {
-        btnScrollTop.classList.remove('visible');
-      }
-      return;
-    }
-
-    const rect = lastArticle.getBoundingClientRect();
-    // Ülaserva künnis (desktopil fikseeritud päiseriba kõrgus ~64px, mobiilis ~50px)
-    const topThreshold = (window.innerWidth <= 900) ? 50 : 70;
-
-    const windowHeight = window.innerHeight;
-    const scrollHeight = document.documentElement.scrollHeight;
-    const distanceToBottom = scrollHeight - (scrollY + windowHeight);
-
-    // Nool kuvatakse alles siis, kui viimane uudis on keritud ekraani ülaserva (või sellest üle)
-    const isLastScrolledToTop = rect.top <= topThreshold || (distanceToBottom <= 20 && scrollY > 150);
-
-    if (isLastScrolledToTop) {
-      if (!btnScrollTop.classList.contains('visible')) {
-        btnScrollTop.classList.add('visible');
-      }
-    } else {
-      if (btnScrollTop.classList.contains('visible')) {
-        btnScrollTop.classList.remove('visible');
-      }
-    }
-  }
-
-  if (btnScrollTop) {
-    btnScrollTop.addEventListener('click', (e) => {
-      e.preventDefault();
-      btnScrollTop.classList.remove('visible');
-
-      const isUnreadFeedActive = (!isReadLaterView && articlesData && articlesData.length > 0 && !feedContainerEl.classList.contains('has-empty-state'));
-
-      if (isUnreadFeedActive) {
-        markAllRemainingFeedArticlesAsRead();
-      }
-
-      if (topBarEl) {
-        topBarEl.classList.remove('bar-hidden');
-      }
-
-      window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-      });
-    });
-  }
-
-  // Lisakontroll kerimisel: kiirel kerimisel debounce'ime loetuks märkimise, et kerimine oleks 100% sujuv
-  window.addEventListener('scroll', () => {
-    handleMobileNavScroll();
-    updateScrollTopButton();
-    checkFeedScrollPosition(false);
-    clearTimeout(scrollCheckTimeout);
-    scrollCheckTimeout = setTimeout(() => {
-      checkScrolledPastArticles();
-      checkFeedScrollPosition(true);
-    }, 120);
-  }, { passive: true });
-
-  // Äppide vahetamisel (taustale minek ja naasmine) kerimisasendi ja järjekorra säilitamine
-  let lastActiveScrollY = 0;
-  let lastHiddenTime = Date.now();
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      lastActiveScrollY = window.scrollY;
-      lastHiddenTime = Date.now();
-      flushReadQueue();
-    } else {
-      // Kui leht naasis taustalt ja brauser tegi anomaalse kerimishüppe lõppu,
-      // taastame kasutaja pooleli olnud lugemisasendi
-      if (lastActiveScrollY > 0 && Math.abs(window.scrollY - lastActiveScrollY) > 80) {
-        window.scrollTo({ top: lastActiveScrollY, behavior: 'instant' });
-      }
-
-      // Kui leht naasis taustalt ja oli seal kauem kui 45 sekundit, sünkrooni baasist andmed
-      if (currentUser && Date.now() - lastHiddenTime > 45 * 1000) {
-        if (window.scrollY <= 80 || (articlesData && articlesData.length === 0)) {
-          syncFeedFromDb({ showFeedback: false });
-        } else {
-          loadSources();
-        }
-      }
-    }
-  });
-
-  // Vahekaardi või brauseri sulgemisel tühjendame lugemisjärjekorra koheselt keepalive abil
-  window.addEventListener('pagehide', () => {
-    if (readQueue.size > 0) {
-      const idsToSend = Array.from(readQueue);
-      readQueue.clear();
-      try {
-        fetch('/api/articles/read-batch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ article_ids: idsToSend }),
-          keepalive: true
-        });
-      } catch (e) {
-        // Ignoreeri lehe sulgemise ajal
-      }
-    }
-  });
-
-  function queueArticleAsRead(articleId, element) {
-    if (isReadLaterView || !element || element.classList.contains('is-read')) return;
-    readQueue.add(articleId);
-
-    // Märgime kohe visuaalselt halliks
-    element.classList.add('is-read');
-    const checkBtn = element.querySelector('.btn-mark-read');
-    if (checkBtn) {
-      checkBtn.setAttribute('title', 'Loetud');
-    }
-
-    // Uuendame koheselt allika lugemata arvu frontendis
-    decrementUnreadCounts(element.dataset.sourceId);
-
-    // Uuenda mälus olevat artiklit
-    const numId = parseInt(articleId, 10);
-    const artObj = articlesData.find(a => a.id === numId);
-    if (artObj) {
-      artObj.is_read = 1;
-    }
-
-    if (articleObserver) {
-      articleObserver.unobserve(element);
-    }
-
-    const groupEl = element.closest('.source-group');
-    if (groupEl) {
-      updateGroupMarkReadButton(groupEl, element.dataset.sourceId);
-    }
-
-    clearTimeout(readQueueTimeout);
-    readQueueTimeout = setTimeout(flushReadQueue, 800);
-  }
-
-  async function flushReadQueue() {
-    if (readQueue.size === 0) return;
-
-    const idsToSend = Array.from(readQueue);
-
-    try {
-      const res = await fetch('/api/articles/read-batch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ article_ids: idsToSend })
-      });
-      if (res && res.ok) {
-        idsToSend.forEach(id => readQueue.delete(id));
-      } else {
-        console.warn('Server lükkas batch loetuks märkimise tagasi:', res ? res.status : 'puudub vastus');
-      }
-    } catch (err) {
-      console.warn('Võrguviga batch loetuks märkimisel, proovin uuesti:', err);
-    }
-  }
-
-  function incrementUnreadCounts(sourceId) {
-    if (!sourceId) return;
-
-    const numSourceId = parseInt(sourceId, 10);
-    const src = sourcesData.find(s => s.id === numSourceId);
-    const catId = src ? src.category_id : null;
-
-    // Külgriba allika loendur
-    const sourceBadge = document.querySelector(`.nav-badge[data-source-id="${sourceId}"]`);
-    if (sourceBadge) {
-      let count = parseInt(sourceBadge.textContent, 10) || 0;
-      count++;
-      sourceBadge.textContent = count;
-      sourceBadge.classList.add('has-unread');
-      const navItem = sourceBadge.closest('.nav-item');
-      if (navItem) {
-        const wrapEl = navItem.querySelector('.nav-label-wrap');
-        const labelEl = navItem.querySelector('.nav-label');
-        if (wrapEl && labelEl) {
-          requestAnimationFrame(() => updateSourceNavMarquee(wrapEl, labelEl));
-        }
-      }
-    }
-
-    // Kategooria loendur, kui allikas kuulub kategooriasse
-    if (catId) {
-      const catBadge = document.querySelector(`[data-category-badge-id="${catId}"]`);
-      if (catBadge) {
-        let catCount = parseInt(catBadge.textContent, 10) || 0;
-        catCount++;
-        catBadge.textContent = catCount;
-        catBadge.classList.add('has-unread');
-      }
-    }
-
-    // Üldine loendur ("Kõik allikad")
-    let total = parseInt((totalUnreadBadgeEl ? totalUnreadBadgeEl.textContent : '0'), 10) || 0;
-    total++;
-    setTotalUnreadCount(total);
-
-    // Uuenda ka sourcesData mälus
-    if (src) {
-      src.unread_count = (src.unread_count || 0) + 1;
-    }
-  }
-
-  function decrementUnreadCounts(sourceId) {
-    if (!sourceId) return;
-
-    const numSourceId = parseInt(sourceId, 10);
-    const src = sourcesData.find(s => s.id === numSourceId);
-    const catId = src ? src.category_id : null;
-
-    // Külgriba allika loendur
-    const sourceBadge = document.querySelector(`.nav-badge[data-source-id="${sourceId}"]`);
-    if (sourceBadge) {
-      let count = parseInt(sourceBadge.textContent, 10) || 0;
-      if (count > 0) {
-        count--;
-        sourceBadge.textContent = count;
-        if (count === 0) {
-          sourceBadge.classList.remove('has-unread');
-        }
-        const navItem = sourceBadge.closest('.nav-item');
-        if (navItem) {
-          const wrapEl = navItem.querySelector('.nav-label-wrap');
-          const labelEl = navItem.querySelector('.nav-label');
-          if (wrapEl && labelEl) {
-            requestAnimationFrame(() => updateSourceNavMarquee(wrapEl, labelEl));
-          }
-        }
-      }
-    }
-
-    // Kategooria loendur, kui allikas kuulub kategooriasse
-    if (catId) {
-      const catBadge = document.querySelector(`[data-category-badge-id="${catId}"]`);
-      if (catBadge) {
-        let catCount = parseInt(catBadge.textContent, 10) || 0;
-        if (catCount > 0) {
-          catCount--;
-          catBadge.textContent = catCount;
-          if (catCount === 0) {
-            catBadge.classList.remove('has-unread');
-          }
-        }
-      }
-    }
-
-    // Üldine loendur ("Kõik allikad")
-    let total = parseInt((totalUnreadBadgeEl ? totalUnreadBadgeEl.textContent : '0'), 10) || 0;
-    if (total > 0) {
-      total--;
-      setTotalUnreadCount(total);
-    }
-
-    // Uuenda ka sourcesData mälus
-    if (src && src.unread_count > 0) {
-      src.unread_count--;
-    }
-  }
-
-  function setTotalUnreadCount(total) {
-    const totalNum = Math.max(0, parseInt(total, 10) || 0);
-    if (totalUnreadBadgeEl) {
-      totalUnreadBadgeEl.textContent = totalNum;
-      if (totalNum > 0) {
-        totalUnreadBadgeEl.classList.add('has-unread');
-      } else {
-        totalUnreadBadgeEl.classList.remove('has-unread');
-      }
-    }
-    if (mobileTotalUnreadBadgeEl) {
-      mobileTotalUnreadBadgeEl.textContent = totalNum;
-      if (totalNum > 0) {
-        mobileTotalUnreadBadgeEl.classList.add('has-unread');
-      } else {
-        mobileTotalUnreadBadgeEl.classList.remove('has-unread');
-      }
-    }
-    const navItemAll = document.getElementById('navItemAll');
-    if (navItemAll) navItemAll.title = `Kõik allikad (${totalNum} lugemata)`;
-    if (btnTopBarAll) btnTopBarAll.title = `Loe kohe (${totalNum} lugemata)`;
-  }
-
-  function updateReadLaterBadge(count) {
-    const countNum = Math.max(0, parseInt(count, 10) || 0);
-    readLaterCount = countNum;
-    if (readLaterBadgeEl) {
-      readLaterBadgeEl.textContent = countNum;
-      if (countNum > 0) {
-        readLaterBadgeEl.classList.add('has-unread');
-      } else {
-        readLaterBadgeEl.classList.remove('has-unread');
-      }
-    }
-    if (mobileReadLaterBadgeEl) {
-      mobileReadLaterBadgeEl.textContent = countNum;
-      if (countNum > 0) {
-        mobileReadLaterBadgeEl.classList.add('has-unread');
-      } else {
-        mobileReadLaterBadgeEl.classList.remove('has-unread');
-      }
-    }
-    if (navItemReadLater) {
-      navItemReadLater.title = `Loe hiljem (${countNum})`;
-    }
-    if (btnTopBarReadLater) {
-      btnTopBarReadLater.title = `Loe hiljem (${countNum})`;
-    }
-  }
-
-  // ==========================================================================
-  // Kategooriate haldus (Categories State & Management)
-  // ==========================================================================
-  function saveCollapsedCategories() {
-    try {
-      localStorage.setItem('lugeja_collapsed_categories', JSON.stringify(Array.from(collapsedCategories)));
-    } catch (e) {}
-  }
-
-  function loadCollapsedCategories() {
-    try {
-      const saved = localStorage.getItem('lugeja_collapsed_categories');
-      if (saved) {
-        collapsedCategories = new Set(JSON.parse(saved));
-      }
-    } catch (e) {}
-  }
-
-  async function loadCategories() {
-    try {
-      const res = await fetch(`/api/categories?_t=${Date.now()}`, { cache: 'no-store' });
-      if (res.status === 401) {
-        handleAuthRequired();
-        return;
-      }
-      const data = await res.json();
-      categoriesData = data.categories || [];
-      populateCategorySelects();
-    } catch (err) {
-      console.error('Viga kategooriate laadimisel:', err);
-    }
-  }
-
-  function populateCategorySelects() {
-    const defaultOpt = '<option value="">-- Ilma kategooriata --</option>';
-    const options = categoriesData.map(cat => `<option value="${cat.id}">${escapeHtml(cat.name)}</option>`).join('');
-    if (sourceCategorySelect) {
-      sourceCategorySelect.innerHTML = defaultOpt + options;
-    }
-    if (editSourceCategorySelect) {
-      editSourceCategorySelect.innerHTML = defaultOpt + options;
-    }
-  }
-
-  // ==========================================================================
-  // Andmete laadimine (Fetch Data)
-  // ==========================================================================
-  async function loadSources() {
-    try {
-      const res = await fetch(`/api/sources?_t=${Date.now()}`, { cache: 'no-store' });
-      if (res.status === 401) {
-        handleAuthRequired();
-        return;
-      }
-      const data = await res.json();
-      sourcesData = data.sources || [];
-      sourcesLoaded = true;
-      if (data.read_later_count !== undefined) {
-        updateReadLaterBadge(data.read_later_count);
-      }
-      renderSources();
-      // Kui artiklid on juba laaditud ja nimekiri tühi, re-renderda sööt õige tühioleku teatega
-      if (articlesLoaded && (!articlesData || articlesData.length === 0)) {
-        renderFeed();
-      }
-    } catch (err) {
-      console.error('Viga allikate laadimisel:', err);
-      sourcesLoaded = true;
-    }
-  }
-
-  function syncSidebarUnreadCountsFromArticles() {
-    if (!currentSourceId && !currentCategoryId && !isReadLaterView && sourcesData && sourcesData.length > 0) {
-      const countsBySource = {};
-      (articlesData || []).forEach((art) => {
-        if (!art.is_read) {
-          countsBySource[art.source_id] = (countsBySource[art.source_id] || 0) + 1;
-        }
-      });
-      sourcesData.forEach((src) => {
-        src.unread_count = countsBySource[src.id] || 0;
-      });
-      renderSources();
-    }
-  }
-
-  async function loadArticles({ scrollToTop = false } = {}) {
-    const readSourcesList = Array.from(expandedReadSources).sort().join(',');
-    const newViewKey = `${isReadLaterView ? 'rl' : 'all'}:${currentSourceId ?? ''}:${currentCategoryId ?? ''}:${readSourcesList}`;
-    const isViewSwitch = (activeViewKey !== newViewKey);
-    const shouldScrollToTop = scrollToTop || isViewSwitch;
-
-    if (shouldScrollToTop) {
-      resetFeedScrollPosition();
-    } else {
-      feedReachedEnd = false;
-    }
-
-    try {
-      let url;
-      if (isReadLaterView) {
-        url = '/api/articles?read_later=1';
-      } else {
-        url = '/api/articles?include_read=0';
-        if (expandedReadSources.size > 0) {
-          url += `&include_read_sources=${Array.from(expandedReadSources).join(',')}`;
-        }
-        if (currentSourceId) {
-          url += `&source_id=${currentSourceId}`;
-        } else if (currentCategoryId) {
-          url += `&category_id=${currentCategoryId}`;
-        }
-      }
-
-      const sep = url.includes('?') ? '&' : '?';
-      const res = await fetch(`${url}${sep}_t=${Date.now()}`, { cache: 'no-store' });
-      if (res.status === 401) {
-        handleAuthRequired();
-        return;
-      }
-      const data = await res.json();
-      articlesData = data.articles || [];
-      articlesLoaded = true;
-      activeViewKey = newViewKey;
-
-      if (shouldScrollToTop) {
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      }
-
-      renderFeed();
-
-      if (shouldScrollToTop) {
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      }
-
-      setupIntersectionObserver();
-      syncSidebarUnreadCountsFromArticles();
-    } catch (err) {
-      articlesLoaded = true;
-      console.error('Viga artiklite laadimisel:', err);
-      feedContainerEl.classList.add('has-empty-state');
-      document.body.classList.add('has-empty-feed');
-      feedContainerEl.innerHTML = `
-        <div class="empty-state">
-          <div class="empty-title">Viga artiklite laadimisel</div>
-          <div class="empty-desc">Palun kontrolli ühendust ja proovi uuesti.</div>
-          <button class="btn btn-primary" id="btnRetryLoadArticles">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-            </svg>
-            Proovi uuesti
-          </button>
-        </div>
-      `;
-      const btnRetry = document.getElementById('btnRetryLoadArticles');
-      if (btnRetry) {
-        btnRetry.addEventListener('click', async () => {
-          btnRetry.disabled = true;
-          btnRetry.innerHTML = `
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite; color: var(--md-sys-color-primary);">
-              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-            </svg>
-            Laadin...
-          `;
-          await loadCategories();
-          await loadSources();
-          await loadArticles({ scrollToTop: true });
-        });
-      }
-    }
-  }
-
-  // ==========================================================================
-  // Renderdamine (Rendering)
-  // ==========================================================================
-  function createSourceNavItem(src, isSubItem = false) {
-    const btn = document.createElement('button');
-    btn.className = `nav-item ${isSubItem ? 'nav-item-sub' : ''} ${currentSourceId === src.id ? 'active' : ''}`;
-    btn.dataset.id = src.id;
-    btn.title = `${src.name} (${src.unread_count} lugemata)`;
-
-    btn.innerHTML = `
-      <div class="nav-item-content">
-        <div class="nav-icon">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-            <path d="M4 11a9 9 0 0 1 9 9"></path>
-            <path d="M4 4a16 16 0 0 1 16 16"></path>
-            <circle cx="5" cy="19" r="1"></circle>
-          </svg>
-        </div>
-        <div class="nav-label-wrap">
-          <span class="nav-label" title="${escapeHtml(src.name)}">${escapeHtml(src.name)}</span>
-        </div>
-      </div>
-      <div class="nav-item-right">
-        <span class="nav-badge ${src.unread_count > 0 ? 'has-unread' : ''}" data-source-id="${src.id}">
-          ${src.unread_count}
-        </span>
-        <div class="nav-item-actions">
-          <button type="button" class="btn-edit-source" title="Muuda allikat" data-edit-id="${src.id}">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-            </svg>
-          </button>
-          <button type="button" class="btn-delete-source" title="Kustuta allikas" data-delete-id="${src.id}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-      </div>
-    `;
-
-    btn.addEventListener('click', (e) => {
-      // Kui vajutati kustutamise nupule
-      if (e.target.closest('.btn-delete-source')) {
-        e.stopPropagation();
-        handleDeleteSource(src.id, src.name);
-        return;
-      }
-
-      // Kui vajutati muutmise nupule
-      if (e.target.closest('.btn-edit-source')) {
-        e.stopPropagation();
-        openEditModal(src);
-        return;
-      }
-
-      if (currentSourceId === src.id && !isReadLaterView && currentCategoryId === null) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        closeMobileSidebar();
-        return;
-      }
-
-      currentSourceId = src.id;
-      currentCategoryId = null;
-      isReadLaterView = false;
-      resetFeedScrollPosition();
-      updateActiveNav();
-      loadArticles({ scrollToTop: true });
-      closeMobileSidebar();
-    });
-
-    return btn;
-  }
-
-  function updateSourceNavMarquee(wrapEl, labelEl) {
-    if (!wrapEl || !labelEl) return;
-    const text = labelEl.textContent ? labelEl.textContent.trim() : '';
-    if (!text) {
-      if (wrapEl.classList.contains('is-scrolling')) {
-        wrapEl.classList.remove('is-scrolling');
-        wrapEl.style.removeProperty('--marquee-distance');
-        wrapEl.style.removeProperty('--marquee-duration');
-      }
-      return;
-    }
-
-    // Kui element pole hetkel nähtav (nt suletud kategoorias või kokkuklapitud menüüs)
-    const containerWidth = wrapEl.clientWidth;
-    if (containerWidth <= 0) return;
-
-    // Kuna .nav-label omab CSS-is overflow:hidden ja white-space:nowrap,
-    // annab labelEl.scrollWidth loomupäraselt teksti täislaiuse ilma DOM-i stiilimuutusteta!
-    const fullWidth = labelEl.scrollWidth;
-    const overflow = fullWidth - containerWidth;
-
-    if (overflow > 4) {
-      const distStr = `-${overflow}px`;
-      const durationStr = `${Math.max(6, (overflow / 20) + 4).toFixed(1)}s`;
-
-      // Värskendame muutujaid AINULT siis, kui vahemaa on tegelikult muutunud,
-      // vältides parajasti sujuvalt töötava animatsiooni asjatut katkestamist!
-      if (wrapEl.style.getPropertyValue('--marquee-distance') !== distStr) {
-        wrapEl.style.setProperty('--marquee-distance', distStr);
-        wrapEl.style.setProperty('--marquee-duration', durationStr);
-      }
-      if (!wrapEl.classList.contains('is-scrolling')) {
-        wrapEl.classList.add('is-scrolling');
-      }
-    } else {
-      if (wrapEl.classList.contains('is-scrolling')) {
-        wrapEl.classList.remove('is-scrolling');
-        wrapEl.style.removeProperty('--marquee-distance');
-        wrapEl.style.removeProperty('--marquee-duration');
-      }
-    }
-  }
-
-  function updateAllSourceMarquees() {
-    if (!sourcesListEl || (sidebar && sidebar.classList.contains('collapsed'))) return;
-    const items = sourcesListEl.querySelectorAll('.nav-item');
-    items.forEach((item) => {
-      const wrapEl = item.querySelector('.nav-label-wrap');
-      const labelEl = item.querySelector('.nav-label');
-      if (wrapEl && labelEl) {
-        updateSourceNavMarquee(wrapEl, labelEl);
-      }
-    });
-  }
-
-  function renderSources() {
-    sourcesListEl.innerHTML = '';
-    let totalUnread = 0;
-
-    sourcesData.forEach((src) => {
-      totalUnread += (src.unread_count || 0);
-    });
-
-    // 1. Kategooriad koos nende all olevate allikatega
-    const knownCatIds = new Set();
-
-    categoriesData.forEach((cat) => {
-      knownCatIds.add(cat.id);
-      const catSources = sourcesData.filter((s) => s.category_id === cat.id);
-      const catUnread = catSources.reduce((sum, s) => sum + (s.unread_count || 0), 0);
-      const isCollapsed = collapsedCategories.has(cat.id);
-
-      const groupEl = document.createElement('div');
-      groupEl.className = `category-group ${isCollapsed ? 'collapsed' : ''}`;
-      groupEl.dataset.catId = cat.id;
-
-      const headerEl = document.createElement('div');
-      headerEl.className = `category-header ${(!isReadLaterView && currentSourceId === null && currentCategoryId === cat.id) ? 'active' : ''}`;
-      headerEl.dataset.categoryId = cat.id;
-
-      headerEl.innerHTML = `
-        <div class="category-left">
-          <button type="button" class="category-chevron-btn" title="${isCollapsed ? 'Ava kategooria' : 'Ahenda kategooria'}" aria-label="Ava või ahenda kategooria">
-            <svg class="category-chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
-          </button>
-          <button type="button" class="category-title-btn" title="${escapeHtml(cat.name)} (${catUnread} lugemata)">
-            <svg class="category-folder-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-            </svg>
-            <span class="category-name-text">${escapeHtml(cat.name)}</span>
-          </button>
-        </div>
-        <div class="category-right">
-          <span class="nav-badge ${catUnread > 0 ? 'has-unread' : ''}" data-category-badge-id="${cat.id}">
-            ${catUnread}
-          </span>
-          <div class="category-actions">
-            <button type="button" class="btn-cat-action btn-cat-edit" title="Muuda kategooriat" data-cat-id="${cat.id}">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-              </svg>
-            </button>
-            <button type="button" class="btn-cat-action btn-cat-delete" title="Kustuta kategooria" data-cat-id="${cat.id}">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          </div>
-        </div>
-      `;
-
-      // Chevron ahendamine/avamine
-      const chevronBtn = headerEl.querySelector('.category-chevron-btn');
-      chevronBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const willCollapse = !groupEl.classList.contains('collapsed');
-        groupEl.classList.toggle('collapsed', willCollapse);
-        if (willCollapse) {
-          collapsedCategories.add(cat.id);
-          chevronBtn.title = 'Ava kategooria';
-        } else {
-          collapsedCategories.delete(cat.id);
-          chevronBtn.title = 'Ahenda kategooria';
-          requestAnimationFrame(updateAllSourceMarquees);
-        }
-        saveCollapsedCategories();
-      });
-
-      // Kategooria filtri valik
-      const titleBtn = headerEl.querySelector('.category-title-btn');
-      titleBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (currentCategoryId === cat.id && currentSourceId === null && !isReadLaterView) {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          closeMobileSidebar();
-          return;
-        }
-        currentCategoryId = cat.id;
-        currentSourceId = null;
-        isReadLaterView = false;
-        resetFeedScrollPosition();
-        updateActiveNav();
-        loadArticles({ scrollToTop: true });
-        closeMobileSidebar();
-      });
-
-      // Muutmine ja kustutamine
-      const editBtn = headerEl.querySelector('.btn-cat-edit');
-      editBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openEditCategoryModal(cat);
-      });
-
-      const delBtn = headerEl.querySelector('.btn-cat-delete');
-      delBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openDeleteCategoryModal(cat);
-      });
-
-      groupEl.appendChild(headerEl);
-
-      // Kategooria allikate loend
-      const sourcesList = document.createElement('div');
-      sourcesList.className = 'category-sources-list';
-      catSources.forEach((src) => {
-        sourcesList.appendChild(createSourceNavItem(src, true));
-      });
-      groupEl.appendChild(sourcesList);
-
-      sourcesListEl.appendChild(groupEl);
-    });
-
-    // 2. Ilma kategooriata allikad (tulevad otse kategooriate nimekirja alla ilma vahepealkirjata)
-    const uncategorized = sourcesData.filter((s) => !s.category_id || !knownCatIds.has(s.category_id));
-    if (uncategorized.length > 0) {
-      uncategorized.forEach((src) => {
-        sourcesListEl.appendChild(createSourceNavItem(src, false));
-      });
-    }
-
-    // Uuenda "Kõik" badge
-    setTotalUnreadCount(totalUnread);
-    updateActiveNav();
-
-    requestAnimationFrame(updateAllSourceMarquees);
-    setTimeout(updateAllSourceMarquees, 60);
-  }
-
-  function updateActiveNav() {
-    document.querySelectorAll('.sidebar-nav .nav-item').forEach((item) => {
-      const isAll = item.dataset.filter === 'all';
-      const isReadLater = item.dataset.filter === 'read_later';
-      const itemId = parseInt(item.dataset.id, 10);
-
-      if (isReadLaterView && isReadLater) {
-        item.classList.add('active');
-      } else if (!isReadLaterView && currentSourceId === null && currentCategoryId === null && isAll) {
-        item.classList.add('active');
-      } else if (!isReadLaterView && currentSourceId === itemId) {
-        item.classList.add('active');
-      } else {
-        item.classList.remove('active');
-      }
-    });
-
-    document.querySelectorAll('.category-header').forEach((catHeader) => {
-      const catId = parseInt(catHeader.dataset.categoryId, 10);
-      if (!isReadLaterView && currentSourceId === null && currentCategoryId === catId) {
-        catHeader.classList.add('active');
-      } else {
-        catHeader.classList.remove('active');
-      }
-    });
-
-    // Uuenda mobiilijaluse aktiivseid nuppe
-    const isAllActive = !isReadLaterView && currentSourceId === null && currentCategoryId === null;
-    const isReadLaterActive = isReadLaterView;
-
-    if (btnTopBarAll) btnTopBarAll.classList.toggle('active', isAllActive);
-    if (topBarItemAll) topBarItemAll.classList.toggle('active', isAllActive);
-
-    if (btnTopBarReadLater) btnTopBarReadLater.classList.toggle('active', isReadLaterActive);
-    if (topBarItemReadLater) topBarItemReadLater.classList.toggle('active', isReadLaterActive);
-  }
-
-  function createArticleElement(art) {
-    const artEl = document.createElement('article');
-    const isRead = !isReadLaterView && Boolean(art.is_read);
-    artEl.className = `article-item ${isRead ? 'is-read' : ''}`;
-    artEl.dataset.id = art.id;
-    artEl.dataset.sourceId = art.source_id;
-
-    const timeFormatted = formatDateTime(art.published_at);
-    const safeArtUrl = sanitizeUrl(art.url);
-    const safeImgUrl = sanitizeImageUrl(art.image_url);
-    const hasThumb = Boolean(safeImgUrl);
-
-    artEl.innerHTML = `
-      <div class="article-main">
-        <a class="article-title-link" href="${escapeHtml(safeArtUrl)}" target="_blank" rel="noopener noreferrer">
-          ${escapeHtml(art.title)}
-        </a>
-        <div class="article-meta">
-          <span class="article-time" title="${escapeHtml(timeFormatted)}">${escapeHtml(timeFormatted)}</span>
-          <div class="article-actions">
-            <button class="btn-read-later ${art.is_read_later ? 'active' : ''}" title="${art.is_read_later ? 'Eemalda hiljem lugemisest' : 'Loe hiljem'}" data-id="${art.id}">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="${art.is_read_later ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-              </svg>
-            </button>
-            ${!isReadLaterView ? `
-            <button class="btn-mark-read" title="${art.is_read ? 'Loetud' : 'Märgi loetuks'}" data-id="${art.id}">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-            </button>
-            ` : ''}
-          </div>
-        </div>
-      </div>
-      ${hasThumb ? `
-        <a class="article-thumb-link" href="${escapeHtml(safeArtUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" title="${escapeHtml(art.title)}">
-          <img class="article-thumb" src="${escapeHtml(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
-        </a>
-      ` : ''}
-    `;
-
-    // Nupuvajutus "Loe hiljem"
-    const readLaterBtn = artEl.querySelector('.btn-read-later');
-    if (readLaterBtn) {
-      readLaterBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        handleToggleReadLater(art.id, artEl);
-      });
-    }
-
-    // Manuaalne nupuvajutus "Märgi loetuks" (ainult tavavaates)
-    const markBtn = artEl.querySelector('.btn-mark-read');
-    if (markBtn) {
-      markBtn.addEventListener('click', () => handleManualMarkRead(art.id, artEl));
-    }
-
-    // Kui kasutaja vajutab pealkirjale või pisipildile, märgime reaalselt avatuks (ainult tavavaates)
-    const titleLink = artEl.querySelector('.article-title-link');
-    const thumbLink = artEl.querySelector('.article-thumb-link');
-    const onArticleClick = () => {
-      if (!isReadLaterView) {
-        handleArticleOpen(art.id, artEl);
-      }
-    };
-    titleLink.addEventListener('click', onArticleClick);
-    if (thumbLink) {
-      thumbLink.addEventListener('click', onArticleClick);
-      const thumbImg = thumbLink.querySelector('.article-thumb');
-      if (thumbImg) {
-        thumbImg.addEventListener('error', () => {
-          thumbLink.style.display = 'none';
-        });
-      }
-    }
-
-    return artEl;
-  }
-
-  function updateGroupMarkReadButton(groupEl, sourceId) {
-    if (!groupEl || isReadLaterView) return;
-    const sId = parseInt(sourceId, 10);
-    const hasUnread = Boolean(groupEl.querySelector('.article-item:not(.is-read)'));
-    const btnMarkRead = groupEl.querySelector('.btn-group-mark-read');
-
-    if (!hasUnread) {
-      if (btnMarkRead) {
-        btnMarkRead.remove();
-      }
-    } else if (!btnMarkRead) {
-      const actionsEl = groupEl.querySelector('.source-actions');
-      if (actionsEl) {
-        const newBtn = document.createElement('button');
-        newBtn.className = 'btn btn-secondary btn-icon-only btn-group-mark-read';
-        newBtn.title = 'Märgi loetuks';
-        newBtn.setAttribute('aria-label', 'Märgi loetuks');
-        newBtn.dataset.sourceId = sId;
-        newBtn.innerHTML = `
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-        `;
-        newBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          await fetch(`/api/articles/read-all?source_id=${sId}`, { method: 'POST' });
-          await loadSources();
-          await loadArticles();
-        });
-        actionsEl.appendChild(newBtn);
-      }
-    }
-  }
-
-  async function toggleSourceReadArticles(sId, groupEl, btnToggle) {
-    if (btnToggle && btnToggle.disabled) return;
-    if (btnToggle) btnToggle.disabled = true;
-
-    const isCurrentlyShowing = expandedReadSources.has(sId);
-
-    if (isCurrentlyShowing) {
-      expandedReadSources.delete(sId);
-      if (btnToggle) btnToggle.classList.remove('active');
-
-      // Eemaldame loetud artiklid articlesData massiivist
-      articlesData = (articlesData || []).filter(a => !(a.source_id === sId && a.is_read));
-
-      const listEl = groupEl.querySelector('.source-articles-list');
-      const unread = (articlesData || []).filter(a => a.source_id === sId);
-
-      listEl.innerHTML = '';
-      if (unread.length === 0) {
-        if (currentSourceId && currentSourceId === sId) {
-          const src = (sourcesData || []).find(s => s.id === currentSourceId);
-          if (src) {
-            renderSingleSourceEmptyFeed(src);
-            setupIntersectionObserver();
-            syncSidebarUnreadCountsFromArticles();
-            updateScrollTopButton();
-            if (btnToggle) btnToggle.disabled = false;
-            return;
-          }
-        }
-
-        if (!articlesData || articlesData.length === 0) {
-          renderFeed();
-          setupIntersectionObserver();
-          syncSidebarUnreadCountsFromArticles();
-          updateScrollTopButton();
-          if (btnToggle) btnToggle.disabled = false;
-          return;
-        }
-
-        const currentSrc = (sourcesData || []).find(s => s.id === sId);
-        const currentSrcTitle = (currentSrc && currentSrc.name) ? `${escapeHtml(currentSrc.name)} - kõik loetud` : 'Kõik loetud';
-
-        listEl.innerHTML = `
-          <div class="source-empty-state">
-            <div class="empty-illustration-wrap" style="width: 72px; height: 72px; margin-bottom: 0.85rem;">
-              <div class="empty-icon-circle" style="width: 58px; height: 58px;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 26px; height: 26px;">
-                  <path d="M4 11a9 9 0 0 1 9 9"></path>
-                  <path d="M4 4a16 16 0 0 1 16 16"></path>
-                  <circle cx="5" cy="19" r="1"></circle>
-                </svg>
-              </div>
-            </div>
-            <div class="empty-title" style="font-size: 1.15rem;">${currentSrcTitle}</div>
-            <div class="empty-actions">
-              <button class="btn btn-primary btn-empty-group-show-read">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-                Kuva varasemad
-              </button>
-            </div>
-          </div>
-        `;
-        const btnGroupShowRead = listEl.querySelector('.btn-empty-group-show-read');
-        if (btnGroupShowRead) {
-          btnGroupShowRead.addEventListener('click', () => {
-            if (btnToggle) btnToggle.click();
-          });
-        }
-      } else {
-        feedContainerEl.classList.remove('has-empty-state');
-        document.body.classList.remove('has-empty-feed');
-        unread.forEach(art => {
-          listEl.appendChild(createArticleElement(art));
-        });
-      }
-
-      const pill = groupEl.querySelector('.source-type-pill');
-      if (pill) {
-        pill.textContent = `${unread.length} artiklit`;
-      }
-
-      updateGroupMarkReadButton(groupEl, sId);
-      setupIntersectionObserver();
-      syncSidebarUnreadCountsFromArticles();
-      updateScrollTopButton();
-      if (btnToggle) btnToggle.disabled = false;
-    } else {
-      expandedReadSources.add(sId);
-      if (btnToggle) btnToggle.classList.add('active');
-
-      try {
-        const res = await fetch(`/api/articles?source_id=${sId}&include_read=1&_t=${Date.now()}`);
-        if (!res.ok) throw new Error('Viga artiklite pärimisel');
-        const data = await res.json();
-        const fetched = data.articles || [];
-
-        // Kui kasutaja vahetas päringu ajal vaadet, katkestame ohutult
-        if (!groupEl.isConnected) {
-          return;
-        }
-
-        // Asendame selle allika artiklid articlesData-s ja säilitame stabiilse järjestuse
-        articlesData = (articlesData || []).filter(a => a.source_id !== sId).concat(fetched);
-        articlesData.sort((a, b) => {
-          const nameCmp = (a.source_name || '').localeCompare(b.source_name || '', 'et', { sensitivity: 'base' });
-          if (nameCmp !== 0) return nameCmp;
-          const timeA = a.published_at || '';
-          const timeB = b.published_at || '';
-          if (timeB !== timeA) return timeB.localeCompare(timeA);
-          return (b.id || 0) - (a.id || 0);
-        });
-
-        // Tagame, et päises on lülitusnupp varasemate lugude sulgemiseks
-        let actionsEl = groupEl.querySelector('.source-actions');
-        if (!actionsEl) {
-          actionsEl = document.createElement('div');
-          actionsEl.className = 'source-actions';
-          groupEl.querySelector('.source-group-header')?.appendChild(actionsEl);
-        }
-        let btnToggleHeader = actionsEl.querySelector('.btn-group-toggle-read');
-        if (!btnToggleHeader) {
-          btnToggleHeader = document.createElement('button');
-          btnToggleHeader.className = 'btn btn-secondary btn-icon-only btn-group-toggle-read active';
-          btnToggleHeader.title = 'Kuva varasemad';
-          btnToggleHeader.setAttribute('aria-label', 'Kuva varasemad');
-          btnToggleHeader.dataset.sourceId = sId;
-          btnToggleHeader.innerHTML = `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          `;
-          btnToggleHeader.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            await toggleSourceReadArticles(sId, groupEl, btnToggleHeader);
-          });
-          actionsEl.insertBefore(btnToggleHeader, actionsEl.firstChild);
-        } else {
-          btnToggleHeader.classList.add('active');
-        }
-
-        const listEl = groupEl.querySelector('.source-articles-list');
-        if (!listEl) return;
-        listEl.innerHTML = '';
-        if (fetched.length === 0) {
-          if (!articlesData || articlesData.length === 0) {
-            feedContainerEl.classList.add('has-empty-state');
-            document.body.classList.add('has-empty-feed');
-          }
-          listEl.innerHTML = `
-            <div class="source-empty-state">
-              <div class="empty-title">Uudiseid pole</div>
-            </div>
-          `;
-        } else {
-          feedContainerEl.classList.remove('has-empty-state');
-          document.body.classList.remove('has-empty-feed');
-          fetched.forEach(art => {
-            listEl.appendChild(createArticleElement(art));
-          });
-        }
-
-        const pill = groupEl.querySelector('.source-type-pill');
-        if (pill) {
-          pill.textContent = `${fetched.length} artiklit`;
-        }
-
-        updateGroupMarkReadButton(groupEl, sId);
-        setupIntersectionObserver();
-        syncSidebarUnreadCountsFromArticles();
-        updateScrollTopButton();
-      } catch (err) {
-        console.error('Viga loetud artiklite laadimisel:', err);
-        expandedReadSources.delete(sId);
-        if (btnToggle) btnToggle.classList.remove('active');
-        showToast('Loetud uudiste laadimine ebaõnnestus', 'error');
-      } finally {
-        if (btnToggle) btnToggle.disabled = false;
-      }
-    }
-  }
-
-  function renderSingleSourceEmptyFeed(src) {
-    feedContainerEl.classList.add('has-empty-state');
-    document.body.classList.add('has-empty-feed');
-    feedContainerEl.innerHTML = '';
-
-    const groupEl = document.createElement('section');
-    groupEl.className = 'source-group';
-    groupEl.dataset.sourceId = src.id;
-
-    groupEl.innerHTML = `
-      <div class="source-group-header">
-        <div class="source-info">
-          <span class="source-name">${escapeHtml(src.name)}</span>
-          <span class="source-type-pill">0 artiklit</span>
-        </div>
-      </div>
-      <div class="source-articles-list">
-        <div class="source-empty-state">
-          <div class="empty-illustration-wrap">
-            <div class="empty-icon-circle">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 11a9 9 0 0 1 9 9"></path>
-                <path d="M4 4a16 16 0 0 1 16 16"></path>
-                <circle cx="5" cy="19" r="1"></circle>
-              </svg>
-            </div>
-          </div>
-          <div class="empty-title">${escapeHtml((src && src.name) || 'Allikas')} - kõik loetud</div>
-          <div class="empty-actions">
-            <button class="btn btn-primary" id="btnEmptySourceShowRead">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
-              Kuva varasemad
-            </button>
-            <button class="btn btn-primary" id="btnEmptySourceBackAll">
-              Kõik allikad
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    const btnEmptySourceShowRead = groupEl.querySelector('#btnEmptySourceShowRead');
-    if (btnEmptySourceShowRead) {
-      btnEmptySourceShowRead.addEventListener('click', async () => {
-        await toggleSourceReadArticles(src.id, groupEl, btnEmptySourceShowRead);
-      });
-    }
-
-    const btnEmptySourceBackAll = groupEl.querySelector('#btnEmptySourceBackAll');
-    if (btnEmptySourceBackAll) {
-      btnEmptySourceBackAll.addEventListener('click', () => {
-        if (navItemAll) navItemAll.click();
-        else if (btnTopBarAll) btnTopBarAll.click();
-      });
-    }
-
-    feedContainerEl.appendChild(groupEl);
-  }
-
-  function renderFeed() {
-    feedContainerEl.innerHTML = '';
-    feedContainerEl.classList.toggle('view-read-later', isReadLaterView);
-    document.body.classList.toggle('view-read-later', isReadLaterView);
-
-    if (!articlesData || articlesData.length === 0) {
-      if (!isReadLaterView && currentSourceId) {
-        const src = (sourcesData || []).find(s => s.id === currentSourceId);
-        if (src) {
-          renderSingleSourceEmptyFeed(src);
-          updateScrollTopButton();
-          return;
-        }
-      }
-
-      feedContainerEl.classList.add('has-empty-state');
-      document.body.classList.add('has-empty-feed');
-      const hasNoSources = (!isReadLaterView && sourcesLoaded && sourcesData.length === 0);
-      const cat = (!isReadLaterView && currentCategoryId) ? (categoriesData || []).find(c => c.id === currentCategoryId) : null;
-
-      let emptyTitle = 'Kõik loetud';
-      let emptyDesc = '';
-      let illustrationHtml = `
-        <div class="empty-illustration-wrap">
-          <div class="empty-icon-circle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 11a9 9 0 0 1 9 9"></path>
-              <path d="M4 4a16 16 0 0 1 16 16"></path>
-              <circle cx="5" cy="19" r="1"></circle>
-            </svg>
-          </div>
-        </div>
-      `;
-      let actionsHtml = `
-        <div class="empty-actions">
-          <button class="btn btn-primary" id="btnEmptyRefresh">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-            </svg>
-            Värskenda kohe
-          </button>
-        </div>
-      `;
-
-      if (isReadLaterView) {
-        emptyTitle = 'Ühtegi salvestatud lugu pole';
-        emptyDesc = '';
-        illustrationHtml = `
-          <div class="empty-illustration-wrap">
-            <div class="empty-icon-circle">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-              </svg>
-            </div>
-          </div>
-        `;
-        actionsHtml = `
-          <div class="empty-actions">
-            <button class="btn btn-primary" id="btnEmptyBrowseAll">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M4 11a9 9 0 0 1 9 9"></path>
-                <path d="M4 4a16 16 0 0 1 16 16"></path>
-                <circle cx="5" cy="19" r="1"></circle>
-              </svg>
-              Vaata uudiseid
-            </button>
-          </div>
-        `;
-      } else if (hasNoSources) {
-        emptyTitle = 'Ühtegi allikat ei leitud';
-        emptyDesc = 'Uudiste lugemiseks lisa esmalt mõni RSS-voog või veebileht.';
-        illustrationHtml = `
-          <div class="empty-illustration-wrap">
-            <div class="empty-icon-circle">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
-            </div>
-          </div>
-        `;
-        actionsHtml = `
-          <div class="empty-actions">
-            <button class="btn btn-primary" id="btnEmptyAddSource">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              Lisa allikas
-            </button>
-          </div>
-        `;
-      } else if (cat) {
-        emptyTitle = 'Kõik loetud';
-        emptyDesc = `Kategoorias „${escapeHtml(cat.name)}“ ei ole hetkel uusi lugemata uudiseid.`;
-        actionsHtml = `
-          <div class="empty-actions">
-            <button class="btn btn-secondary" id="btnEmptyBrowseAll">
-              Kõik allikad
-            </button>
-            <button class="btn btn-primary" id="btnEmptyRefresh">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-              </svg>
-              Värskenda kohe
-            </button>
-          </div>
-        `;
-      }
-
-      feedContainerEl.innerHTML = `
-        <div class="empty-state ${isReadLaterView ? 'view-read-later' : ''}">
-          ${illustrationHtml}
-          <div class="empty-title">${emptyTitle}</div>
-          ${emptyDesc ? `<div class="empty-desc">${emptyDesc}</div>` : ''}
-          ${actionsHtml}
-        </div>
-      `;
-
-      const btnEmptyRefresh = feedContainerEl.querySelector('#btnEmptyRefresh');
-      if (btnEmptyRefresh) {
-        btnEmptyRefresh.addEventListener('click', async () => {
-          const icon = btnEmptyRefresh.querySelector('svg');
-          if (icon) icon.style.animation = 'spin 0.8s linear infinite';
-          btnEmptyRefresh.disabled = true;
-          try {
-            await syncFeedFromDb({ showFeedback: true });
-          } finally {
-            if (icon) icon.style.animation = '';
-            btnEmptyRefresh.disabled = false;
-          }
-        });
-      }
-
-      const btnEmptyBrowseAll = feedContainerEl.querySelector('#btnEmptyBrowseAll');
-      if (btnEmptyBrowseAll) {
-        btnEmptyBrowseAll.addEventListener('click', () => {
-          if (navItemAll) navItemAll.click();
-          else if (btnTopBarAll) btnTopBarAll.click();
-        });
-      }
-
-      const btnEmptyAddSource = feedContainerEl.querySelector('#btnEmptyAddSource');
-      if (btnEmptyAddSource) {
-        btnEmptyAddSource.addEventListener('click', () => {
-          document.getElementById('btnAddSourceChoice')?.click() || document.getElementById('btnOpenAddDropdown')?.click();
-        });
-      }
-
-      updateScrollTopButton();
-      return;
-    }
-
-    feedContainerEl.classList.remove('has-empty-state');
-    document.body.classList.remove('has-empty-feed');
-
-    // Grupeerime artiklid allikate kaupa (unikaalse allika ID järgi)
-    const grouped = {};
-    articlesData.forEach((art) => {
-      const srcId = art.source_id;
-      if (!grouped[srcId]) {
-        grouped[srcId] = {
-          source_name: art.source_name || 'Muud allikad',
-          source_logo: art.source_logo,
-          source_id: srcId,
-          articles: []
-        };
-      }
-      grouped[srcId].articles.push(art);
-    });
-
-    // Koostame HTML struktuuri igale grupile
-    Object.values(grouped).forEach((group) => {
-      const isShowingRead = expandedReadSources.has(group.source_id);
-      const groupEl = document.createElement('section');
-      groupEl.className = 'source-group';
-      groupEl.dataset.sourceId = group.source_id;
-      const hasUnread = group.articles.some(a => !a.is_read);
-
-      groupEl.innerHTML = `
-        <div class="source-group-header">
-          <div class="source-info">
-            <span class="source-name">${escapeHtml(group.source_name)}</span>
-            <span class="source-type-pill">${group.articles.length} artiklit</span>
-          </div>
-          ${!isReadLaterView ? `
-          <div class="source-actions">
-            <button class="btn btn-secondary btn-icon-only btn-group-toggle-read ${isShowingRead ? 'active' : ''}" title="Kuva varasemad" aria-label="Kuva varasemad" data-source-id="${group.source_id}">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
-            </button>
-            ${hasUnread ? `
-            <button class="btn btn-secondary btn-icon-only btn-group-mark-read" title="Märgi loetuks" aria-label="Märgi loetuks" data-source-id="${group.source_id}">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-            </button>
-            ` : ''}
-          </div>
-          ` : ''}
-        </div>
-        <div class="source-articles-list"></div>
-      `;
-
-      // Kuva varasemad nupp (loetud artiklite kuvamine/peitmine selle allika lõikes)
-      const btnToggleReadGroup = groupEl.querySelector('.btn-group-toggle-read');
-      if (btnToggleReadGroup) {
-        btnToggleReadGroup.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const sId = parseInt(e.currentTarget.dataset.sourceId, 10);
-          await toggleSourceReadArticles(sId, groupEl, btnToggleReadGroup);
-        });
-      }
-
-      // Grupist loetuks märkimise sündmus (ainult tavavaates)
-      const btnMarkReadGroup = groupEl.querySelector('.btn-group-mark-read');
-      if (btnMarkReadGroup) {
-        btnMarkReadGroup.addEventListener('click', async (e) => {
-          const sId = e.currentTarget.dataset.sourceId;
-          await fetch(`/api/articles/read-all?source_id=${sId}`, { method: 'POST' });
-          await loadSources();
-          await loadArticles();
-        });
-      }
-
-      const listEl = groupEl.querySelector('.source-articles-list');
-      group.articles.forEach((art) => {
-        listEl.appendChild(createArticleElement(art));
-      });
-
-      feedContainerEl.appendChild(groupEl);
-    });
-
-    updateScrollTopButton();
-  }
-
-  // ==========================================================================
-  // Sündmuste käsitlejad (Actions)
-  // ==========================================================================
-
-  // Artikli eraldi avamine (klikkimine pealkirjal või pildil reaalseks lugemiseks)
-  async function handleArticleOpen(articleId, element) {
-    if (isReadLaterView) return;
-    const numId = parseInt(articleId, 10);
-    const sourceId = element ? element.dataset.sourceId : null;
-    const markBtn = element ? element.querySelector('.btn-mark-read') : null;
-
-    if (element && !element.classList.contains('is-read')) {
-      element.classList.add('is-read');
-      if (markBtn) markBtn.setAttribute('title', 'Loetud');
-      if (sourceId) decrementUnreadCounts(sourceId);
-      if (articleObserver) {
-        articleObserver.unobserve(element);
-      }
-      const groupEl = element.closest('.source-group');
-      if (groupEl) {
-        updateGroupMarkReadButton(groupEl, sourceId);
-      }
-    }
-
-    if (readQueue.has(numId)) {
-      readQueue.delete(numId);
-    }
-
-    const artObj = articlesData.find(a => a.id === numId);
-    if (artObj) {
-      artObj.is_read = 1;
-    }
-
-    try {
-      await fetch(`/api/articles/${articleId}/open`, {
-        method: 'POST'
-      });
-    } catch (err) {
-      console.warn('Viga artikli avatuks märkimisel:', err);
-    }
-  }
-
-  // Manuaalne artikli loetuks märkimine ja tagasivõtmine
-  async function handleManualMarkRead(articleId, element) {
-    if (isReadLaterView) return;
-    const isCurrentlyRead = element.classList.contains('is-read');
-    const newStatus = !isCurrentlyRead;
-    const sourceId = element.dataset.sourceId;
-    const markBtn = element.querySelector('.btn-mark-read');
-    const numId = parseInt(articleId, 10);
-
-    // Kohene visuaalne ja loendurite tagasiside
-    if (newStatus) {
-      element.classList.add('is-read');
-      if (markBtn) markBtn.setAttribute('title', 'Loetud');
-      decrementUnreadCounts(sourceId);
-      if (articleObserver) {
-        articleObserver.unobserve(element);
-      }
-    } else {
-      element.classList.remove('is-read');
-      if (markBtn) markBtn.setAttribute('title', 'Märgi loetuks');
-      incrementUnreadCounts(sourceId);
-      if (articleObserver) {
-        articleObserver.observe(element);
-      }
-    }
-
-    // Uuenda mälus olevat artiklit
-    const artObj = articlesData.find(a => a.id === numId);
-    if (artObj) {
-      artObj.is_read = newStatus ? 1 : 0;
-    }
-
-    const groupEl = element.closest('.source-group');
-    if (groupEl) {
-      updateGroupMarkReadButton(groupEl, sourceId);
-    }
-
-    // Kui võeti loetuks märkimine tagasi, eemalda batch järjekorrast
-    if (!newStatus && readQueue.has(numId)) {
-      readQueue.delete(numId);
-    }
-
-    try {
-      await fetch(`/api/articles/${articleId}/read`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_read: newStatus ? 1 : 0 })
-      });
-    } catch (err) {
-      console.warn('Viga loetuks märkimisel:', err);
-    }
-  }
-
-  // Artikli lisamine hiljem lugemiseks ja tagasivõtmine
-  async function handleToggleReadLater(articleId, element) {
-    const readLaterBtn = element.querySelector('.btn-read-later');
-    const isCurrentlyReadLater = readLaterBtn.classList.contains('active');
-    const newStatus = !isCurrentlyReadLater;
-    const numId = parseInt(articleId, 10);
-
-    // Kohene visuaalne tagasiside
-    readLaterBtn.classList.toggle('active', newStatus);
-    readLaterBtn.title = newStatus ? 'Eemalda hiljem lugemisest' : 'Loe hiljem';
-    const svgIcon = readLaterBtn.querySelector('svg');
-    if (svgIcon) {
-      svgIcon.setAttribute('fill', newStatus ? 'currentColor' : 'none');
-    }
-
-    // Uuenda mälus olevat artiklit
-    const artObj = articlesData.find(a => a.id === numId);
-    if (artObj) {
-      artObj.is_read_later = newStatus ? 1 : 0;
-    }
-
-    // Kui kasutaja eemaldab artikli hiljem lugemisest, kustub see andmebaasist ja eemaldatakse vaatest
-    if (!newStatus) {
-      if (typeof articleObserver !== 'undefined' && articleObserver) {
-        articleObserver.unobserve(element);
-      }
-      if (typeof readQueue !== 'undefined' && readQueue) {
-        readQueue.delete(numId);
-      }
-
-      const currentHeight = element.offsetHeight;
-      element.style.maxHeight = `${currentHeight}px`;
-      // Sundreflow sujuvaks kokkutõmbumise animatsiooniks
-      void element.offsetHeight;
-      element.classList.add('is-removing');
-
-      setTimeout(() => {
-        const parentList = element.parentElement;
-        element.remove();
-        if (parentList) {
-          const groupEl = parentList.closest('.source-group');
-          if (parentList.children.length === 0) {
-            if (groupEl) groupEl.remove();
-          } else if (groupEl) {
-            const pill = groupEl.querySelector('.source-type-pill');
-            if (pill) {
-              pill.textContent = `${parentList.children.length} artiklit`;
-            }
-          }
-        }
-        articlesData = (articlesData || []).filter(a => a.id !== numId);
-        if (!feedContainerEl.querySelector('.article-item')) {
-          renderFeed();
-        }
-      }, 300);
-    }
-
-    try {
-      const res = await fetch(`/api/articles/${articleId}/read-later`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          is_read_later: newStatus ? 1 : 0
-        })
-      });
-      if (!res.ok) {
-        showToast('Artikli eemaldamine ebaõnnestus', 'error');
-        return;
-      }
-      const data = await res.json();
-      if (data.read_later_count !== undefined) {
-        updateReadLaterBadge(data.read_later_count);
-      }
-      if (data.deleted) {
-        loadSources();
-      }
-    } catch (err) {
-      console.warn('Viga hiljem lugemiseks märkimisel:', err);
-      showToast('Võrguviga hiljem lugemiseks märkimisel', 'error');
-    }
-  }
-
-  // ==========================================================================
-  // Kiire andmebaasi sünkroonimine (SQLite / Turso) ilma veebikraapimiseta
-  // Kasutatakse päisenupust "Värskenda kohe", Pull-to-refresh žestil ja automaatsel intervallil
-  // ==========================================================================
-  async function syncFeedFromDb({ showFeedback = false, scrollToTop = false } = {}) {
-    if (isUpdating) return;
-    isUpdating = true;
-    if (btnRefresh) btnRefresh.classList.add('loading');
-    if (topBarItemRefresh) topBarItemRefresh.classList.add('loading');
-
-    try {
-      await Promise.all([loadCategories(), loadSources()]);
-      await loadArticles({ scrollToTop });
-      renderSources();
-      if (scrollToTop) {
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      }
-    } catch (err) {
-      console.error('Viga andmebaasi sünkroonimisel:', err);
-      if (showFeedback) {
-        showToast('Sünkroonimine ebaõnnestus', 'error');
-      }
-    } finally {
-      isUpdating = false;
-      if (btnRefresh) btnRefresh.classList.remove('loading');
-      if (topBarItemRefresh) topBarItemRefresh.classList.remove('loading');
-    }
-  }
-
-  // Täielik allikate veebikraapimine (Kasutajakonto aknast või 'r' klahviga)
-  async function handleRefresh() {
-    feedReachedEnd = false;
-    if (!sourcesData || sourcesData.length === 0) {
-      showToast('Ühtegi allikat ei leitud', 'error');
-      return;
-    }
-    if (isUpdating) return;
-    isUpdating = true;
-
-    if (btnRefresh) btnRefresh.classList.add('loading');
-    if (topBarItemRefresh) topBarItemRefresh.classList.add('loading');
-    if (btnProfileRefresh) {
-      btnProfileRefresh.classList.add('loading');
-      btnProfileRefresh.disabled = true;
-      if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskendan...';
-    }
-
-    try {
-      let refreshUrl = '/api/refresh';
-      if (currentSourceId) {
-        refreshUrl += `?source_id=${currentSourceId}`;
-      }
-
-      const res = await fetch(refreshUrl, { method: 'POST' });
-      const rawText = await res.text();
-      let data = {};
-      try {
-        data = JSON.parse(rawText);
-      } catch (parseErr) {
-        console.error('Serveri vastus ei ole JSON:', res.status, rawText);
-        if (res.status === 502) {
-          throw new Error('Server ärkab unest (502). Palun oota mõni sekund ja proovi uuesti!');
-        } else if (res.status === 504) {
-          throw new Error('Serveri ajalõpp (504). Palun proovi uuesti.');
-        }
-        const snippet = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-        throw new Error(`Serveri viga (${res.status}): ${snippet || 'Vastuse viga'}`);
-      }
-
-      if (!res.ok || data.success === false) {
-        if (data.no_sources) {
-          showToast(data.message || 'Ühtegi allikat ei leitud', 'error');
-          return;
-        }
-        throw new Error(data.message || 'Uuendamine ebaõnnestus');
-      }
-
-      // Ootame kuni taustauuendus lõpeb (esimesed korrad tihedamalt 600ms, et reageerida koheselt)
-      for (let i = 0; i < 40; i++) {
-        const delay = i < 6 ? 600 : 1200;
-        await new Promise(r => setTimeout(r, delay));
-        try {
-          const stRes = await fetch('/api/refresh/status');
-          if (stRes.ok) {
-            const stData = await stRes.json();
-            if (!stData.is_refreshing) {
-              break;
-            }
-          }
-        } catch (e) {
-          // ignoreerime üksikuid võrguvigu
-        }
-      }
-
-      await loadSources();
-      await loadArticles();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    } catch (err) {
-      console.error('Viga uuendamisel:', err);
-      showToast(err.message || 'Uuendamine ebaõnnestus', 'error');
-    } finally {
-      isUpdating = false;
-      if (btnRefresh) btnRefresh.classList.remove('loading');
-      if (topBarItemRefresh) topBarItemRefresh.classList.remove('loading');
-      if (btnProfileRefresh) {
-        btnProfileRefresh.classList.remove('loading');
-        btnProfileRefresh.disabled = false;
-        if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskenda';
-      }
-    }
-  }
-
-  // Kustuta allikas (kinnituse dialoog)
-  function handleDeleteSource(sourceId, sourceName) {
-    pendingDeleteSource = { id: sourceId, name: sourceName };
-    if (deleteSourceNameEl) {
-      deleteSourceNameEl.textContent = `"${sourceName}"`;
-    }
-    if (deleteSourceModal) {
-      deleteSourceModal.classList.add('open');
-      if (btnCancelDeleteSource) btnCancelDeleteSource.focus();
-    }
-  }
-
-  function closeDeleteModal() {
-    if (deleteSourceModal) {
-      deleteSourceModal.classList.remove('open');
-    }
-    pendingDeleteSource = null;
-  }
-
-  async function handleConfirmDeleteSource() {
-    if (!pendingDeleteSource) return;
-    const { id: sourceId, name: sourceName } = pendingDeleteSource;
-
-    btnConfirmDeleteSource.disabled = true;
-    btnConfirmDeleteSource.innerHTML = `
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite;">
-        <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-      </svg>
-      Kustutan...
-    `;
-
-    try {
-      const res = await fetch(`/api/sources/${sourceId}`, { method: 'DELETE' });
-      if (res.ok) {
-        showToast(`Allikas "${sourceName}" eemaldatud`);
-        closeDeleteModal();
-        if (currentSourceId === sourceId) {
-          currentSourceId = null;
-          resetFeedScrollPosition();
-        }
-        await loadSources();
-        await loadArticles({ scrollToTop: true });
-      } else {
-        showToast('Allika kustutamine ebaõnnestus', 'error');
-      }
-    } catch (err) {
-      console.error('Viga allika kustutamisel:', err);
-      showToast('Viga ühendusel serveriga', 'error');
-    } finally {
-      btnConfirmDeleteSource.disabled = false;
-      btnConfirmDeleteSource.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-        </svg>
-        Kustuta allikas
-      `;
-    }
-  }
-
-  // ==========================================================================
-  // Modaalakende taustakerimise lukustus (Modal Scroll Lock)
-  // Takistab hiirerulliga või puutega taustalehe kerimist ja uudiste loetuks märkimist
-  // ==========================================================================
-  // Kontrollime, kas element modaali sees on antud suunas keritav (peamiselt töölaua hiirerulli jaoks)
-  function isModalElementScrollable(el, deltaY) {
-    const scrollContainer = el ? el.closest('.modal-body, .user-profile-body, .sidebar-nav') : null;
-    if (scrollContainer && scrollContainer.scrollHeight > scrollContainer.clientHeight) {
-      const atTop = scrollContainer.scrollTop <= 0 && deltaY < 0;
-      const atBottom = (scrollContainer.scrollTop + scrollContainer.clientHeight >= scrollContainer.scrollHeight - 1) && deltaY > 0;
-      if (!atTop && !atBottom) {
-        return true; // Sisu sees saab veel kerida
-      }
-    }
-    return false;
-  }
-
-  function handleModalWheel(e) {
-    if (!isModalElementScrollable(e.target, e.deltaY)) {
-      e.preventDefault();
-    }
-  }
-
-  function handleModalTouchMove(e) {
-    const isMobileMenuOpen = window.innerWidth <= 900 && sidebar && sidebar.classList.contains('mobile-open');
-    if (isMobileMenuOpen) {
-      // Kui puudutus on allikate menüü keritava sisu sees, lubame selle sujuvat kerimist
-      if (e.target.closest('.sidebar-nav')) {
-        return;
-      }
-      // Väljaspool või menüü päises/taustal tõkestame taustalehe liikumise täielikult
-      if (e.cancelable) {
-        e.preventDefault();
-      }
-      return;
-    }
-    // Modaalakna sisu sees lubame kerimist
-    if (e.target.closest('.modal-body, .user-profile-body')) {
-      return;
-    }
-    // Kui puudutus on taustakattel, tõkestame taustalehe kerimise
-    if (e.cancelable) {
-      e.preventDefault();
-    }
-  }
-
-  let isModalLockListenersAttached = false;
-  let lockedScrollY = 0;
-
-  function updateModalScrollLock() {
-    const isMobileMenuOpen = window.innerWidth <= 900 && sidebar && sidebar.classList.contains('mobile-open');
-    const hasOpenModal = document.querySelector('.modal-backdrop.open') !== null ||
-                         (authOverlay && authOverlay.style.display !== 'none') ||
-                         isMobileMenuOpen;
-    if (hasOpenModal) {
-      if (topBarEl && window.innerWidth <= 900) {
-        if (isMobileMenuOpen) {
-          topBarEl.classList.add('bar-hidden');
-        } else {
-          topBarEl.classList.remove('bar-hidden');
-        }
-      }
-      if (!document.body.classList.contains('modal-open')) {
-        lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
-        document.body.classList.add('modal-open');
-        document.documentElement.classList.add('modal-open');
-        document.body.style.top = `-${lockedScrollY}px`;
-      }
-      if (!isModalLockListenersAttached) {
-        window.addEventListener('wheel', handleModalWheel, { passive: false });
-        window.addEventListener('touchmove', handleModalTouchMove, { passive: false });
-        isModalLockListenersAttached = true;
-      }
-    } else {
-      if (topBarEl && window.innerWidth <= 900) {
-        topBarEl.classList.remove('bar-hidden');
-      }
-      if (document.body.classList.contains('modal-open')) {
-        document.body.classList.remove('modal-open');
-        document.documentElement.classList.remove('modal-open');
-        const prevScrollY = lockedScrollY;
-        document.body.style.top = '';
-        window.scrollTo(0, prevScrollY);
-      }
-      if (isModalLockListenersAttached) {
-        window.removeEventListener('wheel', handleModalWheel, { passive: false });
-        window.removeEventListener('touchmove', handleModalTouchMove, { passive: false });
-        isModalLockListenersAttached = false;
-      }
-    }
-  }
-
-  // Automaatne jälgimine MutationObserver abil
-  const modalScrollObserver = new MutationObserver((mutations) => {
-    mutations.forEach((m) => {
-      if (m.target.classList && m.target.classList.contains('modal-backdrop')) {
-        const isOpen = m.target.classList.contains('open');
-        m.target.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-      }
-    });
-    updateModalScrollLock();
-  });
-
-  document.querySelectorAll('.modal-backdrop').forEach((el) => {
-    modalScrollObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
-  });
-
-  if (authOverlay) {
-    modalScrollObserver.observe(authOverlay, { attributes: true, attributeFilter: ['style', 'class'] });
-  }
-
-  if (sidebar) {
-    modalScrollObserver.observe(sidebar, { attributes: true, attributeFilter: ['class'] });
-  }
-
-  // ==========================================================================
-  // Modaalide veateadete abifunktsioonid
-  // ==========================================================================
-  function setModalError(bannerElId, msg) {
-    const banner = document.getElementById(bannerElId);
-    if (!banner) return;
-    if (msg) {
-      banner.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="8" x2="12" y2="12"></line>
-          <line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
-        <span>${escapeHtml(msg)}</span>
-      `;
-      banner.style.display = 'flex';
-    } else {
-      banner.innerHTML = '';
-      banner.style.display = 'none';
-    }
-  }
-
-  // ==========================================================================
-  // Uue allika lisamise modaal
-  // ==========================================================================
-  const sourceUrlInput = document.getElementById('sourceUrl');
-
-  function clearAddSourceErrors() {
-    setFieldError(sourceUrlInput, 'sourceUrlError', '');
-    setModalError('addSourceErrorBanner', '');
-  }
-
-  function openAddModal() {
-    clearAddSourceErrors();
-    addSourceModal.classList.add('open');
-    if (sourceCategorySelect) {
-      sourceCategorySelect.value = '';
-    }
-    if (sourceUrlInput) {
-      sourceUrlInput.focus();
-    }
-  }
-
-  function closeAddModal() {
-    addSourceModal.classList.remove('open');
-    clearAddSourceErrors();
-    addSourceForm.reset();
-  }
-
-  if (sourceUrlInput) {
-    sourceUrlInput.addEventListener('input', () => {
-      setFieldError(sourceUrlInput, 'sourceUrlError', '');
-      setModalError('addSourceErrorBanner', '');
-    });
-  }
-
-  addSourceForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    clearAddSourceErrors();
-
-    const urlInput = sourceUrlInput ? sourceUrlInput.value.trim() : '';
-    const nameInput = document.getElementById('sourceName') ? document.getElementById('sourceName').value.trim() : '';
-    const catVal = sourceCategorySelect ? sourceCategorySelect.value : '';
-    const categoryId = catVal ? parseInt(catVal, 10) : null;
-
-    if (!urlInput) {
-      setFieldError(sourceUrlInput, 'sourceUrlError', 'Palun sisesta allika veebiaadress või RSS voog');
-      if (sourceUrlInput) sourceUrlInput.focus();
-      return;
-    }
-
-    btnSubmitSource.disabled = true;
-    btnSubmitSource.innerHTML = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite;">
-        <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-      </svg>
-      Tuvastan allikat...
-    `;
-
-    try {
-      const res = await fetch('/api/sources', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: urlInput, name: nameInput, category_id: categoryId })
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setFieldError(sourceUrlInput, 'sourceUrlError', data.error || 'Allika lisamine ebaõnnestus');
-        setModalError('addSourceErrorBanner', data.error || 'Allika lisamine ebaõnnestus');
-        if (sourceUrlInput) sourceUrlInput.focus();
-      } else {
-        showToast(`Allikas "${data.source.name}" edukalt lisatud!`);
-        closeAddModal();
-        currentSourceId = data.source.id;
-        currentCategoryId = null;
-        expandedReadSources.delete(data.source.id);
-        resetFeedScrollPosition();
-        await loadSources();
-        await loadArticles({ scrollToTop: true });
-      }
-    } catch (err) {
-      console.error('Viga allika lisamisel:', err);
-      setModalError('addSourceErrorBanner', 'Serveri viga allika lisamisel');
-    } finally {
-      btnSubmitSource.disabled = false;
-      btnSubmitSource.innerHTML = `
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-        Lisa allikas
-      `;
-    }
-  });
-
-  // ==========================================================================
-  // Allika muutmise modaal
-  // ==========================================================================
-  function clearEditSourceErrors() {
-    setFieldError(editSourceNameInput, 'editSourceNameError', '');
-    setFieldError(editSourceUrlInput, 'editSourceUrlError', '');
-    setModalError('editSourceErrorBanner', '');
-  }
-
-  function openEditModal(source) {
-    if (!source) return;
-    clearEditSourceErrors();
-    editSourceIdInput.value = source.id;
-    editSourceNameInput.value = source.name;
-    editSourceUrlInput.value = source.url;
-    if (editSourceCategorySelect) {
-      editSourceCategorySelect.value = source.category_id !== null && source.category_id !== undefined ? String(source.category_id) : '';
-    }
-    editSourceModal.classList.add('open');
-    editSourceNameInput.focus();
-  }
-
-  function closeEditModal() {
-    editSourceModal.classList.remove('open');
-    clearEditSourceErrors();
-    editSourceForm.reset();
-  }
-
-  if (editSourceNameInput) {
-    editSourceNameInput.addEventListener('input', () => {
-      setFieldError(editSourceNameInput, 'editSourceNameError', '');
-      setModalError('editSourceErrorBanner', '');
-    });
-  }
-  if (editSourceUrlInput) {
-    editSourceUrlInput.addEventListener('input', () => {
-      setFieldError(editSourceUrlInput, 'editSourceUrlError', '');
-      setModalError('editSourceErrorBanner', '');
-    });
-  }
-
-  editSourceForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    clearEditSourceErrors();
-
-    const sourceId = editSourceIdInput.value;
-    const name = editSourceNameInput.value.trim();
-    const url = editSourceUrlInput.value.trim();
-    const catVal = editSourceCategorySelect ? editSourceCategorySelect.value : '';
-    const categoryId = catVal ? parseInt(catVal, 10) : null;
-
-    let hasErr = false;
-    if (!name) {
-      setFieldError(editSourceNameInput, 'editSourceNameError', 'Palun sisesta allika nimi');
-      hasErr = true;
-    }
-    if (!url) {
-      setFieldError(editSourceUrlInput, 'editSourceUrlError', 'Palun sisesta allika veebiaadress või RSS voog');
-      hasErr = true;
-    }
-    if (hasErr) {
-      if (!name && editSourceNameInput) editSourceNameInput.focus();
-      else if (!url && editSourceUrlInput) editSourceUrlInput.focus();
-      return;
-    }
-
-    btnSubmitEditSource.disabled = true;
-    btnSubmitEditSource.innerHTML = `
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite;">
-        <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-      </svg>
-      Salvestan...
-    `;
-
-    try {
-      const res = await fetch(`/api/sources/${sourceId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, url, category_id: categoryId })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setModalError('editSourceErrorBanner', data.error || 'Allika muutmine ebaõnnestus');
-        if (data.error && data.error.toLowerCase().includes('aadress')) {
-          setFieldError(editSourceUrlInput, 'editSourceUrlError', data.error);
-        } else {
-          setFieldError(editSourceNameInput, 'editSourceNameError', data.error);
-        }
-      } else {
-        showToast(`Allikas "${data.source.name}" edukalt uuendatud!`);
-        closeEditModal();
-        await loadSources();
-        await loadArticles();
-      }
-    } catch (err) {
-      console.error('Viga allika muutmisel:', err);
-      setModalError('editSourceErrorBanner', 'Serveri viga allika muutmisel');
-    } finally {
-      btnSubmitEditSource.disabled = false;
-      btnSubmitEditSource.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-        Salvesta muudatused
-      `;
-    }
-  });
-
-  // ==========================================================================
-  // Kategooria lisamise, muutmise ja kustutamise modaalid
-  // ==========================================================================
-  function clearAddCategoryErrors() {
-    setFieldError(categoryNameInput, 'categoryNameError', '');
-    setModalError('addCategoryErrorBanner', '');
-  }
-
-  function openAddCategoryModal() {
-    if (addCategoryModal) {
-      clearAddCategoryErrors();
-      addCategoryModal.classList.add('open');
-      if (categoryNameInput) {
-        categoryNameInput.value = '';
-        categoryNameInput.focus();
-      }
-    }
-  }
-
-  function closeAddCategoryModal() {
-    if (addCategoryModal) {
-      addCategoryModal.classList.remove('open');
-      clearAddCategoryErrors();
-      if (addCategoryForm) addCategoryForm.reset();
-    }
-  }
-
-  if (categoryNameInput) {
-    categoryNameInput.addEventListener('input', () => {
-      setFieldError(categoryNameInput, 'categoryNameError', '');
-      setModalError('addCategoryErrorBanner', '');
-    });
-  }
-
-  if (addCategoryForm) {
-    addCategoryForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      clearAddCategoryErrors();
-
-      const name = categoryNameInput ? categoryNameInput.value.trim() : '';
-      if (!name) {
-        setFieldError(categoryNameInput, 'categoryNameError', 'Palun sisesta kategooria nimi');
-        if (categoryNameInput) categoryNameInput.focus();
-        return;
-      }
-
-      btnSubmitCategory.disabled = true;
-      btnSubmitCategory.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite;">
-          <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-        </svg>
-        Salvestan...
-      `;
-
-      try {
-        const res = await fetch('/api/categories', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setFieldError(categoryNameInput, 'categoryNameError', data.error || 'Kategooria lisamine ebaõnnestus');
-          setModalError('addCategoryErrorBanner', data.error || 'Kategooria lisamine ebaõnnestus');
-          if (categoryNameInput) categoryNameInput.focus();
-        } else {
-          showToast(`Kategooria "${data.category.name}" edukalt lisatud!`);
-          closeAddCategoryModal();
-          await loadCategories();
-          renderSources();
-        }
-      } catch (err) {
-        console.error('Viga kategooria lisamisel:', err);
-        setModalError('addCategoryErrorBanner', 'Serveri viga kategooria lisamisel');
-      } finally {
-        btnSubmitCategory.disabled = false;
-        btnSubmitCategory.innerHTML = `
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          Lisa kategooria
-        `;
-      }
-    });
-  }
-
-  function clearEditCategoryErrors() {
-    setFieldError(editCategoryNameInput, 'editCategoryNameError', '');
-    setModalError('editCategoryErrorBanner', '');
-  }
-
-  function openEditCategoryModal(category) {
-    if (!category || !editCategoryModal) return;
-    clearEditCategoryErrors();
-    if (editCategoryIdInput) editCategoryIdInput.value = category.id;
-    if (editCategoryNameInput) {
-      editCategoryNameInput.value = category.name;
-      editCategoryModal.classList.add('open');
-      editCategoryNameInput.focus();
-    }
-  }
-
-  function closeEditCategoryModal() {
-    if (editCategoryModal) {
-      editCategoryModal.classList.remove('open');
-      clearEditCategoryErrors();
-      if (editCategoryForm) editCategoryForm.reset();
-    }
-  }
-
-  if (editCategoryNameInput) {
-    editCategoryNameInput.addEventListener('input', () => {
-      setFieldError(editCategoryNameInput, 'editCategoryNameError', '');
-      setModalError('editCategoryErrorBanner', '');
-    });
-  }
-
-  if (editCategoryForm) {
-    editCategoryForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      clearEditCategoryErrors();
-
-      const id = editCategoryIdInput ? editCategoryIdInput.value : '';
-      const name = editCategoryNameInput ? editCategoryNameInput.value.trim() : '';
-      if (!name) {
-        setFieldError(editCategoryNameInput, 'editCategoryNameError', 'Palun sisesta kategooria nimi');
-        if (editCategoryNameInput) editCategoryNameInput.focus();
-        return;
-      }
-
-      btnSubmitEditCategory.disabled = true;
-      btnSubmitEditCategory.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite;">
-          <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-        </svg>
-        Salvestan...
-      `;
-
-      try {
-        const res = await fetch(`/api/categories/${id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setFieldError(editCategoryNameInput, 'editCategoryNameError', data.error || 'Kategooria uuendamine ebaõnnestus');
-          setModalError('editCategoryErrorBanner', data.error || 'Kategooria uuendamine ebaõnnestus');
-          if (editCategoryNameInput) editCategoryNameInput.focus();
-        } else {
-          showToast(`Kategooria "${data.category.name}" edukalt uuendatud!`);
-          closeEditCategoryModal();
-          await loadCategories();
-          await loadSources();
-        }
-      } catch (err) {
-        console.error('Viga kategooria uuendamisel:', err);
-        setModalError('editCategoryErrorBanner', 'Serveri viga kategooria uuendamisel');
-      } finally {
-        btnSubmitEditCategory.disabled = false;
-        btnSubmitEditCategory.innerHTML = `
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          Salvesta muudatused
-        `;
-      }
-    });
-  }
-
-  function openDeleteCategoryModal(category) {
-    if (!category || !deleteCategoryModal) return;
-    pendingDeleteCategory = category;
-    if (deleteCategoryTargetName) {
-      deleteCategoryTargetName.textContent = `"${category.name}"`;
-    }
-    deleteCategoryModal.classList.add('open');
-    if (btnCancelDeleteCategory) btnCancelDeleteCategory.focus();
-  }
-
-  function closeDeleteCategoryModal() {
-    if (deleteCategoryModal) {
-      deleteCategoryModal.classList.remove('open');
-    }
-    pendingDeleteCategory = null;
-  }
-
-  async function handleConfirmDeleteCategory() {
-    if (!pendingDeleteCategory) return;
-    const categoryId = pendingDeleteCategory.id;
-    const categoryName = pendingDeleteCategory.name;
-
-    btnConfirmDeleteCategory.disabled = true;
-    btnConfirmDeleteCategory.innerHTML = `
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation: spin 0.8s linear infinite;">
-        <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-      </svg>
-      Kustutan...
-    `;
-
-    try {
-      const res = await fetch(`/api/categories/${categoryId}`, { method: 'DELETE' });
-      if (res.ok) {
-        showToast(`Kategooria "${categoryName}" kustutatud`);
-        closeDeleteCategoryModal();
-        if (currentCategoryId === categoryId) {
-          currentCategoryId = null;
-          resetFeedScrollPosition();
-        }
-        await loadCategories();
-        await loadSources();
-        await loadArticles({ scrollToTop: true });
-      } else {
-        showToast('Kategooria kustutamine ebaõnnestus', 'error');
-      }
-    } catch (err) {
-      console.error('Viga kategooria kustutamisel:', err);
-      showToast('Viga ühendusel serveriga', 'error');
-    } finally {
-      btnConfirmDeleteCategory.disabled = false;
-      btnConfirmDeleteCategory.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-        </svg>
-        Kustuta kategooria
-      `;
-    }
-  }
-
-  // ==========================================================================
-  // Külgriba peitmine ja kuvamine (Desktop sujuv kokkuklappimine + Mobiil)
-  // ==========================================================================
-  function handleToggleSidebar() {
-    const isMobile = window.innerWidth <= 900;
-    if (isMobile) {
-      const isOpen = sidebar.classList.toggle('mobile-open');
-      if (btnToggleSidebar) {
-        btnToggleSidebar.classList.toggle('active', isOpen);
-      }
-      const topBarItemSidebar = document.getElementById('topBarItemSidebar');
-      if (topBarItemSidebar) {
-        topBarItemSidebar.classList.toggle('active', isOpen);
-      }
-      if (sidebarOverlay) {
-        sidebarOverlay.classList.toggle('active', isOpen);
-      }
-      if (topBarEl) {
-        if (isOpen) {
-          topBarEl.classList.add('bar-hidden');
-        } else {
-          topBarEl.classList.remove('bar-hidden');
-        }
-      }
-      updateModalScrollLock();
-      if (isOpen) {
-        requestAnimationFrame(updateAllSourceMarquees);
-      }
-    } else {
-      const isCollapsed = sidebar.classList.toggle('collapsed');
-      if (btnToggleSidebar) {
-        btnToggleSidebar.classList.toggle('active', isCollapsed);
-        btnToggleSidebar.title = 'Allikad';
-      }
-      localStorage.setItem('lugeja_sidebar_collapsed', isCollapsed ? '1' : '0');
-
-      // Kui menüü läheb peitu, lülita uudisvoog automaatselt kõikide allikate valikule
-      if (isCollapsed && (currentSourceId !== null || currentCategoryId !== null)) {
-        currentSourceId = null;
-        currentCategoryId = null;
-        resetFeedScrollPosition();
-        updateActiveNav();
-        loadArticles({ scrollToTop: true });
-      } else if (!isCollapsed) {
-        requestAnimationFrame(updateAllSourceMarquees);
-      }
-    }
-  }
-
-  function closeMobileSidebar() {
-    sidebar.classList.remove('mobile-open');
-    if (btnToggleSidebar && window.innerWidth <= 900) {
-      btnToggleSidebar.classList.remove('active');
-    }
-    const topBarItemSidebar = document.getElementById('topBarItemSidebar');
-    if (topBarItemSidebar && window.innerWidth <= 900) {
-      topBarItemSidebar.classList.remove('active');
-    }
-    if (sidebarOverlay) {
-      sidebarOverlay.classList.remove('active');
-    }
-    if (topBarEl && window.innerWidth <= 900) {
-      topBarEl.classList.remove('bar-hidden');
-    }
-    updateModalScrollLock();
-  }
-
-  // Taasta salvestatud eelistus töölaual
-  if (window.innerWidth > 900 && localStorage.getItem('lugeja_sidebar_collapsed') === '1') {
-    sidebar.classList.add('collapsed');
-    if (btnToggleSidebar) {
-      btnToggleSidebar.classList.add('active');
-      btnToggleSidebar.title = 'Allikad';
-    }
-  }
-
-  // ==========================================================================
-  // Sündmuste sidumine (Event Listeners)
-  // ==========================================================================
-
-  // "Kõik" nupp külgriba allosas või alguses
-  document.getElementById('navItemAll').addEventListener('click', () => {
-    if (currentSourceId === null && currentCategoryId === null && !isReadLaterView) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      closeMobileSidebar();
-      return;
-    }
-    currentSourceId = null;
-    currentCategoryId = null;
-    isReadLaterView = false;
-    resetFeedScrollPosition();
-    updateActiveNav();
-    loadSources();
-    loadArticles({ scrollToTop: true });
-    closeMobileSidebar();
-  });
-
-  // "Loe hiljem" nupp
-  if (navItemReadLater) {
-    navItemReadLater.addEventListener('click', () => {
-      if (isReadLaterView) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        closeMobileSidebar();
-        return;
-      }
-      currentSourceId = null;
-      currentCategoryId = null;
-      isReadLaterView = true;
-      resetFeedScrollPosition();
-      updateActiveNav();
-      loadArticles({ scrollToTop: true });
-      closeMobileSidebar();
-    });
-  }
-
-  // Mobiiliriba nupp "Loe kohe"
-  if (btnTopBarAll) {
-    btnTopBarAll.addEventListener('click', () => {
-      if (currentSourceId === null && currentCategoryId === null && !isReadLaterView) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        closeMobileSidebar();
-        return;
-      }
-      currentSourceId = null;
-      currentCategoryId = null;
-      isReadLaterView = false;
-      resetFeedScrollPosition();
-      updateActiveNav();
-      loadSources();
-      loadArticles({ scrollToTop: true });
-      closeMobileSidebar();
-    });
-  }
-
-  // Mobiiliriba nupp "Loe hiljem"
-  if (btnTopBarReadLater) {
-    btnTopBarReadLater.addEventListener('click', () => {
-      if (isReadLaterView) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        closeMobileSidebar();
-        return;
-      }
-      currentSourceId = null;
-      currentCategoryId = null;
-      isReadLaterView = true;
-      resetFeedScrollPosition();
-      updateActiveNav();
-      loadArticles({ scrollToTop: true });
-      closeMobileSidebar();
-    });
-  }
-
-  // Päisenupp "Värskenda kohe" (kiire andmebaasipäring ilma välise kraapimiseta)
-  btnRefresh.addEventListener('click', () => {
-    syncFeedFromDb({ scrollToTop: true });
-  });
-
-  // Kasutajakonto aknas "Uuenda uudisvoogu kohe" (väliste allikate täielik kraapimine)
-  if (btnProfileRefresh) {
-    btnProfileRefresh.addEventListener('click', handleRefresh);
-  }
-
-  // "Lisa" rippmenüü (Allikas või Kategooria)
-  if (btnOpenAddDropdown) {
-    btnOpenAddDropdown.addEventListener('click', (e) => {
-      e.stopPropagation();
-      addDropdownWrap.classList.toggle('open');
-      const isOpen = addDropdownWrap.classList.contains('open');
-      btnOpenAddDropdown.setAttribute('aria-expanded', isOpen);
-    });
-  }
-
-  document.addEventListener('click', (e) => {
-    if (addDropdownWrap && !addDropdownWrap.contains(e.target)) {
-      addDropdownWrap.classList.remove('open');
-      if (btnOpenAddDropdown) btnOpenAddDropdown.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  if (btnAddSourceChoice) {
-    btnAddSourceChoice.addEventListener('click', () => {
-      if (addDropdownWrap) addDropdownWrap.classList.remove('open');
-      if (btnOpenAddDropdown) btnOpenAddDropdown.setAttribute('aria-expanded', 'false');
-      openAddModal();
-    });
-  }
-
-  if (btnAddCategoryChoice) {
-    btnAddCategoryChoice.addEventListener('click', () => {
-      if (addDropdownWrap) addDropdownWrap.classList.remove('open');
-      if (btnOpenAddDropdown) btnOpenAddDropdown.setAttribute('aria-expanded', 'false');
-      openAddCategoryModal();
-    });
-  }
-
-  // Allika modaalide nupud
-  btnCloseAddSource.addEventListener('click', closeAddModal);
-  btnCancelAddSource.addEventListener('click', closeAddModal);
-  addSourceModal.addEventListener('click', (e) => {
-    if (e.target === addSourceModal) closeAddModal();
-  });
-
-  // Allika kustutamise kinnitusmodaali nupud
-  if (btnCloseDeleteModal) btnCloseDeleteModal.addEventListener('click', closeDeleteModal);
-  if (btnCancelDeleteSource) btnCancelDeleteSource.addEventListener('click', closeDeleteModal);
-  if (btnConfirmDeleteSource) btnConfirmDeleteSource.addEventListener('click', handleConfirmDeleteSource);
-  if (deleteSourceModal) {
-    deleteSourceModal.addEventListener('click', (e) => {
-      if (e.target === deleteSourceModal) closeDeleteModal();
-    });
-  }
-
-  // Allika muutmise modaali nupud
-  if (btnCloseEditSource) btnCloseEditSource.addEventListener('click', closeEditModal);
-  if (btnCancelEditSource) btnCancelEditSource.addEventListener('click', closeEditModal);
-  if (editSourceModal) {
-    editSourceModal.addEventListener('click', (e) => {
-      if (e.target === editSourceModal) closeEditModal();
-    });
-  }
-
-  // Kategooria lisamise modaali nupud
-  if (btnCloseAddCategory) btnCloseAddCategory.addEventListener('click', closeAddCategoryModal);
-  if (btnCancelAddCategory) btnCancelAddCategory.addEventListener('click', closeAddCategoryModal);
-  if (addCategoryModal) {
-    addCategoryModal.addEventListener('click', (e) => {
-      if (e.target === addCategoryModal) closeAddCategoryModal();
-    });
-  }
-
-  // Kategooria muutmise modaali nupud
-  if (btnCloseEditCategory) btnCloseEditCategory.addEventListener('click', closeEditCategoryModal);
-  if (btnCancelEditCategory) btnCancelEditCategory.addEventListener('click', closeEditCategoryModal);
-  if (editCategoryModal) {
-    editCategoryModal.addEventListener('click', (e) => {
-      if (e.target === editCategoryModal) closeEditCategoryModal();
-    });
-  }
-
-  // Kategooria kustutamise modaali nupud
-  if (btnCloseDeleteCategoryModal) btnCloseDeleteCategoryModal.addEventListener('click', closeDeleteCategoryModal);
-  if (btnCancelDeleteCategory) btnCancelDeleteCategory.addEventListener('click', closeDeleteCategoryModal);
-  if (btnConfirmDeleteCategory) btnConfirmDeleteCategory.addEventListener('click', handleConfirmDeleteCategory);
-  if (deleteCategoryModal) {
-    deleteCategoryModal.addEventListener('click', (e) => {
-      if (e.target === deleteCategoryModal) closeDeleteCategoryModal();
-    });
-  }
-
-  // Külgriba lüliti
-  if (btnToggleSidebar) btnToggleSidebar.addEventListener('click', handleToggleSidebar);
-  if (sidebarOverlay) sidebarOverlay.addEventListener('click', closeMobileSidebar);
-
-  // Mobiilis :active oleku koheseks aktiveerimiseks puuteekraanil
-  document.addEventListener('touchstart', () => {}, { passive: true });
-
-  // Mobiilijaluse siltidele või elemendile vajutamisel suuname kliki vastavale nupule
-  document.querySelectorAll('.top-bar-item').forEach((item) => {
-    item.addEventListener('click', (e) => {
-      if (!e.target.closest('button')) {
-        const btn = item.querySelector('button');
-        if (btn) {
-          btn.classList.add('tap-active');
-          setTimeout(() => btn.classList.remove('tap-active'), 180);
-          btn.click();
-        }
+  function showToast(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(10px)';
+      toast.style.transition = 'all 0.3s ease';
+      setTimeout(() => toast.remove(), 300);
+    }, 3500);
+  }
+
+  function openModal(modalEl) {
+    if (!modalEl) return;
+    modalEl.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal(modalEl) {
+    if (!modalEl) return;
+    modalEl.classList.remove('active');
+    document.body.style.overflow = '';
+  }
+
+  // Sulge modaal taustale vajutades
+  document.querySelectorAll('.modal-backdrop').forEach(modal => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        closeModal(modal);
       }
     });
   });
 
-  // Mobiilivaates menüü sulgemine ekraanile (väljapoole menüüd) vajutades
-  document.addEventListener('click', (e) => {
-    if (window.innerWidth <= 900 && sidebar.classList.contains('mobile-open')) {
-      if (!sidebar.contains(e.target) && !btnToggleSidebar.contains(e.target) && !e.target.closest('#topBarItemSidebar')) {
-        closeMobileSidebar();
-      }
-    }
-  });
-
-  // Ekraani laiuse muutumisel korrasta mobiilimenüü, kerimislukk ja allikate kerimine
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 900) {
-      if (topBarEl) topBarEl.classList.remove('bar-hidden');
-      if (sidebar && sidebar.classList.contains('mobile-open')) {
-        closeMobileSidebar();
-      }
-    } else {
-      updateModalScrollLock();
-    }
-    updateAllSourceMarquees();
-  });
-
-  // Külgriba avanemise ja laienemise animatsiooni lõppemisel mõõda uuesti
-  if (sidebar) {
-    sidebar.addEventListener('transitionend', (e) => {
-      if (e.propertyName === 'width' || e.propertyName === 'transform') {
-        updateAllSourceMarquees();
-      }
-    });
-  }
-
-  // Tuvasta allikate loendi laiuse muutused
-  if (typeof ResizeObserver !== 'undefined' && sourcesListEl) {
-    let sourceMarqueeRaf = null;
-    const sourcesRo = new ResizeObserver(() => {
-      if (sourceMarqueeRaf) cancelAnimationFrame(sourceMarqueeRaf);
-      sourceMarqueeRaf = requestAnimationFrame(updateAllSourceMarquees);
-    });
-    sourcesRo.observe(sourcesListEl);
-  }
-
-  // Fontide laadimise järel mõõda vajadusel uuesti üle
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => {
-      requestAnimationFrame(updateAllSourceMarquees);
-    });
-  }
-
-  // OPML eksport
-  const btnExportOpml = document.getElementById('btnProfileExportOpml');
-  if (btnExportOpml) {
-    btnExportOpml.addEventListener('click', (e) => {
-      if (sourcesData.length === 0) {
-        e.preventDefault();
-        showToast('Ühtegi allikat pole eksportimiseks!');
-        return;
-      }
-      showToast('Tellimuste eksport (OPML) alla laaditud');
-    });
-  }
-
-  // OPML import
-  async function handleOpmlFileImport(file) {
-    if (!file) return;
-
-    const lowerName = file.name.toLowerCase();
-    if (!lowerName.endsWith('.opml') && !lowerName.endsWith('.xml')) {
-      showToast('Hoiatus: faililaiend peaks olema .opml või .xml', 'info');
-    }
-
-    const originalText = btnProfileImportOpmlText ? btnProfileImportOpmlText.textContent : 'Impordi';
-    if (btnProfileImportOpmlText) {
-      btnProfileImportOpmlText.textContent = 'Impordin...';
-    }
-    if (btnProfileImportOpml) btnProfileImportOpml.disabled = true;
-
-    showToast('Impordin OPML faili...');
-
-    const formData = new FormData();
-    formData.append('file', file);
-
-    let data;
-    try {
-      const resp = await fetch('/api/import/opml', {
-        method: 'POST',
-        body: formData
-      });
-
-      if (resp.status === 401) {
-        showAuthOverlay('login');
-        return;
-      }
-
-      data = await resp.json();
-
-      if (!resp.ok || !data.success) {
-        showToast(data.error || 'OPML importimine ebaõnnestus!', 'error');
-        return;
-      }
-    } catch (err) {
-      console.error('Viga OPML impordi võrgupäringul:', err);
-      showToast('Ühenduse viga OPML faili importimisel!', 'error');
-      return;
-    } finally {
-      if (btnProfileImportOpmlText) {
-        btnProfileImportOpmlText.textContent = originalText;
-      }
-      if (btnProfileImportOpml) btnProfileImportOpml.disabled = false;
-      if (opmlFileInput) opmlFileInput.value = '';
-    }
-
-    // Edukas import: sulge aknad ja laadi uued andmed
-    try {
-      showToast(data.message || 'Tellimused edukalt imporditud!');
-      closeUserProfileModal();
-      if (typeof closeAddModal === 'function') {
-        closeAddModal();
-      } else if (addSourceModal) {
-        addSourceModal.classList.remove('open');
-      }
-
-      // Värskendame kategooriad, allikad ja artiklid paralleelselt
-      await Promise.all([
-        loadCategories(),
-        loadSources(),
-        loadArticles()
-      ]);
-      renderSources();
-    } catch (uiErr) {
-      console.error('Hoiatus andmete värskendamisel pärast importi:', uiErr);
-    }
-  }
-
-  if (btnProfileImportOpml && opmlFileInput) {
-    btnProfileImportOpml.addEventListener('click', () => {
-      opmlFileInput.click();
-    });
-  }
-
-  if (opmlFileInput) {
-    opmlFileInput.addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (file) {
-        handleOpmlFileImport(file);
-      }
-    });
-  }
-
-  // Kasutajakonto profiil ja väljalogimine
-  if (btnUserMenu) btnUserMenu.addEventListener('click', openUserProfileModal);
-  if (btnCloseUserProfileModal) btnCloseUserProfileModal.addEventListener('click', closeUserProfileModal);
-  if (userProfileModal) {
-    userProfileModal.addEventListener('click', (e) => {
-      if (e.target === userProfileModal) closeUserProfileModal();
-    });
-  }
-
-  if (btnLogout) btnLogout.addEventListener('click', handleLogout);
-  if (btnOpenDeleteAccountModal) {
-    btnOpenDeleteAccountModal.addEventListener('click', () => {
-      if (currentUser && currentUser.is_admin) {
-        return;
-      }
-      closeUserProfileModal();
-      openDeleteAccountModal();
-    });
-  }
-
-  // Kasutajakonto kustutamise kinnitusmodaal
-  if (btnCloseDeleteAccountModal) btnCloseDeleteAccountModal.addEventListener('click', closeDeleteAccountModal);
-  if (btnCancelDeleteAccount) btnCancelDeleteAccount.addEventListener('click', closeDeleteAccountModal);
-  if (btnConfirmDeleteAccount) btnConfirmDeleteAccount.addEventListener('click', handleConfirmDeleteAccount);
-  if (deleteAccountModal) {
-    deleteAccountModal.addEventListener('click', (e) => {
-      if (e.target === deleteAccountModal) closeDeleteAccountModal();
-    });
-  }
-
-  // Autentimise kihi nupud ja vormid
-  if (tabLogin) tabLogin.addEventListener('click', () => switchAuthTab('login'));
-  if (tabRegister) tabRegister.addEventListener('click', () => switchAuthTab('register'));
-  if (btnForgotPassword) btnForgotPassword.addEventListener('click', () => switchAuthTab('forgot'));
-  if (btnBackToLoginFromForgot) btnBackToLoginFromForgot.addEventListener('click', () => switchAuthTab('login'));
-  if (btnBackToLoginFromReset) btnBackToLoginFromReset.addEventListener('click', () => switchAuthTab('login'));
-  if (loginForm) loginForm.addEventListener('submit', handleLogin);
-  if (registerForm) registerForm.addEventListener('submit', handleRegister);
-  if (forgotPasswordForm) forgotPasswordForm.addEventListener('submit', handleForgot);
-  if (resetPasswordForm) resetPasswordForm.addEventListener('submit', handleReset);
-
-  // Kasutajaprofiili e-posti muutmine
-  if (btnOpenEditEmail) {
-    btnOpenEditEmail.addEventListener('click', () => {
-      if (profileEmailEditForm) {
-        const isShown = profileEmailEditForm.style.display !== 'none';
-        profileEmailEditForm.style.display = isShown ? 'none' : 'flex';
-        if (!isShown && profileEmailInput) {
-          profileEmailInput.focus();
-        }
-      }
-    });
-  }
-  if (btnCancelProfileEmail) {
-    btnCancelProfileEmail.addEventListener('click', () => {
-      if (profileEmailEditForm) profileEmailEditForm.style.display = 'none';
-      if (profileEmailInput && currentUser) profileEmailInput.value = currentUser.email || '';
-    });
-  }
-  if (profileEmailEditForm) {
-    profileEmailEditForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!profileEmailInput) return;
-      const newEmail = profileEmailInput.value.trim();
-      const btnSave = document.getElementById('btnSaveProfileEmail');
-      if (btnSave) btnSave.disabled = true;
-      try {
-        const res = await fetch('/api/user/email', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: newEmail })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || 'E-posti salvestamine ebaõnnestus!', 'error');
-          return;
-        }
-        if (currentUser) {
-          currentUser.email = data.email;
-        }
-        if (userProfileEmailVal) {
-          userProfileEmailVal.textContent = data.email || 'Määramata';
-          userProfileEmailVal.style.color = data.email ? 'var(--md-sys-color-on-surface)' : 'var(--md-sys-color-outline)';
-        }
-        profileEmailEditForm.style.display = 'none';
-        showToast('E-posti aadress edukalt salvestatud!');
-      } catch (err) {
-        console.error('E-posti salvestamise viga:', err);
-        showToast('Ühenduse viga e-posti salvestamisel.', 'error');
-      } finally {
-        if (btnSave) btnSave.disabled = false;
-      }
-    });
-  }
-
-  // Pealkirjade märksõnafiltrite sündmused
-  if (keywordAddForm) {
-    keywordAddForm.addEventListener('submit', handleAddKeyword);
-  }
-  if (keywordChipsWrap) {
-    keywordChipsWrap.addEventListener('click', (e) => {
-      const removeBtn = e.target.closest('.btn-delete-keyword, .keyword-chip-remove');
-      if (removeBtn) {
-        const id = removeBtn.getAttribute('data-id');
-        if (id) {
-          handleDeleteKeyword(id);
-        }
-      }
-    });
-  }
-
-  // AI & MCP seadistuse sündmused (Gemini, Claude, Cursor)
-  document.addEventListener('click', (e) => {
-    const copyBtn = e.target.closest('.btn-copy-mcp');
-    if (copyBtn) {
-      const targetId = copyBtn.getAttribute('data-copy-target');
-      const input = document.getElementById(targetId);
-      if (input && input.value) {
-        const textToCopy = input.value;
-        const doSuccess = () => {
-          const span = copyBtn.querySelector('span');
-          const origText = span ? span.textContent : 'Kopeeri';
-          if (span) span.textContent = 'Kopeeritud!';
-          setTimeout(() => {
-            if (span) span.textContent = origText;
-          }, 2000);
-          showToast('Kopeeritud lõikelauale!', 'success');
-        };
-
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(textToCopy).then(doSuccess).catch(() => {
-            // Varulahendus kui lubade viga
-            fallbackCopy(input, doSuccess);
-          });
-        } else {
-          fallbackCopy(input, doSuccess);
-        }
-      }
-    }
-  });
-
-  function fallbackCopy(input, callback) {
-    try {
-      const prevType = input.type;
-      if (prevType === 'password') input.type = 'text';
-      input.select();
-      input.setSelectionRange(0, 99999);
-      const successful = document.execCommand('copy');
-      if (prevType === 'password') input.type = prevType;
-      if (successful) {
-        callback();
-      } else {
-        showToast('Kopeerimine ebaõnnestus.', 'error');
-      }
-    } catch (err) {
-      showToast('Kopeerimine ebaõnnestus.', 'error');
-    }
-  }
-
-  const btnToggleMcpSecret = document.getElementById('btnToggleMcpSecret');
-  const btnToggleMcpSecretText = document.getElementById('btnToggleMcpSecretText');
-  const mcpClientSecretInput = document.getElementById('mcpClientSecretInput');
-  if (btnToggleMcpSecret && mcpClientSecretInput) {
-    btnToggleMcpSecret.addEventListener('click', () => {
-      const isPassword = mcpClientSecretInput.type === 'password';
-      mcpClientSecretInput.type = isPassword ? 'text' : 'password';
-      if (btnToggleMcpSecretText) {
-        btnToggleMcpSecretText.textContent = isPassword ? 'Peida' : 'Kuva';
-      }
-    });
-  }
-
-  // MCP seadistuse kokkuvolditava kaardi (akordioni) lüliti
-  const btnToggleMcpConfig = document.getElementById('btnToggleMcpConfig');
-  const mcpConfigSection = document.getElementById('mcpConfigSection');
-  if (btnToggleMcpConfig && mcpConfigSection) {
-    btnToggleMcpConfig.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isCurrentlyCollapsed = mcpConfigSection.classList.contains('collapsed');
-      mcpConfigSection.classList.toggle('collapsed');
-      btnToggleMcpConfig.setAttribute('aria-expanded', isCurrentlyCollapsed ? 'true' : 'false');
-    });
-  }
-
-  const btnRegenerateMcpToken = document.getElementById('btnRegenerateMcpToken');
-  const btnRegenerateMcpTokenText = document.getElementById('btnRegenerateMcpTokenText');
-  if (btnRegenerateMcpToken) {
-    btnRegenerateMcpToken.addEventListener('click', async () => {
-      if (!confirm('Kas soovid kindlasti genereerida uue MCP API võtme? Vana võti lakkab töötamast.')) {
-        return;
-      }
-      btnRegenerateMcpToken.disabled = true;
-      if (btnRegenerateMcpTokenText) btnRegenerateMcpTokenText.textContent = 'Genereerin...';
-      try {
-        const res = await fetch('/api/user/mcp-token', { method: 'POST' });
-        const data = await res.json();
-        if (data.success && data.token) {
-          if (mcpClientSecretInput) mcpClientSecretInput.value = data.token;
-          const origin = window.location.origin;
-          const srvInput = document.getElementById('mcpServerUrlInput');
-          const cidInput = document.getElementById('mcpClientIdInput');
-          const tokInput = document.getElementById('mcpTokenUrlInput');
-          if (srvInput) srvInput.value = `${origin}/mcp`;
-          if (cidInput) cidInput.value = (currentUser && currentUser.username) || data.client_id || '';
-          if (tokInput) tokInput.value = `${origin}/oauth/token`;
-          showToast('Uus MCP ligipääsuvõti genereeritud!', 'success');
-        } else {
-          showToast(data.message || 'Võtme genereerimine ebaõnnestus.', 'error');
-        }
-      } catch (err) {
-        showToast('Ühenduse viga võtme genereerimisel.', 'error');
-      } finally {
-        btnRegenerateMcpToken.disabled = false;
-        if (btnRegenerateMcpTokenText) btnRegenerateMcpTokenText.textContent = 'Genereeri uus võti';
-      }
-    });
-  }
-
-  // Klaviatuuri kiirklahvid
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (window.innerWidth <= 900 && sidebar.classList.contains('mobile-open')) {
-        closeMobileSidebar();
-      }
-      if (addDropdownWrap && addDropdownWrap.classList.contains('open')) {
-        addDropdownWrap.classList.remove('open');
-        if (btnOpenAddDropdown) btnOpenAddDropdown.setAttribute('aria-expanded', 'false');
-      }
-      if (userProfileModal && userProfileModal.classList.contains('open')) {
-        closeUserProfileModal();
-      }
-      if (deleteAccountModal && deleteAccountModal.classList.contains('open')) {
-        closeDeleteAccountModal();
-      }
-      if (addSourceModal && addSourceModal.classList.contains('open')) {
-        closeAddModal();
-      }
-      if (deleteSourceModal && deleteSourceModal.classList.contains('open')) {
-        closeDeleteModal();
-      }
-      if (editSourceModal && editSourceModal.classList.contains('open')) {
-        closeEditModal();
-      }
-      if (addCategoryModal && addCategoryModal.classList.contains('open')) {
-        closeAddCategoryModal();
-      }
-      if (editCategoryModal && editCategoryModal.classList.contains('open')) {
-        closeEditCategoryModal();
-      }
-      if (deleteCategoryModal && deleteCategoryModal.classList.contains('open')) {
-        closeDeleteCategoryModal();
-      }
-      if ((forgotPasswordForm && forgotPasswordForm.style.display !== 'none') || (resetPasswordForm && resetPasswordForm.style.display !== 'none')) {
-        switchAuthTab('login');
-      }
-    }
-    // 'r' vajutus ilma fookuseta sisendväljal värskendab käsitsi allikaid.
-    // TÄHTIS: Välistame modifikaatorid (Ctrl, Cmd, Alt), et brauseri tavapärane lehe
-    // värskendamine (Ctrl+R / Cmd+R) ei käivitaks tahtmatult allikate taustauuendust!
-    if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
-      handleRefresh();
-    }
-  });
-
-  function clearMcpFormInputs() {
-    const srv = document.getElementById('mcpServerUrlInput');
-    const cid = document.getElementById('mcpClientIdInput');
-    const sec = document.getElementById('mcpClientSecretInput');
-    const tok = document.getElementById('mcpTokenUrlInput');
-    if (srv) srv.value = '';
-    if (cid) cid.value = '';
-    if (sec) sec.value = '';
-    if (tok) tok.value = '';
-  }
-
-  // ==========================================================================
-  // Kasutajahaldus ja Autentimise funktsioonid
-  // ==========================================================================
-  function handleAuthRequired() {
-    currentUser = null;
-    clearMcpFormInputs();
-    showAuthOverlay('login');
-  }
-
-  let systemHasUsers = true;
-
-  function updateAdminHintVisibility() {
-    if (authAdminHint) {
-      authAdminHint.style.display = systemHasUsers ? 'none' : 'flex';
-    }
-  }
+  // ============================================================================
+  // Autentimine ja Seanss
+  // ============================================================================
 
   async function checkAuth() {
     if (activeResetToken) {
@@ -3557,930 +193,1022 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const res = await fetch('/api/auth/me');
       const data = await res.json();
-      if (data) {
-        if (data.has_users !== undefined) {
-          systemHasUsers = Boolean(data.has_users);
-          updateAdminHintVisibility();
-        }
-        if (data.authenticated && data.user) {
-          currentUser = data.user;
-          updateUserUI();
-          hideAuthOverlay();
-          return true;
-        }
-      }
-    } catch (e) {
-      console.warn('Viga autentimise kontrollimisel:', e);
-      // PWA offline tugi: kui võrguühendust pole ning brauseris on eelnevalt sisselogitud kasutaja andmed,
-      // lubame rakenduse vahemälust avada ilma sisselogimisaknaga blokeerimata.
-      if (!navigator.onLine && localStorage.getItem('lugeja_user_initial')) {
-        currentUser = {
-          id: 0,
-          username: localStorage.getItem('lugeja_username') || 'Kasutaja',
-          is_admin: false
-        };
+      if (data && data.authenticated && data.user) {
+        currentUser = data.user;
         updateUserUI();
         hideAuthOverlay();
         return true;
       }
+      if (data && data.has_users !== undefined) {
+        systemHasUsers = Boolean(data.has_users);
+      }
+    } catch (e) {
+      console.warn('Viga autentimise kontrollil:', e);
     }
     currentUser = null;
-    const urlTab = new URLSearchParams(window.location.search).get('tab');
-    showAuthOverlay(urlTab || (systemHasUsers ? 'login' : 'register'));
+    showAuthOverlay(systemHasUsers ? 'login' : 'register');
     return false;
   }
 
-  function updateUserUI() {
-    if (!currentUser) {
-      localStorage.removeItem('lugeja_user_initial');
-      localStorage.removeItem('lugeja_username');
-      if (userAvatarInitial) userAvatarInitial.innerHTML = USER_ICON_SVG;
-      if (userProfileAvatarInitial) userProfileAvatarInitial.innerHTML = USER_LARGE_ICON_SVG;
-      return;
-    }
-    const initial = (currentUser.username || '').charAt(0).toUpperCase();
-    if (initial) {
-      localStorage.setItem('lugeja_user_initial', initial);
-      if (userAvatarInitial) userAvatarInitial.textContent = initial;
-      if (userProfileAvatarInitial) userProfileAvatarInitial.textContent = initial;
-    } else {
-      if (userAvatarInitial) userAvatarInitial.innerHTML = USER_ICON_SVG;
-      if (userProfileAvatarInitial) userProfileAvatarInitial.innerHTML = USER_LARGE_ICON_SVG;
-    }
-    if (currentUser.username) {
-      localStorage.setItem('lugeja_username', currentUser.username);
-    }
-    if (userProfileUsername) userProfileUsername.textContent = currentUser.username;
-
-    if (userProfileRoleBadge) {
-      if (currentUser.is_admin) {
-        userProfileRoleBadge.textContent = 'Admin';
-        userProfileRoleBadge.className = 'badge-role badge-role-admin';
-      } else {
-        userProfileRoleBadge.textContent = 'Kasutaja';
-        userProfileRoleBadge.className = 'badge-role badge-role-user';
-      }
-    }
-
-    if (userProfileEmailVal) {
-      userProfileEmailVal.textContent = currentUser.email || 'Määramata';
-      userProfileEmailVal.style.color = currentUser.email ? 'var(--md-sys-color-on-surface)' : 'var(--md-sys-color-outline)';
-    }
-    if (profileEmailInput) {
-      profileEmailInput.value = currentUser.email || '';
-    }
-    if (profileEmailEditForm) {
-      profileEmailEditForm.style.display = 'none';
-    }
-
-    if (btnOpenDeleteAccountModal) {
-      if (currentUser && currentUser.is_admin) {
-        btnOpenDeleteAccountModal.style.display = 'none';
-      } else {
-        btnOpenDeleteAccountModal.style.display = '';
-        btnOpenDeleteAccountModal.className = 'btn btn-danger btn-user-action';
-        btnOpenDeleteAccountModal.title = 'Kustuta oma kasutajakonto';
-        btnOpenDeleteAccountModal.innerHTML = `
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-            <line x1="10" y1="11" x2="10" y2="17"></line>
-            <line x1="14" y1="11" x2="14" y2="17"></line>
-          </svg>
-          <span id="btnDeleteAccountText">Kustuta konto</span>
-        `;
-      }
-    }
-
-    if (userProfileCreated && currentUser.created_at) {
-      try {
-        const d = new Date(currentUser.created_at);
-        userProfileCreated.textContent = `Liitunud: ${d.toLocaleDateString('et-EE')}`;
-      } catch (e) {
-        userProfileCreated.textContent = '';
-      }
-    }
-  }
-
   function showAuthOverlay(tab = 'login') {
-    document.body.classList.add('not-authenticated');
-    if (authOverlay) {
-      authOverlay.style.display = 'flex';
-      switchAuthTab(tab);
+    if (!authOverlay) return;
+    document.querySelectorAll('.modal-backdrop.active').forEach(closeModal);
+    authOverlay.style.display = 'flex';
+    clearAuthErrors();
+
+    if (tab === 'login') {
+      tabLogin.classList.add('active');
+      tabRegister.classList.remove('active');
+      loginForm.style.display = 'flex';
+      registerForm.style.display = 'none';
+      forgotPasswordForm.style.display = 'none';
+      resetPasswordForm.style.display = 'none';
+    } else if (tab === 'register') {
+      tabRegister.classList.add('active');
+      tabLogin.classList.remove('active');
+      registerForm.style.display = 'flex';
+      loginForm.style.display = 'none';
+      forgotPasswordForm.style.display = 'none';
+      resetPasswordForm.style.display = 'none';
+    } else if (tab === 'forgot') {
+      forgotPasswordForm.style.display = 'flex';
+      loginForm.style.display = 'none';
+      registerForm.style.display = 'none';
+      resetPasswordForm.style.display = 'none';
+    } else if (tab === 'reset') {
+      resetPasswordForm.style.display = 'flex';
+      loginForm.style.display = 'none';
+      registerForm.style.display = 'none';
+      forgotPasswordForm.style.display = 'none';
     }
   }
 
   function hideAuthOverlay() {
-    document.body.classList.remove('not-authenticated');
-    if (authOverlay) {
-      authOverlay.style.display = 'none';
-      setAuthError('');
-      setAuthSuccess('');
-    }
+    document.querySelectorAll('.modal-backdrop.active').forEach(closeModal);
+    if (authOverlay) authOverlay.style.display = 'none';
   }
 
-  function setFieldError(inputEl, errorElId, message) {
-    if (!inputEl) return;
-    const errorEl = document.getElementById(errorElId);
-    if (message) {
-      inputEl.classList.add('is-invalid');
-      if (errorEl) {
-        errorEl.innerHTML = `
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-          <span>${escapeHtml(message)}</span>
-        `;
-        errorEl.style.display = 'flex';
-      }
-    } else {
-      inputEl.classList.remove('is-invalid');
-      if (errorEl) {
-        errorEl.innerHTML = '';
-        errorEl.style.display = 'none';
-      }
-    }
-  }
-
-  function clearAllAuthErrors() {
-    setAuthError('');
-    setAuthSuccess('');
-    setFieldError(loginUsernameInput, 'loginUsernameError', '');
-    setFieldError(loginPasswordInput, 'loginPasswordError', '');
-    setFieldError(regUsernameInput, 'regUsernameError', '');
-    setFieldError(regEmailInput, 'regEmailError', '');
-    setFieldError(regPasswordInput, 'regPasswordError', '');
-    setFieldError(regPasswordConfirmInput, 'regPasswordConfirmError', '');
-    setFieldError(forgotIdentifierInput, 'forgotIdentifierError', '');
-    setFieldError(resetNewPasswordInput, 'resetNewPasswordError', '');
-    setFieldError(resetNewPasswordConfirmInput, 'resetNewPasswordConfirmError', '');
-  }
-
-  function switchAuthTab(tab) {
-    clearAllAuthErrors();
-    updateAdminHintVisibility();
-
-    // Peidame kõik vormid esmalt
-    if (loginForm) loginForm.style.display = 'none';
-    if (registerForm) registerForm.style.display = 'none';
-    if (forgotPasswordForm) forgotPasswordForm.style.display = 'none';
-    if (resetPasswordForm) resetPasswordForm.style.display = 'none';
-
-    if (tab === 'login') {
-      if (authTabs) authTabs.style.display = 'flex';
-      if (tabLogin) tabLogin.classList.add('active');
-      if (tabRegister) tabRegister.classList.remove('active');
-      if (loginForm) loginForm.style.display = 'flex';
-      if (loginUsernameInput) loginUsernameInput.focus();
-    } else if (tab === 'register') {
-      if (authTabs) authTabs.style.display = 'flex';
-      if (tabRegister) tabRegister.classList.add('active');
-      if (tabLogin) tabLogin.classList.remove('active');
-      if (registerForm) registerForm.style.display = 'flex';
-      if (regUsernameInput) regUsernameInput.focus();
-    } else if (tab === 'forgot') {
-      if (authTabs) authTabs.style.display = 'none';
-      if (forgotPasswordForm) forgotPasswordForm.style.display = 'flex';
-      if (forgotIdentifierInput) {
-        forgotIdentifierInput.value = (loginUsernameInput ? loginUsernameInput.value.trim() : '');
-        forgotIdentifierInput.focus();
-      }
-    } else if (tab === 'reset') {
-      if (authTabs) authTabs.style.display = 'none';
-      if (resetPasswordForm) resetPasswordForm.style.display = 'flex';
-      if (resetNewPasswordInput) resetNewPasswordInput.focus();
-    }
+  function clearAuthErrors() {
+    if (authErrorBanner) authErrorBanner.style.display = 'none';
+    if (authSuccessBanner) authSuccessBanner.style.display = 'none';
+    document.querySelectorAll('.field-error-msg').forEach(el => el.style.display = 'none');
   }
 
   function setAuthError(msg) {
     if (!authErrorBanner) return;
-    if (msg) {
-      authErrorBanner.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="8" x2="12" y2="12"></line>
-          <line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
-        <span>${escapeHtml(msg)}</span>
-      `;
-      authErrorBanner.style.display = 'flex';
-      if (authSuccessBanner) authSuccessBanner.style.display = 'none';
-    } else {
-      authErrorBanner.innerHTML = '';
-      authErrorBanner.style.display = 'none';
-    }
+    authErrorBanner.textContent = msg;
+    authErrorBanner.style.display = 'block';
   }
 
   function setAuthSuccess(msg) {
     if (!authSuccessBanner) return;
-    if (msg) {
-      authSuccessBanner.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;">
-          <path d="M20 6L9 17l-5-5"/>
-        </svg>
-        <span>${escapeHtml(msg)}</span>
-      `;
-      authSuccessBanner.style.display = 'flex';
-      if (authErrorBanner) authErrorBanner.style.display = 'none';
-    } else {
-      authSuccessBanner.innerHTML = '';
-      authSuccessBanner.style.display = 'none';
-    }
+    authSuccessBanner.textContent = msg;
+    authSuccessBanner.style.display = 'block';
   }
 
-  // Sisestuse ajal vigade automaatne eemaldamine
-  [
-    { input: loginUsernameInput, err: 'loginUsernameError' },
-    { input: loginPasswordInput, err: 'loginPasswordError' },
-    { input: regUsernameInput, err: 'regUsernameError' },
-    { input: regEmailInput, err: 'regEmailError' },
-    { input: regPasswordInput, err: 'regPasswordError' },
-    { input: regPasswordConfirmInput, err: 'regPasswordConfirmError' },
-    { input: forgotIdentifierInput, err: 'forgotIdentifierError' },
-    { input: resetNewPasswordInput, err: 'resetNewPasswordError' },
-    { input: resetNewPasswordConfirmInput, err: 'resetNewPasswordConfirmError' }
-  ].forEach(({ input, err }) => {
-    if (input) {
-      input.addEventListener('input', () => {
-        setFieldError(input, err, '');
-        setAuthError('');
-        setAuthSuccess('');
-      });
+  function updateUserUI() {
+    if (!currentUser) return;
+    const initial = (currentUser.username || 'K').charAt(0).toUpperCase();
+    if (userAvatarInitial) userAvatarInitial.textContent = initial;
+    if (userProfileAvatarInitial) userProfileAvatarInitial.textContent = initial;
+    if (userProfileUsername) userProfileUsername.textContent = currentUser.username;
+    if (userProfileRoleBadge) {
+      userProfileRoleBadge.textContent = currentUser.is_admin ? 'Admin' : 'Kasutaja';
     }
-  });
+    if (btnOpenDeleteAccountModal) {
+      btnOpenDeleteAccountModal.style.display = currentUser.is_admin ? 'none' : 'inline-flex';
+    }
+    if (userProfileEmailVal) {
+      userProfileEmailVal.textContent = currentUser.email || 'Määramata';
+    }
+    if (userProfileCreated && currentUser.created_at) {
+      userProfileCreated.textContent = `Liitunud: ${currentUser.created_at.substring(0, 10)}`;
+    }
+    if (mcpClientId) mcpClientId.value = currentUser.username;
+  }
 
-  async function clearOfflineDataCache() {
-    if ('caches' in window) {
+  // Auth sakid
+  if (tabLogin) tabLogin.addEventListener('click', () => showAuthOverlay('login'));
+  if (tabRegister) tabRegister.addEventListener('click', () => showAuthOverlay('register'));
+  if (btnForgotPassword) btnForgotPassword.addEventListener('click', () => showAuthOverlay('forgot'));
+  if (btnBackToLoginFromForgot) btnBackToLoginFromForgot.addEventListener('click', () => showAuthOverlay('login'));
+  if (btnBackToLoginFromReset) btnBackToLoginFromReset.addEventListener('click', () => showAuthOverlay('login'));
+
+  // Sisselogimine
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAuthErrors();
+      const username = document.getElementById('loginUsername').value.trim();
+      const password = document.getElementById('loginPassword').value.trim();
+      if (!username || !password) {
+        setAuthError('Palun täida kasutajanimi ja salasõna.');
+        return;
+      }
       try {
-        const keys = await caches.keys();
-        for (const k of keys) {
-          if (k.includes('data')) {
-            await caches.delete(k);
-          }
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setAuthError(data.error || 'Vale kasutajanimi või salasõna.');
+          return;
         }
-      } catch (e) {
-        console.warn('Viga andmete vahemälu puhastamisel:', e);
+        currentUser = data.user;
+        updateUserUI();
+        closeModal(userProfileModal);
+        document.querySelectorAll('.modal-backdrop.active').forEach(closeModal);
+        hideAuthOverlay();
+        showToast(`Tere tulemast tagasi, ${currentUser.username}!`);
+        await loadAllDashboardData();
+      } catch (err) {
+        setAuthError('Ühenduse viga serveriga.');
       }
-    }
+    });
   }
 
-  function openUserProfileModal() {
-    if (userProfileModal) {
-      updateUserUI();
-      loadKeywordFilters();
-      loadMcpConfig();
-      if (btnProfileRefresh) {
-        if (isUpdating) {
-          btnProfileRefresh.classList.add('loading');
-          btnProfileRefresh.disabled = true;
-          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskendan...';
+  // Registreerimine
+  if (registerForm) {
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAuthErrors();
+      const username = document.getElementById('regUsername').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value.trim();
+      const passwordConfirm = document.getElementById('regPasswordConfirm').value.trim();
+
+      if (!username || !password) {
+        setAuthError('Kasutajanimi ja salasõna on kohustuslikud.');
+        return;
+      }
+      if (password !== passwordConfirm) {
+        setAuthError('Salasõnad ei kattu.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, email, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setAuthError(data.error || 'Registreerimine ebaõnnestus.');
+          return;
+        }
+        currentUser = data.user;
+        updateUserUI();
+        hideAuthOverlay();
+        showToast(`Konto loodud! Tere tulemast, ${currentUser.username}!`);
+        await loadAllDashboardData();
+      } catch (err) {
+        setAuthError('Ühenduse viga serveriga.');
+      }
+    });
+  }
+
+  // Parooli taastamine taotlus
+  if (forgotPasswordForm) {
+    forgotPasswordForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAuthErrors();
+      const identifier = document.getElementById('forgotIdentifier').value.trim();
+      if (!identifier) {
+        setAuthError('Palun sisesta kasutajanimi või e-post.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier })
+        });
+        const data = await res.json();
+        if (data.reset_url) {
+          setAuthSuccess(`Testlink (serveris puudub SMTP): ${data.reset_url}`);
         } else {
-          btnProfileRefresh.classList.remove('loading');
-          btnProfileRefresh.disabled = false;
-          if (btnProfileRefreshText) btnProfileRefreshText.textContent = 'Värskenda';
+          setAuthSuccess(data.message || 'Kui konto leiti, saadeti juhised.');
         }
+      } catch (err) {
+        setAuthError('Ühenduse viga serveriga.');
       }
-      userProfileModal.classList.add('open');
-      const item = document.getElementById('topBarItemUserMenu');
-      if (item) item.classList.add('active');
-      if (btnUserMenu) btnUserMenu.classList.add('active');
-    }
+    });
   }
 
-  function closeUserProfileModal() {
-    if (userProfileModal) {
-      userProfileModal.classList.remove('open');
-      const item = document.getElementById('topBarItemUserMenu');
-      if (item) item.classList.remove('active');
-      if (btnUserMenu) btnUserMenu.classList.remove('active');
-      const secInput = document.getElementById('mcpClientSecretInput');
-      const toggleText = document.getElementById('btnToggleMcpSecretText');
-      if (secInput) secInput.type = 'password';
-      if (toggleText) toggleText.textContent = 'Kuva';
-      const mcpSection = document.getElementById('mcpConfigSection');
-      const btnToggleMcp = document.getElementById('btnToggleMcpConfig');
-      if (mcpSection) mcpSection.classList.add('collapsed');
-      if (btnToggleMcp) btnToggleMcp.setAttribute('aria-expanded', 'false');
-    }
+  // Parooli määramine uue parooliga
+  if (resetPasswordForm) {
+    resetPasswordForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAuthErrors();
+      const newPassword = document.getElementById('resetNewPassword').value.trim();
+      const confirmPassword = document.getElementById('resetNewPasswordConfirm').value.trim();
+      if (!newPassword || newPassword.length < 8) {
+        setAuthError('Salasõna peab olema vähemalt 8 tähemärki pikk.');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setAuthError('Salasõnad ei kattu.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: activeResetToken, new_password: newPassword, password: newPassword })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setAuthError(data.error || 'Parooli muutmine ebaõnnestus.');
+          return;
+        }
+        activeResetToken = null;
+        showToast('Parool edukalt muudetud! Palun logi sisse.');
+        showAuthOverlay('login');
+      } catch (err) {
+        setAuthError('Ühenduse viga serveriga.');
+      }
+    });
   }
 
-  async function loadMcpConfig() {
-    if (!currentUser) return;
+  // Väljalogimine
+  async function handleLogout() {
+    closeModal(userProfileModal);
+    document.querySelectorAll('.modal-backdrop.active').forEach(closeModal);
     try {
-      const res = await fetch('/api/user/mcp-token');
-      if (!res.ok) return;
-      const data = await res.json();
-      const srvInput = document.getElementById('mcpServerUrlInput');
-      const cidInput = document.getElementById('mcpClientIdInput');
-      const secInput = document.getElementById('mcpClientSecretInput');
-      const tokInput = document.getElementById('mcpTokenUrlInput');
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (e) { }
+    currentUser = null;
+    showToast('Oled välja logitud.');
+    showAuthOverlay('login');
+  }
+  if (btnLogout) btnLogout.addEventListener('click', handleLogout);
 
-      const origin = window.location.origin;
-      if (srvInput) srvInput.value = `${origin}/mcp`;
-      if (cidInput) cidInput.value = (currentUser && currentUser.username) || data.client_id || '';
-      if (secInput && data.client_secret) secInput.value = data.client_secret;
-      if (tokInput) tokInput.value = `${origin}/oauth/token`;
-    } catch (e) {
-      console.warn('Viga MCP andmete laadimisel:', e);
-    }
+  // Kasutajakonto profiil
+  if (btnUserMenu) btnUserMenu.addEventListener('click', () => openModal(userProfileModal));
+  if (btnCloseUserProfileModal) btnCloseUserProfileModal.addEventListener('click', () => closeModal(userProfileModal));
+
+  // E-posti muutmine
+  if (btnOpenEditEmail) {
+    btnOpenEditEmail.addEventListener('click', () => {
+      profileEmailInput.value = currentUser?.email || '';
+      profileEmailEditForm.style.display = 'flex';
+      profileEmailInput.focus();
+    });
+  }
+  if (btnCancelProfileEmail) {
+    btnCancelProfileEmail.addEventListener('click', () => {
+      profileEmailEditForm.style.display = 'none';
+    });
+  }
+  if (profileEmailEditForm) {
+    profileEmailEditForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = profileEmailInput.value.trim();
+      try {
+        const res = await fetch('/api/user/email', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'E-posti salvestamine ebaõnnestus.', 'error');
+          return;
+        }
+        if (currentUser) currentUser.email = email;
+        updateUserUI();
+        profileEmailEditForm.style.display = 'none';
+        showToast('E-posti aadress uuendatud!');
+      } catch (err) {
+        showToast('Ühenduse viga e-posti uuendamisel.', 'error');
+      }
+    });
   }
 
-  // ==========================================================================
-  // Pealkirjade märksõnafiltrite loogika (Keyword Filters)
-  // ==========================================================================
+  // Konto kustutamine
+  if (btnOpenDeleteAccountModal) {
+    btnOpenDeleteAccountModal.addEventListener('click', () => {
+      if (currentUser?.is_admin) {
+        showToast('Peakasutaja (admin) kontot ei saa kustutada!', 'error');
+        return;
+      }
+      if (deleteAccountUsername) deleteAccountUsername.textContent = currentUser?.username || '';
+      openModal(deleteAccountModal);
+    });
+  }
+  if (btnCloseDeleteAccountModal) btnCloseDeleteAccountModal.addEventListener('click', () => closeModal(deleteAccountModal));
+  if (btnCancelDeleteAccount) btnCancelDeleteAccount.addEventListener('click', () => closeModal(deleteAccountModal));
+  if (btnConfirmDeleteAccount) {
+    btnConfirmDeleteAccount.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/auth/delete-account', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Konto kustutamine ebaõnnestus.', 'error');
+          return;
+        }
+        closeModal(deleteAccountModal);
+        closeModal(userProfileModal);
+        currentUser = null;
+        showToast('Sinu konto on edukalt kustutatud.');
+        showAuthOverlay('register');
+      } catch (err) {
+        showToast('Ühenduse viga konto kustutamisel.', 'error');
+      }
+    });
+  }
 
-  async function loadKeywordFilters() {
-    if (!currentUser) return;
+  // ============================================================================
+  // Andmete laadimine (Data Fetching & Rendering)
+  // ============================================================================
+
+  async function loadAllDashboardData() {
+    await Promise.all([
+      loadDiagnostics(),
+      loadSources(),
+      loadKeywords(),
+      loadReadLater(),
+      loadMcpConfig()
+    ]);
+  }
+
+  // 1. Diagnostika
+  async function loadDiagnostics() {
     try {
-      const res = await fetch('/api/filters/keywords');
+      const res = await fetch('/api/diagnostics');
       if (!res.ok) return;
-      const data = await res.json();
-      keywordFilters = data.keywords || [];
-      renderKeywordChips();
+      diagnosticsData = await res.json();
+
+      if (metricSourcesCount) metricSourcesCount.textContent = diagnosticsData.total_sources;
+      if (metricUnreadCount) metricUnreadCount.textContent = diagnosticsData.total_unread;
+      if (metricReadLaterCount) metricReadLaterCount.textContent = diagnosticsData.total_read_later;
+      if (metricLastPolled) {
+        metricLastPolled.textContent = diagnosticsData.last_polled_at
+          ? diagnosticsData.last_polled_at.substring(0, 16).replace('T', ' ')
+          : 'Pole veel';
+      }
+      if (metricDbInfo) {
+        metricDbInfo.textContent = `Andmebaas: ${diagnosticsData.database || 'SQLite'}`;
+      }
+
+      renderRecentArticles(diagnosticsData.recent_articles || []);
     } catch (err) {
-      console.warn('Viga märksõnafiltrite laadimisel:', err);
+      console.warn('Viga diagnostika laadimisel:', err);
     }
   }
 
-  function renderKeywordChips() {
-    if (!keywordChipsWrap) return;
-    if (keywordFilterCount) {
-      keywordFilterCount.textContent = keywordFilters.length;
-    }
+  function renderRecentArticles(articles) {
+    if (!recentArticlesTableBody) return;
+    if (recentArticlesBadge) recentArticlesBadge.textContent = articles.length;
 
-    if (!keywordFilters || keywordFilters.length === 0) {
-      keywordChipsWrap.innerHTML = '<span class="keyword-empty-hint">Filtreid pole lisatud. Sisesta märksõna, et peita seda sisaldavad uudised.</span>';
+    if (!articles || articles.length === 0) {
+      recentArticlesTableBody.innerHTML = `
+        <tr><td colspan="5" class="table-loading-cell">Uudiseid pole veel sünkroonitud. Vajuta ülal nuppu "Uuenda".</td></tr>
+      `;
       return;
     }
 
-    keywordChipsWrap.innerHTML = keywordFilters.map((kw) => {
-      const safeKw = escapeHtml(kw.keyword);
+    recentArticlesTableBody.innerHTML = articles.map(art => {
+      const tags = (art.source_tags || '').split(',').filter(Boolean);
+      const tagsHtml = tags.length > 0
+        ? tags.map(t => `<span class="tag-badge">${escapeHtml(t.trim())}</span>`).join('')
+        : '<span style="color: var(--md-sys-color-outline);">-</span>';
+
+      const pubTime = art.published_at ? art.published_at.substring(0, 16).replace('T', ' ') : '-';
+      const statusPill = art.is_read
+        ? '<span class="status-pill status-pill-read">Loetud</span>'
+        : '<span class="status-pill status-pill-ok">Lugemata</span>';
+
       return `
-        <div class="keyword-chip" data-id="${kw.id}" title="${safeKw}">
-          <span class="keyword-chip-text">${safeKw}</span>
-          <button type="button" class="btn-delete-keyword keyword-chip-remove" data-id="${kw.id}" title="Kustuta märksõna &quot;${safeKw}&quot;" aria-label="Kustuta märksõna ${safeKw}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
+        <tr>
+          <td><a href="${escapeHtml(art.url)}" target="_blank" rel="noopener noreferrer" class="source-name-title">${escapeHtml(art.title)}</a></td>
+          <td>${escapeHtml(art.source_name || '-')}</td>
+          <td>${tagsHtml}</td>
+          <td style="white-space: nowrap; color: var(--md-sys-color-outline); font-size: 0.8rem;">${pubTime}</td>
+          <td style="text-align: center;">${statusPill}</td>
+        </tr>
       `;
     }).join('');
   }
 
-  async function handleAddKeyword(e) {
-    if (e) e.preventDefault();
-    if (!keywordInput) return;
-    const val = keywordInput.value.trim();
-    if (!val) {
-      keywordInput.focus();
+  // 2. Allikad
+  async function loadSources() {
+    try {
+      const res = await fetch('/api/sources');
+      if (!res.ok) return;
+      const data = await res.json();
+      sourcesData = data.sources || [];
+      renderSourcesTable();
+    } catch (err) {
+      console.warn('Viga allikate laadimisel:', err);
+    }
+  }
+
+  function renderSourcesTable() {
+    if (!sourcesTableBody) return;
+    const query = (sourcesSearchInput ? sourcesSearchInput.value : '').trim().toLowerCase();
+
+    const filtered = sourcesData.filter(s => {
+      if (!query) return true;
+      return (
+        s.name.toLowerCase().includes(query) ||
+        s.url.toLowerCase().includes(query) ||
+        (s.tags && s.tags.toLowerCase().includes(query))
+      );
+    });
+
+    if (sourcesTableBadge) sourcesTableBadge.textContent = `${filtered.length} / ${sourcesData.length}`;
+
+    if (filtered.length === 0) {
+      sourcesTableBody.innerHTML = `
+        <tr><td colspan="7" class="table-loading-cell">Ühtegi allikat ei leitud. Lisa uus allikas nupuga "Lisa allikas".</td></tr>
+      `;
       return;
     }
 
-    if (btnAddKeyword) btnAddKeyword.disabled = true;
-    try {
-      const res = await fetch('/api/filters/keywords', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keyword: val })
+    sourcesTableBody.innerHTML = filtered.map(s => {
+      const tags = (s.tags || '').split(',').filter(Boolean);
+      const tagsHtml = tags.length > 0
+        ? tags.map(t => `<span class="tag-badge">${escapeHtml(t.trim())}</span>`).join('')
+        : '<span style="color: var(--md-sys-color-outline); font-size: 0.8rem;">-</span>';
+
+      const logoImg = s.logo_url
+        ? `<img src="${escapeHtml(s.logo_url)}" alt="" class="source-logo-cell" onerror="this.style.display='none'">`
+        : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1"></circle></svg>`;
+
+      const lastPolled = s.last_polled_at
+        ? s.last_polled_at.substring(0, 16).replace('T', ' ')
+        : 'Pole uuendatud';
+
+      return `
+        <tr>
+          <td style="text-align: center;">${logoImg}</td>
+          <td>
+            <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="source-name-title">${escapeHtml(s.name)}</a>
+          </td>
+          <td><div class="source-url-text">${escapeHtml(s.url)}</div></td>
+          <td>${tagsHtml}</td>
+          <td style="text-align: center; font-weight: 600;">
+            <span style="color: ${s.unread_count > 0 ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline)'}">
+              ${s.unread_count}
+            </span>
+          </td>
+          <td style="white-space: nowrap; font-size: 0.8rem; color: var(--md-sys-color-outline);">${lastPolled}</td>
+          <td style="text-align: right; white-space: nowrap;">
+            <button type="button" class="btn btn-secondary btn-icon-sm btn-edit-source" data-id="${s.id}" title="Muuda allikat">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+            </button>
+            <button type="button" class="btn btn-danger btn-icon-sm btn-delete-source" data-id="${s.id}" data-name="${escapeHtml(s.name)}" title="Kustuta allikas">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    // Seome tegevusnupud
+    document.querySelectorAll('.btn-edit-source').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = parseInt(btn.dataset.id, 10);
+        openEditSourceModal(id);
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Märksõna lisamine ebaõnnestus');
-      }
+    });
 
-      keywordInput.value = '';
-      await loadKeywordFilters();
-      // Uuenda koheselt uudisvoogu ja külgriba allikaid/kategooriaid/loendureid
-      await Promise.all([loadCategories(), loadSources(), loadArticles()]);
-      renderSources();
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      if (btnAddKeyword) btnAddKeyword.disabled = false;
-      if (keywordInput) keywordInput.focus();
-    }
-  }
-
-  async function handleDeleteKeyword(filterId) {
-    if (!filterId) return;
-    try {
-      const res = await fetch(`/api/filters/keywords/${filterId}`, {
-        method: 'DELETE'
+    document.querySelectorAll('.btn-delete-source').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = parseInt(btn.dataset.id, 10);
+        const name = btn.dataset.name;
+        openDeleteSourceModal(id, name);
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Märksõna eemaldamine ebaõnnestus');
-      }
-
-      await loadKeywordFilters();
-      // Uuenda koheselt uudisvoogu ja külgriba allikaid/kategooriaid/loendureid
-      await Promise.all([loadCategories(), loadSources(), loadArticles()]);
-      renderSources();
-      showToast('Märksõna eemaldatud', 'info');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+    });
   }
 
-  function openDeleteAccountModal() {
-    if (deleteAccountModal && currentUser) {
-      if (deleteAccountUsername) {
-        deleteAccountUsername.textContent = currentUser.username;
-      }
-      deleteAccountModal.classList.add('open');
-    }
+  if (sourcesSearchInput) {
+    sourcesSearchInput.addEventListener('input', renderSourcesTable);
   }
 
-  function closeDeleteAccountModal() {
-    if (deleteAccountModal) {
-      deleteAccountModal.classList.remove('open');
-    }
+  // Lisa allikas
+  if (btnOpenAddSource) {
+    btnOpenAddSource.addEventListener('click', () => {
+      addSourceForm.reset();
+      openModal(addSourceModal);
+      if (sourceUrlInput) sourceUrlInput.focus();
+    });
   }
+  if (btnCloseAddSource) btnCloseAddSource.addEventListener('click', () => closeModal(addSourceModal));
+  if (btnCancelAddSource) btnCancelAddSource.addEventListener('click', () => closeModal(addSourceModal));
 
-  async function handleLogout() {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-    } catch (e) {
-      console.warn('Väljalogimise viga:', e);
-    }
-    closeUserProfileModal();
-    clearMcpFormInputs();
-    await clearOfflineDataCache();
-    currentUser = null;
-    localStorage.removeItem('lugeja_user_initial');
-    localStorage.removeItem('lugeja_username');
-    if (userAvatarInitial) userAvatarInitial.innerHTML = USER_ICON_SVG;
-    if (userProfileAvatarInitial) userProfileAvatarInitial.innerHTML = USER_LARGE_ICON_SVG;
-    articlesData = [];
-    sourcesData = [];
-    categoriesData = [];
-    currentSourceId = null;
-    currentCategoryId = null;
-    renderSources();
-    renderFeed();
-    showAuthOverlay('login');
-    showToast('Oled edukalt välja logitud.');
-  }
+  if (addSourceForm) {
+    addSourceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = (sourceUrlInput ? sourceUrlInput.value : '').trim();
+      const name = (sourceNameInput ? sourceNameInput.value : '').trim();
+      const tags = (sourceTagsInput ? sourceTagsInput.value : '').trim();
 
-  async function handleConfirmDeleteAccount() {
-    if (!currentUser) return;
-    if (btnConfirmDeleteAccount) {
-      btnConfirmDeleteAccount.disabled = true;
-      btnConfirmDeleteAccount.textContent = 'Kustutan...';
-    }
-    try {
-      const res = await fetch('/api/auth/delete-account', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || 'Konto kustutamine ebaõnnestus!', 'error');
-        if (btnConfirmDeleteAccount) {
-          btnConfirmDeleteAccount.disabled = false;
-          btnConfirmDeleteAccount.textContent = 'Kustuta minu konto';
-        }
-        return;
-      }
-      closeDeleteAccountModal();
-      closeUserProfileModal();
-      await clearOfflineDataCache();
-      currentUser = null;
-      localStorage.removeItem('lugeja_user_initial');
-      if (userAvatarInitial) userAvatarInitial.innerHTML = USER_ICON_SVG;
-      if (userProfileAvatarInitial) userProfileAvatarInitial.innerHTML = USER_LARGE_ICON_SVG;
-      articlesData = [];
-      sourcesData = [];
-      categoriesData = [];
-      currentSourceId = null;
-      currentCategoryId = null;
-      renderSources();
-      renderFeed();
-      if (data && data.has_users !== undefined) {
-        systemHasUsers = Boolean(data.has_users);
-      }
-      updateAdminHintVisibility();
-      showAuthOverlay(systemHasUsers ? 'login' : 'register');
-      showToast('Sinu konto ja kõik seotud andmed on edukalt kustutatud.');
-    } catch (err) {
-      console.error('Konto kustutamise viga:', err);
-      showToast('Ühenduse viga konto kustutamisel.', 'error');
-    } finally {
-      if (btnConfirmDeleteAccount) {
-        btnConfirmDeleteAccount.disabled = false;
-        btnConfirmDeleteAccount.textContent = 'Kustuta minu konto';
-      }
-    }
-  }
-
-  async function handleLogin(e) {
-    e.preventDefault();
-    clearAllAuthErrors();
-
-    const username = (loginUsernameInput ? loginUsernameInput.value : '').trim();
-    const password = (loginPasswordInput ? loginPasswordInput.value : '').trim();
-
-    let hasError = false;
-    if (!username) {
-      setFieldError(loginUsernameInput, 'loginUsernameError', 'Palun sisesta kasutajanimi');
-      hasError = true;
-    }
-    if (!password) {
-      setFieldError(loginPasswordInput, 'loginPasswordError', 'Palun sisesta salasõna');
-      hasError = true;
-    }
-
-    if (hasError) {
-      if (!username && loginUsernameInput) loginUsernameInput.focus();
-      else if (!password && loginPasswordInput) loginPasswordInput.focus();
-      return;
-    }
-
-    const btnSubmit = document.getElementById('btnSubmitLogin');
-    if (btnSubmit) btnSubmit.disabled = true;
-
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setAuthError(data.error || 'Vale kasutajanimi või salasõna!');
-        if (loginUsernameInput) loginUsernameInput.classList.add('is-invalid');
-        if (loginPasswordInput) loginPasswordInput.classList.add('is-invalid');
-        if (btnSubmit) btnSubmit.disabled = false;
+      if (!url) {
+        showToast('Allika veebiaadress on kohustuslik!', 'error');
         return;
       }
 
-      currentUser = data.user;
-      updateUserUI();
-      hideAuthOverlay();
-      if (loginForm) loginForm.reset();
-      clearAllAuthErrors();
-      await clearOfflineDataCache();
-      showToast(`Tere tulemast tagasi, ${currentUser.username}!`);
-      // Laeme kasutaja andmed paralleelselt
-      await Promise.all([
-        loadCategories(),
-        loadSources(),
-        loadArticles()
-      ]);
-      renderSources();
-    } catch (err) {
-      console.error('Sisselogimise viga:', err);
-      setAuthError('Ühenduse viga serveriga. Palun proovi uuesti!');
-    } finally {
-      if (btnSubmit) btnSubmit.disabled = false;
-    }
-  }
-
-  async function handleRegister(e) {
-    e.preventDefault();
-    clearAllAuthErrors();
-
-    const username = (regUsernameInput ? regUsernameInput.value : '').trim();
-    const email = (regEmailInput ? regEmailInput.value : '').trim();
-    const password = (regPasswordInput ? regPasswordInput.value : '').trim();
-    const passwordConfirm = (regPasswordConfirmInput ? regPasswordConfirmInput.value : '').trim();
-
-    let hasError = false;
-    let firstInvalid = null;
-
-    if (!username) {
-      setFieldError(regUsernameInput, 'regUsernameError', 'Palun vali kasutajanimi');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = regUsernameInput;
-    } else if (username.length < 3 || username.length > 50) {
-      setFieldError(regUsernameInput, 'regUsernameError', 'Kasutajanimi peab olema 3 kuni 50 tähemärki pikk');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = regUsernameInput;
-    } else if (!/^[a-zA-Z0-9_\-\.]+$/.test(username)) {
-      setFieldError(regUsernameInput, 'regUsernameError', 'Kasutajanimi tohib sisaldada ainult tähti, numbreid, alakriipsu, sidekriipsu ja punkti');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = regUsernameInput;
-    }
-
-    if (!password) {
-      setFieldError(regPasswordInput, 'regPasswordError', 'Palun vali salasõna');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = regPasswordInput;
-    } else if (password.length < 8) {
-      setFieldError(regPasswordInput, 'regPasswordError', 'Salasõna peab olema vähemalt 8 tähemärki pikk');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = regPasswordInput;
-    }
-
-    if (!passwordConfirm) {
-      setFieldError(regPasswordConfirmInput, 'regPasswordConfirmError', 'Palun korda salasõna');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = regPasswordConfirmInput;
-    } else if (password && password !== passwordConfirm) {
-      setFieldError(regPasswordConfirmInput, 'regPasswordConfirmError', 'Salasõnad ei kattu');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = regPasswordConfirmInput;
-    }
-
-    if (hasError) {
-      if (firstInvalid) firstInvalid.focus();
-      return;
-    }
-
-    const btnSubmit = document.getElementById('btnSubmitRegister');
-    if (btnSubmit) btnSubmit.disabled = true;
-
-    try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, email })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setAuthError(data.error || 'Registreerimine ebaõnnestus!');
-        if (data.error && data.error.toLowerCase().includes('kasutajanimi')) {
-          setFieldError(regUsernameInput, 'regUsernameError', data.error);
-        } else if (data.error && data.error.toLowerCase().includes('e-post')) {
-          setFieldError(regEmailInput, 'regEmailError', data.error);
-        }
-        if (btnSubmit) btnSubmit.disabled = false;
-        return;
-      }
-
-      currentUser = data.user;
-      systemHasUsers = true;
-      updateAdminHintVisibility();
-      updateUserUI();
-      hideAuthOverlay();
-      if (registerForm) registerForm.reset();
-      clearAllAuthErrors();
-      await clearOfflineDataCache();
-      showToast(`Konto loodud! Tere tulemast, ${currentUser.username}!`);
-      // Laeme kasutaja andmed paralleelselt
-      await Promise.all([
-        loadCategories(),
-        loadSources(),
-        loadArticles()
-      ]);
-      renderSources();
-    } catch (err) {
-      console.error('Registreerimise viga:', err);
-      setAuthError('Ühenduse viga serveriga. Palun proovi uuesti!');
-    } finally {
-      if (btnSubmit) btnSubmit.disabled = false;
-    }
-  }
-
-  async function handleForgot(e) {
-    e.preventDefault();
-    clearAllAuthErrors();
-    const identifier = (forgotIdentifierInput ? forgotIdentifierInput.value : '').trim();
-    if (!identifier) {
-      setFieldError(forgotIdentifierInput, 'forgotIdentifierError', 'Palun sisesta kasutajanimi või e-post');
-      if (forgotIdentifierInput) forgotIdentifierInput.focus();
-      return;
-    }
-
-    if (btnSubmitForgot) btnSubmitForgot.disabled = true;
-    try {
-      const res = await fetch('/api/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setAuthError(data.error || 'Taastamispäringu saatmine ebaõnnestus!');
-        return;
-      }
-      setAuthSuccess(data.message || 'Kui sisestatud kasutajanimi või e-post eksisteerib, saadeti taastamislink.');
-      if (forgotIdentifierInput) forgotIdentifierInput.value = '';
-    } catch (err) {
-      console.error('Parooli taastamise viga:', err);
-      setAuthError('Ühenduse viga serveriga. Palun proovi uuesti!');
-    } finally {
-      if (btnSubmitForgot) btnSubmitForgot.disabled = false;
-    }
-  }
-
-  async function handleReset(e) {
-    e.preventDefault();
-    clearAllAuthErrors();
-    const newPassword = (resetNewPasswordInput ? resetNewPasswordInput.value : '').trim();
-    const newPasswordConfirm = (resetNewPasswordConfirmInput ? resetNewPasswordConfirmInput.value : '').trim();
-
-    let hasError = false;
-    let firstInvalid = null;
-
-    if (!newPassword) {
-      setFieldError(resetNewPasswordInput, 'resetNewPasswordError', 'Palun vali uus salasõna');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = resetNewPasswordInput;
-    } else if (newPassword.length < 8) {
-      setFieldError(resetNewPasswordInput, 'resetNewPasswordError', 'Salasõna peab olema vähemalt 8 tähemärki pikk');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = resetNewPasswordInput;
-    }
-
-    if (!newPasswordConfirm) {
-      setFieldError(resetNewPasswordConfirmInput, 'resetNewPasswordConfirmError', 'Palun korda salasõna');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = resetNewPasswordConfirmInput;
-    } else if (newPassword && newPassword !== newPasswordConfirm) {
-      setFieldError(resetNewPasswordConfirmInput, 'resetNewPasswordConfirmError', 'Salasõnad ei kattu');
-      hasError = true;
-      if (!firstInvalid) firstInvalid = resetNewPasswordConfirmInput;
-    }
-
-    if (hasError) {
-      if (firstInvalid) firstInvalid.focus();
-      return;
-    }
-
-    if (!activeResetToken) {
-      setAuthError('Taastamiskood puudub või on kehtetu! Ava link oma e-kirjast uuesti.');
-      return;
-    }
-
-    if (btnSubmitReset) btnSubmitReset.disabled = true;
-    try {
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: activeResetToken, new_password: newPassword })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setAuthError(data.error || 'Parooli uuendamine ebaõnnestus!');
-        return;
-      }
-      showToast('Parool edukalt muudetud! Saad nüüd sisse logida.', 'success');
-      activeResetToken = '';
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, document.title, '/');
-      }
-      switchAuthTab('login');
-      setAuthSuccess('Parool on edukalt muudetud! Sisesta oma uus parool.');
-      if (resetPasswordForm) resetPasswordForm.reset();
-    } catch (err) {
-      console.error('Parooli uuendamise viga:', err);
-      setAuthError('Ühenduse viga serveriga. Palun proovi uuesti!');
-    } finally {
-      if (btnSubmitReset) btnSubmitReset.disabled = false;
-    }
-  }
-
-  // ==========================================================================
-  // Automaatne andmebaasi sünkroonimine 5 minuti (300 000 ms) järel
-  // (Serveri taustalõim uuendab baasi; brauser kontrollib ja sünkroonib loendurid ning voo)
-  // ==========================================================================
-  setInterval(() => {
-    if (document.hidden || !currentUser) return;
-    if (window.scrollY > 80 && articlesData && articlesData.length > 0) {
-      // Kasutaja loeb praegu uudiseid: uuendame vasaku menüü loendurid ilma voogu liigutamata
-      loadSources();
-      return;
-    }
-    syncFeedFromDb({ showFeedback: false });
-  }, 5 * 60 * 1000);
-
-  // ==========================================================================
-  // Progressive Web App (PWA) ja Service Worker
-  // ==========================================================================
-  const btnInstallPwa = document.getElementById('btnInstallPwa');
-  const topBarItemInstallPwa = document.getElementById('topBarItemInstallPwa');
-  let deferredInstallPrompt = null;
-
-  function isAppInstalled() {
-    return window.matchMedia('(display-mode: standalone)').matches ||
-           window.matchMedia('(display-mode: fullscreen)').matches ||
-           window.matchMedia('(display-mode: minimal-ui)').matches ||
-           window.navigator.standalone === true ||
-           document.referrer.includes('android-app://') ||
-           localStorage.getItem('pwa_installed') === '1';
-  }
-
-  function updateInstallButtonVisibility() {
-    if (!btnInstallPwa) return;
-    if (isAppInstalled() || !deferredInstallPrompt) {
-      btnInstallPwa.classList.remove('can-install');
-      btnInstallPwa.style.display = 'none';
-      if (topBarItemInstallPwa) {
-        topBarItemInstallPwa.classList.remove('can-install');
-        topBarItemInstallPwa.style.display = 'none';
-      }
-    } else {
-      btnInstallPwa.classList.add('can-install');
-      btnInstallPwa.style.display = 'inline-flex';
-      if (topBarItemInstallPwa) {
-        topBarItemInstallPwa.classList.add('can-install');
-        topBarItemInstallPwa.style.display = '';
-      }
-    }
-  }
-
-  // Algseisund: peidame nupu koheselt
-  updateInstallButtonVisibility();
-
-  // Kontrollime ka brauseri ametlikku getInstalledRelatedApps API-t, kui see on toetatud
-  if ('getInstalledRelatedApps' in navigator) {
-    navigator.getInstalledRelatedApps().then((relatedApps) => {
-      if (relatedApps && relatedApps.length > 0) {
-        localStorage.setItem('pwa_installed', '1');
-        deferredInstallPrompt = null;
-        updateInstallButtonVisibility();
-      }
-    }).catch(() => {});
-  }
-
-  // Jälgime kuvarežiimi muutust (nt kui kasutaja paigaldab ja avab eraldi aknas)
-  try {
-    const standaloneMedia = window.matchMedia('(display-mode: standalone)');
-    if (standaloneMedia && standaloneMedia.addEventListener) {
-      standaloneMedia.addEventListener('change', (e) => {
-        if (e.matches) {
-          localStorage.setItem('pwa_installed', '1');
-          deferredInstallPrompt = null;
-        }
-        updateInstallButtonVisibility();
-      });
-    }
-  } catch (err) {}
-
-  // 1. Service Workeri registreerimine
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js')
-        .then((reg) => {
-          console.log('[PWA] Service Worker edukalt registreeritud skoopiga:', reg.scope);
-        })
-        .catch((err) => {
-          console.warn('[PWA] Service Workeri registreerimine ebaõnnestus:', err);
+      try {
+        const res = await fetch('/api/sources', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, name, tags })
         });
-    });
-  }
-
-  // 2. Paigaldamise nupu haldus (beforeinstallprompt)
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    // Kui brauser tekitab enne-paigaldamist sündmuse, pole äpp selles brauseris aktiivselt paigaldatud
-    if (!window.matchMedia('(display-mode: standalone)').matches && !window.navigator.standalone) {
-      localStorage.removeItem('pwa_installed');
-    }
-    updateInstallButtonVisibility();
-  });
-
-  if (btnInstallPwa) {
-    btnInstallPwa.addEventListener('click', async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      const choiceResult = await deferredInstallPrompt.userChoice;
-      if (choiceResult && choiceResult.outcome === 'accepted') {
-        localStorage.setItem('pwa_installed', '1');
-        deferredInstallPrompt = null;
-        updateInstallButtonVisibility();
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Allika lisamine ebaõnnestus.', 'error');
+          return;
+        }
+        closeModal(addSourceModal);
+        showToast(`Allikas '${data.source.name}' edukalt lisatud!`);
+        await Promise.all([loadSources(), loadDiagnostics()]);
+      } catch (err) {
+        showToast('Ühenduse viga allika lisamisel.', 'error');
       }
     });
   }
 
-  window.addEventListener('appinstalled', () => {
-    localStorage.setItem('pwa_installed', '1');
-    deferredInstallPrompt = null;
-    updateInstallButtonVisibility();
-  });
-
-  // 3. Võrgu oleku jälgimine (Online / Offline teavitused)
-  let wasOffline = false;
-  window.addEventListener('online', () => {
-    if (wasOffline) {
-      showToast('Võrguühendus taastatud!', 'success');
-      wasOffline = false;
-    }
-    // Ära kutsu siin handleRefresh(), sest mobiilis tekitab see äppide vahetamisel
-    // pooleli oleva uudisvoo ootamatu tühjendamise ja kerimishüppeid!
-  });
-
-  window.addEventListener('offline', () => {
-    wasOffline = true;
-    showToast('Oled võrguühenduseta. Kuvatakse salvestatud uudiseid.', 'error');
-  });
-
-  // Algne käivitus (kontrolli esmalt autentimist)
-  async function initApp() {
-    updateActiveNav();
-    const isAuthed = await checkAuth();
-    if (!isAuthed) return;
-
-    loadCollapsedCategories();
-    // Laeme kategooriad, allikad ja artiklid paralleelselt
-    await Promise.all([
-      loadCategories(),
-      loadSources(),
-      loadArticles()
-    ]);
-    renderSources();
+  // Muuda allikat
+  function openEditSourceModal(id) {
+    const s = sourcesData.find(x => x.id === id);
+    if (!s) return;
+    if (editSourceId) editSourceId.value = s.id;
+    if (editSourceName) editSourceName.value = s.name;
+    if (editSourceUrl) editSourceUrl.value = s.url;
+    if (editSourceTags) editSourceTags.value = s.tags || '';
+    openModal(editSourceModal);
   }
-  initApp();
+  if (btnCloseEditSource) btnCloseEditSource.addEventListener('click', () => closeModal(editSourceModal));
+  if (btnCancelEditSource) btnCancelEditSource.addEventListener('click', () => closeModal(editSourceModal));
+
+  if (editSourceForm) {
+    editSourceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = editSourceId.value;
+      const name = editSourceName.value.trim();
+      const url = editSourceUrl.value.trim();
+      const tags = editSourceTags.value.trim();
+
+      if (!name || !url) {
+        showToast('Nimi ja URL on kohustuslikud!', 'error');
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/sources/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, url, tags })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Allika muutmine ebaõnnestus.', 'error');
+          return;
+        }
+        closeModal(editSourceModal);
+        showToast('Allika andmed edukalt salvestatud!');
+        await Promise.all([loadSources(), loadDiagnostics()]);
+      } catch (err) {
+        showToast('Ühenduse viga allika salvestamisel.', 'error');
+      }
+    });
+  }
+
+  // Kustuta allikas
+  function openDeleteSourceModal(id, name) {
+    pendingDeleteSourceId = id;
+    if (deleteSourceName) deleteSourceName.textContent = name;
+    openModal(deleteSourceModal);
+  }
+  if (btnCloseDeleteModal) btnCloseDeleteModal.addEventListener('click', () => closeModal(deleteSourceModal));
+  if (btnCancelDeleteSource) btnCancelDeleteSource.addEventListener('click', () => closeModal(deleteSourceModal));
+
+  if (btnConfirmDeleteSource) {
+    btnConfirmDeleteSource.addEventListener('click', async () => {
+      if (!pendingDeleteSourceId) return;
+      try {
+        const res = await fetch(`/api/sources/${pendingDeleteSourceId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Allika kustutamine ebaõnnestus.', 'error');
+          return;
+        }
+        closeModal(deleteSourceModal);
+        showToast('Allikas ja selle uudised edukalt kustutatud!');
+        await Promise.all([loadSources(), loadDiagnostics()]);
+      } catch (err) {
+        showToast('Ühenduse viga allika kustutamisel.', 'error');
+      }
+    });
+  }
+
+  // OPML eksport ja import
+  if (btnExportOpml) {
+    btnExportOpml.addEventListener('click', () => {
+      window.location.href = '/api/export/opml';
+    });
+  }
+
+  if (btnImportOpml && opmlFileInput) {
+    btnImportOpml.addEventListener('click', () => {
+      opmlFileInput.value = '';
+      opmlFileInput.click();
+    });
+
+    opmlFileInput.addEventListener('change', async () => {
+      if (!opmlFileInput.files || opmlFileInput.files.length === 0) return;
+      const file = opmlFileInput.files[0];
+      const formData = new FormData();
+      formData.append('file', file);
+
+      showToast('Impordin allikaid OPML failist...');
+      try {
+        const res = await fetch('/api/import/opml', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'OPML import ebaõnnestus.', 'error');
+          return;
+        }
+        showToast(data.message || 'OPML edukalt imporditud!');
+        await Promise.all([loadSources(), loadDiagnostics()]);
+      } catch (err) {
+        showToast('Ühenduse viga OPML impordil.', 'error');
+      }
+    });
+  }
+
+  // 3. Märksõnade Must Nimekiri
+  async function loadKeywords() {
+    try {
+      const res = await fetch('/api/filters/keywords');
+      if (!res.ok) return;
+      const data = await res.json();
+      keywordsData = data.keywords || [];
+      renderKeywords();
+    } catch (err) {
+      console.warn('Viga märksõnade laadimisel:', err);
+    }
+  }
+
+  function renderKeywords() {
+    if (keywordsCountBadge) keywordsCountBadge.textContent = keywordsData.length;
+    if (!keywordChipsContainer) return;
+
+    if (keywordsData.length === 0) {
+      keywordChipsContainer.innerHTML = '<span style="color: var(--md-sys-color-outline); font-style: italic;">Must nimekiri on tühi.</span>';
+      return;
+    }
+
+    keywordChipsContainer.innerHTML = keywordsData.map(kw => `
+      <span class="keyword-chip">
+        <span>${escapeHtml(kw.keyword)}</span>
+        <button type="button" class="keyword-chip-remove" data-id="${kw.id}" title="Eemalda filter" aria-label="Eemalda filter">
+          &times;
+        </button>
+      </span>
+    `).join('');
+
+    document.querySelectorAll('.keyword-chip-remove').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        try {
+          const res = await fetch(`/api/filters/keywords/${id}`, { method: 'DELETE' });
+          if (res.ok) {
+            showToast('Märksõna eemaldatud.');
+            await Promise.all([loadKeywords(), loadDiagnostics()]);
+          }
+        } catch (e) {
+          showToast('Viga märksõna eemaldamisel.', 'error');
+        }
+      });
+    });
+  }
+
+  if (keywordInlineForm) {
+    keywordInlineForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const kw = (keywordInput ? keywordInput.value : '').trim();
+      if (!kw) return;
+      try {
+        const res = await fetch('/api/filters/keywords', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ keyword: kw })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Viga märksõna lisamisel.', 'error');
+          return;
+        }
+        keywordInput.value = '';
+        showToast(`Märksõna "${kw}" lisatud!`);
+        await Promise.all([loadKeywords(), loadDiagnostics()]);
+      } catch (err) {
+        showToast('Ühenduse viga märksõna lisamisel.', 'error');
+      }
+    });
+  }
+
+  // Märksõnade eksport
+  if (btnExportKeywords) {
+    btnExportKeywords.addEventListener('click', () => {
+      window.location.href = '/api/filters/keywords/export';
+    });
+  }
+
+  // Märksõnade import
+  if (btnOpenImportKeywords) {
+    btnOpenImportKeywords.addEventListener('click', () => {
+      if (keywordsFileInput) keywordsFileInput.value = '';
+      if (keywordsPasteText) keywordsPasteText.value = '';
+      openModal(importKeywordsModal);
+    });
+  }
+  if (btnCloseImportKeywords) btnCloseImportKeywords.addEventListener('click', () => closeModal(importKeywordsModal));
+  if (btnCancelImportKeywords) btnCancelImportKeywords.addEventListener('click', () => closeModal(importKeywordsModal));
+
+  if (btnSubmitImportKeywords) {
+    btnSubmitImportKeywords.addEventListener('click', async () => {
+      const file = keywordsFileInput?.files?.[0];
+      const text = keywordsPasteText ? keywordsPasteText.value.trim() : '';
+
+      if (!file && !text) {
+        showToast('Vali fail või kleebi märksõnad tekstiaknasse!', 'error');
+        return;
+      }
+
+      let res;
+      try {
+        if (file) {
+          const fd = new FormData();
+          fd.append('file', file);
+          res = await fetch('/api/filters/keywords/import', { method: 'POST', body: fd });
+        } else {
+          res = await fetch('/api/filters/keywords/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text })
+          });
+        }
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Import ebaõnnestus.', 'error');
+          return;
+        }
+        closeModal(importKeywordsModal);
+        showToast(data.message || `Imporditi ${data.added_count} uut märksõna!`);
+        await Promise.all([loadKeywords(), loadDiagnostics()]);
+      } catch (err) {
+        showToast('Ühenduse viga märksõnade impordil.', 'error');
+      }
+    });
+  }
+
+  // 4. Loe Hiljem Nimekiri
+  async function loadReadLater() {
+    try {
+      const res = await fetch('/api/articles/read-later');
+      if (!res.ok) return;
+      const data = await res.json();
+      readLaterData = data.articles || [];
+      renderReadLater();
+    } catch (err) {
+      console.warn('Viga Loe hiljem laadimisel:', err);
+    }
+  }
+
+  function renderReadLater() {
+    if (readLaterCountBadge) readLaterCountBadge.textContent = readLaterData.length;
+    if (!readLaterTableBody) return;
+
+    if (readLaterData.length === 0) {
+      readLaterTableBody.innerHTML = `
+        <tr><td colspan="4" class="table-loading-cell">'Loe hiljem' nimekiri on tühi.</td></tr>
+      `;
+      return;
+    }
+
+    readLaterTableBody.innerHTML = readLaterData.map(art => {
+      const pubTime = art.published_at ? art.published_at.substring(0, 16).replace('T', ' ') : '-';
+      return `
+        <tr>
+          <td>
+            <a href="${escapeHtml(art.url)}" target="_blank" rel="noopener noreferrer" class="source-name-title">
+              ${escapeHtml(art.title)}
+            </a>
+          </td>
+          <td>${escapeHtml(art.source_name || '-')}</td>
+          <td style="white-space: nowrap; font-size: 0.8rem; color: var(--md-sys-color-outline);">${pubTime}</td>
+          <td style="text-align: right;">
+            <button type="button" class="btn btn-danger btn-icon-sm btn-remove-read-later" data-id="${art.id}" title="Eemalda ja kustuta andmebaasist">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    document.querySelectorAll('.btn-remove-read-later').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        try {
+          const res = await fetch(`/api/articles/${id}/read-later`, { method: 'DELETE' });
+          if (res.ok) {
+            showToast('Artikkel eemaldatud Loe hiljem nimekirjast.');
+            await Promise.all([loadReadLater(), loadDiagnostics()]);
+          }
+        } catch (e) {
+          showToast('Viga artikli eemaldamisel.', 'error');
+        }
+      });
+    });
+  }
+
+  // 5. MCP Seadistus & Kopeerimine
+  async function loadMcpConfig() {
+    const origin = window.location.origin;
+    if (mcpServerUrl) mcpServerUrl.value = `${origin}/mcp`;
+    if (mcpTokenUrl) mcpTokenUrl.value = `${origin}/oauth/token`;
+
+    try {
+      const res = await fetch('/api/user/mcp-token');
+      if (res.ok) {
+        const data = await res.json();
+        mcpToken = data.token || '';
+        if (mcpApiKey) mcpApiKey.value = mcpToken;
+        updateClaudeSnippet(mcpToken);
+      }
+    } catch (e) {
+      console.warn('Viga MCP tokeni hankimisel:', e);
+    }
+  }
+
+  function updateClaudeSnippet(token) {
+    if (!claudeSnippet) return;
+    const origin = window.location.origin;
+    const jsonConfig = {
+      mcpServers: {
+        lugeja: {
+          url: `${origin}/mcp`,
+          headers: {
+            Authorization: `Bearer ${token || "SINU_MCP_TOKEN"}`
+          }
+        }
+      }
+    };
+    claudeSnippet.textContent = JSON.stringify(jsonConfig, null, 2);
+  }
+
+  // Kopeerimisnupud
+  document.querySelectorAll('.btn-copy').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.target;
+      const targetEl = document.getElementById(targetId);
+      if (!targetEl) return;
+      navigator.clipboard.writeText(targetEl.value).then(() => {
+        const origText = btn.textContent;
+        btn.textContent = 'Kopeeritud!';
+        setTimeout(() => btn.textContent = origText, 1800);
+      });
+    });
+  });
+
+  if (btnCopyClaudeSnippet && claudeSnippet) {
+    btnCopyClaudeSnippet.addEventListener('click', () => {
+      navigator.clipboard.writeText(claudeSnippet.textContent).then(() => {
+        btnCopyClaudeSnippet.textContent = 'Kopeeritud!';
+        setTimeout(() => btnCopyClaudeSnippet.textContent = 'Kopeeri JSON', 1800);
+      });
+    });
+  }
+
+  // Kuva/peida API token
+  if (btnToggleApiKey && mcpApiKey) {
+    btnToggleApiKey.addEventListener('click', () => {
+      if (mcpApiKey.type === 'password') {
+        mcpApiKey.type = 'text';
+        btnToggleApiKey.textContent = 'Peida';
+      } else {
+        mcpApiKey.type = 'password';
+        btnToggleApiKey.textContent = 'Kuva';
+      }
+    });
+  }
+
+  // Genereeri uus token
+  if (btnRegenerateToken) {
+    btnRegenerateToken.addEventListener('click', async () => {
+      if (!confirm('Kas soovid kindlasti genereerida uue võtme? Vana võtmega ühendused katkestatakse.')) return;
+      try {
+        const res = await fetch('/api/user/mcp-token', { method: 'POST' });
+        const data = await res.json();
+        if (data.token) {
+          mcpToken = data.token;
+          if (mcpApiKey) mcpApiKey.value = mcpToken;
+          updateClaudeSnippet(mcpToken);
+          showToast('Uus MCP ligipääsuvõti genereeritud!');
+        }
+      } catch (err) {
+        showToast('Võtme genereerimine ebaõnnestus.', 'error');
+      }
+    });
+  }
+
+  // MCP Ping test
+  if (btnPingMcp) {
+    btnPingMcp.addEventListener('click', async () => {
+      if (!mcpToken) {
+        showToast('MCP token puudub. Palun logi esmalt sisse.', 'error');
+        return;
+      }
+      btnPingMcp.disabled = true;
+      if (btnPingMcpText) btnPingMcpText.textContent = 'Pärin /mcp otspunkti...';
+      const startTime = performance.now();
+
+      try {
+        const res = await fetch('/mcp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${mcpToken}`
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'ping'
+          })
+        });
+
+        const elapsed = Math.round(performance.now() - startTime);
+        const data = await res.json();
+
+        if (res.ok && data.result) {
+          showToast(`MCP Server vastas edukalt! Reaktsiooniaeg: ${elapsed} ms.`);
+        } else {
+          showToast(`MCP Server vastas veaga: ${data.error?.message || res.statusText}`, 'error');
+        }
+      } catch (err) {
+        showToast('MCP serveriga ühenduse loomine ebaõnnestus.', 'error');
+      } finally {
+        btnPingMcp.disabled = false;
+        if (btnPingMcpText) btnPingMcpText.textContent = 'Kontrolli MCP ühendust (Ping)';
+      }
+    });
+  }
+
+  // 6. Uudisvoogude sünkroonimine (Käsitsi refresh)
+  async function triggerRefresh() {
+    if (isRefreshing) return;
+    isRefreshing = true;
+    if (refreshIcon) refreshIcon.classList.add('spin-animation');
+    showToast('Sünkroonin uudisvooge...');
+
+    try {
+      const res = await fetch('/api/refresh', { method: 'POST' });
+      const data = await res.json();
+      if (data && data.success) {
+        showToast(data.message || 'Uudised edukalt sünkroonitud!');
+      }
+      await loadAllDashboardData();
+    } catch (err) {
+      showToast('Uudiste sünkroonimisel tekkis viga.', 'error');
+    } finally {
+      isRefreshing = false;
+      if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+    }
+  }
+
+  if (btnRefresh) {
+    btnRefresh.addEventListener('click', triggerRefresh);
+  }
+
+  // Automaatne taustauuenduse kontroll iga 45 sekundi tagant
+  setInterval(async () => {
+    if (!currentUser) return;
+    try {
+      const res = await fetch('/api/refresh/status');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.is_refreshing) {
+          if (refreshIcon) refreshIcon.classList.add('spin-animation');
+        } else {
+          if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+        }
+      }
+    } catch (e) { }
+  }, 45000);
+
+  // Initsialiseerimine
+  checkAuth().then(authed => {
+    if (authed) {
+      loadAllDashboardData();
+    }
+  });
 });

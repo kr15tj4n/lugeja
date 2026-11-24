@@ -1,19 +1,19 @@
 # Lugeja
 
-Kiire, kaasaegne ja minimalistlik tumeda teemaga veebirakendus ning Progressive Web App (PWA) RSS-voogude ja veebiuudiste lugemiseks mitmele kasutajale.
+Kiire, minimalistlik ja kaasaegne MCP-keskne uudisteteenus (*headless news feed engine*) koos Material Design 3 haldusliidesega (*Control Plane*) RSS/Atom voogude ja veebiuudiste kogumiseks, filtreerimiseks ning AI agentidele vahendamiseks.
 
 ---
 
 ## Põhiomadused
 
-- **Universaalne uudiste tugi**: Standardne RSS/Atom voogude tugi ja automaatne veebikraapimine lehtedelt, millel voog puudub.
-- **Material You (M3) tume teema**: Kiire ja sujuv smaragdroheline M3 tonaalne kujundus töölauale ja mobiilile.
-- **PWA ja võrguühenduseta režiim**: Paigaldatav iseseisva rakendusena töölauale ja mobiili avaekraanile koos võrguühenduseta vahemäluga.
-- **Mitme kasutaja tugi**: Turvaline sessioonihaldus, parooli taastamine ja administraatori roll.
-- **Pealkirjade filter**: Soovimatute teemade ja märksõnade automaatne peitmine uudisvoost.
-- **"Loe kohe", "Loe hiljem" ja allikad**: Kiire ligipääs lugemata ja salvestatud lugudele koos loenduritega, teemapõhised kategooriad ja allikapõhine haldus.
-- **OPML 2.0 import ja eksport**: Lihtne tellimuste varundamine ja üleviimine teistest uudiselugejatest.
-- **AI ja MCP tugi**: Sisseehitatud pilvepõhine Model Context Protocol (Streamable HTTP) server koos OAuth 2.1 toega tehisintellekti agentidele (Google Gemini, Claude, Cursor, Antigravity) uudiste lugemiseks, analüüsiks ja "Loe hiljem" nimekirja halduseks.
+- **MCP-keskne uudistemootor**: Standardne Streamable HTTP Model Context Protocol (MCP) JSON-RPC 2.0 server (15 tööriista, ressursid, promptid ja OAuth 2.1 tugi).
+- **Agentide isehaldav võimekus**: AI agendid (Gemini, Claude, Cursor, Antigravity) saavad uudiste lugemise ja analüüsi kõrval ise hallata allikaid ja märksõnafiltreid.
+- **Material Design 3 Control Plane**: Tume ja sujuv smaragdroheline halduslaud allikate, siltide, "Loe hiljem" nimekirja, MCP võtmete ja diagnostika jälgimiseks.
+- **Dünaamilised sildid (tags)**: Paindlik mitme sildiga allikate rühmitamine ja filtreerimine jäikade kategooriate asemel.
+- **Kahetasandiline märksõnafilter**: Ebasoovitavate uudiste peitmine Unicode-toega reeglitega koos musta nimekirja impordi ja ekspordiga (.txt / .json).
+- **Universaalne uudiste tugi**: Standardne RSS/Atom parsimine ja automaatne veebikraapimine lehtedelt, millel voog puudub.
+- **OPML 2.0 import ja eksport**: Tellimuste ja siltide sujuv varundamine ning üleviimine teistest uudiselugejatest.
+- **Mitme kasutaja ja hübriidandmebaas**: Lokaalne SQLite (WAL) ja pilvepõhine Turso (libSQL HTTP Pipeline v2) ühenduste basseiniga.
 
 ---
 
@@ -37,6 +37,6 @@ Ava veebilehitsejas [http://localhost:5000](http://localhost:5000). Esimene regi
 
 ## Tehniline dokumentatsioon ja arhitektuur
 
-Põhjalik arhitektuuri spetsifikatsioon, andmebaasi skeem, REST API otspunktid, pilvepaigalduse juhend (Render, Railway, Turso) ning juhised tehisintellekti agentidele asuvad failis:
+Põhjalik arhitektuuri spetsifikatsioon, andmebaasi skeem, REST API otspunktid, MCP tööriistade nimekiri, pilvepaigalduse juhend (Render, Railway, Turso) ning juhised tehisintellekti agentidele asuvad failis:
 
 👉 **[AGENTS.md](AGENTS.md)**
