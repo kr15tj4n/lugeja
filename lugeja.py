@@ -642,6 +642,12 @@ def init_db():
     except Exception:
         pass
 
+    # Kustuta category_id veerg sources tabelist, et vältida foreign key vigu
+    try:
+        cursor.execute("ALTER TABLE sources DROP COLUMN category_id")
+    except Exception:
+        pass
+
     # Kustuta vanad kategooriate indeksid ja tabel
     try:
         cursor.execute("DROP INDEX IF EXISTS idx_categories_user")
@@ -2249,6 +2255,9 @@ def add_source(current_user):
     if not url:
         return jsonify({'error': 'URL on kohustuslik!'}), 400
 
+    if not url.startswith(('http://', 'https://')):
+        url = 'https://' + url
+
     if not parser.is_safe_url(url):
         return jsonify({'error': 'Lubamatu või sisevõrgu veebiaadress!'}), 400
 
@@ -2258,13 +2267,13 @@ def add_source(current_user):
     except Exception as disc_err:
         print(f"Hoiatus parser.discover_source ebaõnnestus: {disc_err}")
         from urllib.parse import urlparse
-        parsed = urlparse(url if url.startswith(('http://', 'https://')) else 'https://' + url)
+        parsed = urlparse(url)
         domain = parsed.netloc.replace('www.', '')
         name_parts = domain.split('.')
         default_name = name_parts[0].capitalize() if name_parts else domain
         meta = {
             'name': default_name,
-            'url': url if url.startswith(('http://', 'https://')) else 'https://' + url,
+            'url': url,
             'is_rss': False,
             'logo_url': f"https://www.google.com/s2/favicons?domain={domain}&sz=64"
         }
@@ -2295,9 +2304,14 @@ def add_source(current_user):
 
     conn.close()
 
-    # Tõmba kohe selle allika artiklid (20 viimast uudist)
+    # Tõmba kohe selle allika artiklid (20 viimast uudist) taustalõimes
     try:
-        refresh_all_sources(source_id, is_new_source=True, user_id=current_user['id'])
+        thread = threading.Thread(
+            target=refresh_all_sources,
+            args=(source_id, True, current_user['id']),
+            daemon=True
+        )
+        thread.start()
     except Exception as ref_err:
         print(f"Hoiatus allika esmasel värskendamisel: {ref_err}")
 
@@ -2324,6 +2338,9 @@ def update_source(current_user, source_id):
 
     if not name or not url:
         return jsonify({'error': 'Nimi ja veebiaadress on kohustuslikud!'}), 400
+
+    if not url.startswith(('http://', 'https://')):
+        url = 'https://' + url
 
     if not parser.is_safe_url(url):
         return jsonify({'error': 'Lubamatu või sisevõrgu veebiaadress!'}), 400
@@ -2391,20 +2408,25 @@ def update_source(current_user, source_id):
 def delete_source(current_user, source_id):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
-    if not cursor.fetchone():
-        conn.close()
-        return jsonify({'error': 'Allikat ei leitud'}), 404
-
     try:
-        cursor.execute("DELETE FROM deleted_articles WHERE source_id = ?", (source_id,))
-        cursor.execute("DELETE FROM articles WHERE source_id = ?", (source_id,))
-    except Exception:
-        pass
-    cursor.execute("DELETE FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
-    conn.commit()
-    conn.close()
+        cursor.execute("SELECT id FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
+        if not cursor.fetchone():
+            conn.close()
+            return jsonify({'error': 'Allikat ei leitud'}), 404
 
+        try:
+            cursor.execute("DELETE FROM deleted_articles WHERE source_id = ?", (source_id,))
+            cursor.execute("DELETE FROM articles WHERE source_id = ?", (source_id,))
+        except Exception:
+            pass
+        cursor.execute("DELETE FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
+        conn.commit()
+    except Exception as e:
+        conn.close()
+        app.logger.error(f"Viga allika kustutamisel: {e}", exc_info=True)
+        return jsonify({'error': 'Allika kustutamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
+
+    conn.close()
     return jsonify({'success': True})
 
 # ==============================================================================

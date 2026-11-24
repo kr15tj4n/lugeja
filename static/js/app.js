@@ -74,6 +74,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const sourceUrlInput = document.getElementById('sourceUrl');
   const sourceNameInput = document.getElementById('sourceName');
   const sourceTagsInput = document.getElementById('sourceTags');
+  const addSourceErrorBanner = document.getElementById('addSourceErrorBanner');
+  const btnSubmitSource = document.getElementById('btnSubmitSource');
 
   const editSourceModal = document.getElementById('editSourceModal');
   const btnCloseEditSource = document.getElementById('btnCloseEditSource');
@@ -693,6 +695,10 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnOpenAddSource) {
     btnOpenAddSource.addEventListener('click', () => {
       addSourceForm.reset();
+      if (addSourceErrorBanner) {
+        addSourceErrorBanner.style.display = 'none';
+        addSourceErrorBanner.textContent = '';
+      }
       openModal(addSourceModal);
       if (sourceUrlInput) sourceUrlInput.focus();
     });
@@ -708,8 +714,35 @@ document.addEventListener('DOMContentLoaded', () => {
       const tags = (sourceTagsInput ? sourceTagsInput.value : '').trim();
 
       if (!url) {
+        if (addSourceErrorBanner) {
+          addSourceErrorBanner.textContent = 'Allika veebiaadress on kohustuslik!';
+          addSourceErrorBanner.style.display = 'block';
+        }
         showToast('Allika veebiaadress on kohustuslik!', 'error');
         return;
+      }
+
+      if (addSourceErrorBanner) {
+        addSourceErrorBanner.style.display = 'none';
+        addSourceErrorBanner.textContent = '';
+      }
+
+      const origBtnHtml = btnSubmitSource ? btnSubmitSource.innerHTML : '';
+      if (btnSubmitSource) {
+        btnSubmitSource.disabled = true;
+        btnSubmitSource.innerHTML = `
+          <svg class="spin-animation" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="2" x2="12" y2="6"></line>
+            <line x1="12" y1="18" x2="12" y2="22"></line>
+            <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+            <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+            <line x1="2" y1="12" x2="6" y2="12"></line>
+            <line x1="18" y1="12" x2="22" y2="12"></line>
+            <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+            <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+          </svg>
+          <span>Lisan allikat...</span>
+        `;
       }
 
       try {
@@ -720,14 +753,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-          showToast(data.error || 'Allika lisamine ebaõnnestus.', 'error');
+          const errMsg = data.error || 'Allika lisamine ebaõnnestus.';
+          if (addSourceErrorBanner) {
+            addSourceErrorBanner.textContent = errMsg;
+            addSourceErrorBanner.style.display = 'block';
+          }
+          showToast(errMsg, 'error');
           return;
         }
         closeModal(addSourceModal);
         showToast(`Allikas '${data.source.name}' edukalt lisatud!`);
         await Promise.all([loadSources(), loadDiagnostics()]);
       } catch (err) {
-        showToast('Ühenduse viga allika lisamisel.', 'error');
+        const connErr = 'Ühenduse viga allika lisamisel.';
+        if (addSourceErrorBanner) {
+          addSourceErrorBanner.textContent = connErr;
+          addSourceErrorBanner.style.display = 'block';
+        }
+        showToast(connErr, 'error');
+      } finally {
+        if (btnSubmitSource) {
+          btnSubmitSource.disabled = false;
+          btnSubmitSource.innerHTML = origBtnHtml;
+        }
       }
     });
   }
@@ -790,6 +838,22 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnConfirmDeleteSource) {
     btnConfirmDeleteSource.addEventListener('click', async () => {
       if (!pendingDeleteSourceId) return;
+      const origBtnHtml = btnConfirmDeleteSource.innerHTML;
+      btnConfirmDeleteSource.disabled = true;
+      btnConfirmDeleteSource.innerHTML = `
+        <svg class="spin-animation" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="2" x2="12" y2="6"></line>
+          <line x1="12" y1="18" x2="12" y2="22"></line>
+          <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+          <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+          <line x1="2" y1="12" x2="6" y2="12"></line>
+          <line x1="18" y1="12" x2="22" y2="12"></line>
+          <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+          <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+        </svg>
+        <span>Kustutan...</span>
+      `;
+
       try {
         const res = await fetch(`/api/sources/${pendingDeleteSourceId}`, { method: 'DELETE' });
         const data = await res.json();
@@ -802,6 +866,9 @@ document.addEventListener('DOMContentLoaded', () => {
         await Promise.all([loadSources(), loadDiagnostics()]);
       } catch (err) {
         showToast('Ühenduse viga allika kustutamisel.', 'error');
+      } finally {
+        btnConfirmDeleteSource.disabled = false;
+        btnConfirmDeleteSource.innerHTML = origBtnHtml;
       }
     });
   }
