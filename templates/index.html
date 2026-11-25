@@ -23,7 +23,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='56') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='59') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -162,7 +162,7 @@
             <tr>
               <th style="width: 44px;"></th>
               <th>Allika nimi</th>
-              <th>Veebiaadress / RSS voog</th>
+              <th>Veebiaadress / RSS / JSON voog</th>
               <th>Sildid</th>
               <th style="text-align: center;">Lugemata</th>
               <th>Viimati uuendatud</th>
@@ -170,7 +170,7 @@
             </tr>
           </thead>
           <tbody id="sourcesTableBody">
-            <tr>
+            <tr class="table-empty-row">
               <td colspan="7" class="table-loading-cell">Laadin allikaid...</td>
             </tr>
           </tbody>
@@ -244,7 +244,7 @@
             </tr>
           </thead>
           <tbody id="readLaterTableBody">
-            <tr>
+            <tr class="table-empty-row">
               <td colspan="4" class="table-loading-cell">'Loe hiljem' nimekiri on tühi.</td>
             </tr>
           </tbody>
@@ -323,11 +323,10 @@
           <pre class="code-snippet" id="claudeSnippet"><code>{
   "mcpServers": {
     "lugeja": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-everything"
-      ]
+      "url": "http://localhost:5000/mcp",
+      "headers": {
+        "Authorization": "Bearer SINU_MCP_TOKEN"
+      }
     }
   }
 }</code></pre>
@@ -377,7 +376,7 @@
             </tr>
           </thead>
           <tbody id="recentArticlesTableBody">
-            <tr>
+            <tr class="table-empty-row">
               <td colspan="5" class="table-loading-cell">Laadin viimaseid artikleid...</td>
             </tr>
           </tbody>
@@ -404,10 +403,10 @@
           <div class="modal-error-banner" id="addSourceErrorBanner" style="display: none;"></div>
 
           <div class="form-group">
-            <label class="form-label" for="sourceUrl">Allika veebiaadress või RSS voog *</label>
-            <input type="text" class="form-input" id="sourceUrl" placeholder="nt https://postimees.ee või https://feeds.bbci.co.uk/..." autocomplete="off">
+            <label class="form-label" for="sourceUrl">Allika veebiaadress, RSS või JSON voog *</label>
+            <input type="text" class="form-input" id="sourceUrl" placeholder="nt https://postimees.ee, https://feeds.bbci.co.uk/... või https://www.reddit.com/r/Eesti/.json" autocomplete="off">
             <div class="field-error-msg" id="sourceUrlError" style="display: none;"></div>
-            <div class="form-hint">Kui lehel puudub RSS voog, tuvastab ja kraabib süsteem uudised otse veebilehelt.</div>
+            <div class="form-hint">Toetatud on RSS/Atom vood, JSON-vood (sh Reddit .json ja JSON Feed) ning tavalised uudiste veebilehed.</div>
           </div>
 
           <div class="form-group">
@@ -458,8 +457,8 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="editSourceUrl">Allika URL või RSS voog *</label>
-            <input type="text" class="form-input" id="editSourceUrl" placeholder="nt https://rss.err.ee/uudised" autocomplete="off">
+            <label class="form-label" for="editSourceUrl">Allika URL, RSS või JSON voog *</label>
+            <input type="text" class="form-input" id="editSourceUrl" placeholder="nt https://rss.err.ee/uudised või https://www.reddit.com/r/Eesti/.json" autocomplete="off">
             <div class="field-error-msg" id="editSourceUrlError" style="display: none;"></div>
           </div>
 
@@ -595,8 +594,8 @@
           </div>
         </div>
 
-        <div class="user-actions-row" style="margin-top: 1.5rem; display: flex; gap: 0.75rem;">
-          <button type="button" class="btn btn-secondary" style="flex: 1;" id="btnLogout">
+        <div class="user-actions-row">
+          <button type="button" class="btn btn-secondary user-action-btn" id="btnLogout">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
               <polyline points="16 17 21 12 16 7"></polyline>
@@ -604,7 +603,7 @@
             </svg>
             <span>Logi välja</span>
           </button>
-          <button type="button" class="btn btn-danger" id="btnOpenDeleteAccountModal" style="flex: 1;{% if user and user.is_admin %} display: none;{% endif %}">
+          <button type="button" class="btn btn-danger user-action-btn" id="btnOpenDeleteAccountModal" style="{% if user and user.is_admin %}display: none;{% endif %}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
             </svg>
@@ -778,7 +777,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='56') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='59') }}"></script>
 </body>
 
 </html>

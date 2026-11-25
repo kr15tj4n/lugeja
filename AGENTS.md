@@ -6,7 +6,7 @@
 
 ## 1. Projekti Visioon ja Arhitektuurilised Põhimõtted
 
-* **Projekti eesmärk:** Kiire, minimalistlik ja kaasaegne MCP-keskne uudisteteenus (*headless news feed engine*) koos Material Design 3 haldusliidesega (*Control Plane*) RSS/Atom voogude ja veebiuudiste lehtede kogumiseks, filtreerimiseks ning AI agentidele vahendamiseks mitmele kasutajale.
+* **Projekti eesmärk:** Kiire, minimalistlik ja kaasaegne MCP-keskne uudisteteenus (*headless news feed engine*) koos Material Design 3 haldusliidesega (*Control Plane*) RSS/Atom ja JSON voogude (sh Reddit `.json` ja JSON Feed v1/v1.1) ning veebiuudiste lehtede kogumiseks, filtreerimiseks ning AI agentidele vahendamiseks mitmele kasutajale.
 * **Põhilised arhitektuuripõhimõtted:**
   * **MCP-First Headless Arhitektuur:** Uudiste lugemine, analüüs ja süsteemne tarbimine on delegeeritud tehisintellekti agentidele (nt Google Gemini, Claude, Cursor, Antigravity) läbi Model Context Protocol (MCP) liidese. Veebirakendus toimib puhta halduslauana (*Control Plane Dashboard*).
   * **Control Plane Halduslaud:** Administreerimisliides allikate tellimiseks, siltide lisamiseks, märksõnade musta nimekirja haldamiseks ja import/ekspordiks, "Loe hiljem" nimekirja jälgimiseks, MCP ligipääsuvõtmete konfigureerimiseks ning süsteemi diagnostikaks.
@@ -31,6 +31,7 @@
 | **Lokaalne Andmebaas** | SQLite | `3.x` (Python standard) | WAL režiim, välisvõtmed lubatud (`PRAGMA foreign_keys = ON`) |
 | **Pilveandmebaas** | Turso (libSQL) | HTTPS Pipeline v2 | Püsiv pilvesalvestus pilves (Railway / Render), ühenduste basseiniga HTTP klient |
 | **RSS/Atom Parsimine**| Feedparser | `>= 6.0.10` | Standardsete uudisvoogude parsimine ja metaandmete eraldamine |
+| **JSON Vood & Reddit**| Python `json` standard | Standard | JSON Feed v1/v1.1, Reddit Listing API ja üldised JSON uudistevood |
 | **Veebikraapimine** | BeautifulSoup4 | `>= 4.12.0` | HTML lehtede kraapimine ja avastamine, kui RSS puudub |
 | **XML Turvalisus** | DefusedXML | `>= 0.7.1` | XXE- ja entiteedirünnete eest kaitstud OPML import |
 | **Võrgupäringud** | Requests | `>= 2.31.0` | Allikate tõmbamine (SSRF kontrolli ja 8 MB mälupiiranguga) |
@@ -47,7 +48,7 @@
 ```text
 Lugeja/
 ├── lugeja.py           # Flask backend server, autentimine, andmebaasikiht, taustalõim ja REST API otspunktid
-├── parser.py           # RSS/Atom voogude parsimine, HTML veebikraapimine (BS4), SSRF kaitse ja ajavööndi teisendus
+├── parser.py           # RSS/Atom ja JSON voogude parsimine, HTML kraapimine (BS4), SPA/JS diagnostika, SSRF kaitse ja ajavööndi teisendus
 ├── mcp_server.py       # MCP Streamable HTTP JSON-RPC 2.0 server (15 tööriista, ressursid, promptid, OAuth 2.1)
 ├── lugeja.db           # Kohalik SQLite andmebaas (vaikimisi, kui Turso pole seadistatud)
 ├── railway.toml        # Railway pilveplatvormi konfiguratsioon (Nixpacks, Gunicorn käivitus ja tervisekontroll)
@@ -56,9 +57,9 @@ Lugeja/
 ├── AGENTS.md           # Käesolev projekti arhitektuurijuhend ja agendi blueprint
 ├── static/             # Kliendipoolsed staatilised veebifailid
 │   ├── css/
-│   │   └── style.css   # Control Plane M3 disainisüsteem, tonaalsed kaardid, tabelid, märgid ja kiibid
+│   │   └── style.css   # Control Plane M3 disainisüsteem, responsiivsed mobiilikaardid, tabelid, märgid ja kiibid
 │   ├── js/
-│   │   └── app.js      # Control Plane loogika, REST API sünkroonimine, reaalajas MCP ping test, OPML ja filtrite I/O
+│   │   └── app.js      # Control Plane loogika, REST API sünkro, allika hoiatused, MCP ping test, OPML ja filtrite I/O
 │   ├── icons/          # PWA ja mobiilirakenduse ikoonid (192px, 512px, maskable, apple)
 │   ├── manifest.json   # Web App Manifest konfiguratsioon
 │   ├── sw.js           # Service Worker võrguühenduseta toe ja vahemälu halduseks
@@ -69,7 +70,7 @@ Lugeja/
 
 ### Peamised Koodi Sisenemispunktid
 - **Veebirakenduse käivitamine:** `lugeja.py` (`app = Flask(...)`, `if __name__ == '__main__': app.run(...)`)
-- **Voogude ja Kraapimise Mootor:** `parser.py` (`fetch_articles(source_url, ...)`, `discover_source(url)` ja `extract_article_content(url)`)
+- **Voogude ja Kraapimise Mootor:** `parser.py` (`fetch_articles(source_url, ...)`, `discover_source(url)`, `detect_dynamic_js_shell(...)`, `find_domain_rss_suggestion(...)` ja `extract_article_content(url)`)
 - **MCP Server:** `mcp_server.py` (`/mcp` otspunkt, `TOOLS` (15 tk), `RESOURCES`, `PROMPTS`, JSON-RPC käitleja)
 - **Andmebaasi Ühenduste Haldus:** `lugeja.py` (`get_db_connection()`, `TursoHttpClient`, `TursoCursor`, `LibsqlRow`)
 - **Taustalõime Scheduler:** `lugeja.py` (`background_scheduler()`, `refresh_all_sources(..., user_id=...)`)
@@ -120,6 +121,10 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
   5. **"Loe hiljem" Artiklid (Read Later Table):** Artiklite pealkirjad koos otselingiga algallikale, allika nimi, salvestamise aeg ning ridadelt eemaldamise nupp (lõplik kustutamine).
   6. **MCP Seadistuskeskus (MCP Hub):** Server URL, OAuth Client ID, peidetav/kuvatav API võti koos ühe-kliki kopeerimisega, Token URL, valmis Claude Desktop / Cursor JSON konfigureerimislõik ning **Reaalajas MCP Ping Test** nupp, mis kontrollib JSON-RPC `ping` päringuga serveri reageerimisaega millisekundites.
   7. **Värskeimate Uudiste Eelvaade (Live Feed Preview):** Diagnostiline tabel viimase 10 sünkroonitud uudisega üle kõigi allikate.
+* **Mobiilisõbralik Paigutus (`≤ 768px` ja `≤ 380px`):**
+  * Kõik andmetabelid (`#sourcesTable`, `#readLaterTable`, `#recentArticlesTable`) teisenduvad mobiilivaates automaatselt CSS Grid-põhisteks M3 kaartideks ilma horisontaalse külgkerimiseta (tühjad sildiread `.cell-empty` peidetakse automaatselt).
+  * Diagnostika KPI kaardid joonduvad kompaktsesse `2×2` ruudustikku (väga kitsal ekraanil `≤ 380px` ühte tulpa).
+  * Sektsioonide päisenupud, MCP seadistusväljade read (`.mcp-input-row`), modaalaknad ja kasutajaprofiili tegevused kohanduvad täislaiusele ning sisendväljad kasutavad mobiilil `1rem` (`16px`) tekstisuurust iOS Safari automaatse sissesuumimise vältimiseks.
 
 ### 5.2. Hübriidne Andmebaasi Arhitektuur (SQLite & Turso HTTP Pipeline)
 * **Automaatne režiimivalik:** Kui `TURSO_DATABASE_URL` puudub, kasutatakse kohalikku faili `lugeja.db` WAL režiimis. Kui URL on olemas, suunatakse päringud automaatselt Turso pilve-SQLite HTTPS Pipeline v2 otspunkti (`/v2/pipeline`).
@@ -130,7 +135,7 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 ### 5.3. Dünaamilised Sildid (Tags) vs Kategooriad
 * Jäik 1:N kategooriate tabel (`categories`) on eemaldatud.
 * Igal allikal on veerg `tags TEXT DEFAULT ''`, mis sisaldab komaga eraldatud silte (nt `uudised, tehnoloogia, it`).
-* **Siltide normaliseerimine:** Funktsioon `clean_tags(tags_input)` eemaldab tühikud, sorteerib unikaalsed sildid ja vormindab puhta komadega eraldatud stringi.
+* **Siltide normaliseerimine:** Funktsioon `clean_tags(tags_input)` eemaldab ääretühikud, väiketähestab ja eemaldab duplikaadid sisestusjärjekorda säilitades (kuni 30 tähemärki sildi kohta).
 * **SQL filtreerimine:** Päringutes kasutatakse täpset stringikontrolli:
   `instr(',' || replace(s.tags, ' ', '') || ',', ',' || :tag || ',') > 0`
 * **OPML 2.0 sünkroonsus:** Ekspordil salvestatakse sildid standardse XML `<outline category="tag1, tag2">` atribuudi sisse ja impordil loetakse see tagasi allika siltideks.
@@ -148,14 +153,31 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * Veebiliides ja MCP server järgivad 100% identset reeglit.
 
 ### 5.6. Deterministlik Ajavööndite Haldus
-* Avaldamisajad teisendatakse serveris alati deterministlikult ajavööndisse `Europe/Tallinn` (`zoneinfo.ZoneInfo("Europe/Tallinn")`), sõltumata sellest, kas server asub UTC pilves (Render.com) või arendaja lokaalses masinas.
-* Kliendirakendus (`app.js`) vormindab kuupäeva otse kujule `PP.KK.AAAA TT:MM` ilma brauseripoolse lisanduva ajavööndi nihketa.
+* Avaldamisajad teisendatakse serveris alati deterministlikult ajavööndisse `Europe/Tallinn` (`zoneinfo.ZoneInfo("Europe/Tallinn")`) kujule `YYYY-MM-DD HH:MM:SS`, sõltumata sellest, kas server asub UTC pilves (Railway / Render) või arendaja lokaalses masinas.
+* Kliendirakendus (`app.js`) kuvab ajatempli otse kujul `AAAA-KK-PP TT:MM` ilma brauseripoolse lisanduva ajavööndi nihketa.
 
 ### 5.7. Turvalisus ja Töökindlus
 * **SSRF Kaitse (`parser.is_safe_url`):** Enne mis tahes välise URL-i pärimist lahendatakse domeeni IP-aadress DNS-tasemel. Blokeeritakse RFC 1918 privaatsed võrgud, tagasisideaadressid (`127.0.0.1`, `localhost`, `::1`), multisaated ja pilve metaandmete otspunktid (`169.254.169.254`, `metadata.google.internal`).
 * **Teenusetõkestusrünnete (DoS) vältimine (`parser.safe_http_get`):** Välisallikate vastuse maht on piiratud 8 MB-ga (`MAX_RESPONSE_BYTES`). Üle 8 MB vastused katkestatakse koheselt. Andmed loetakse 32 KB voogedastuse tükkidena range 7–10 s ajalõpuga.
 * **XXE Kaitse:** OPML XML failide parsimisel kasutatakse eranditult turvalist `defusedxml.ElementTree` parserit koos täiendava `<!ENTITY` ja `<!DOCTYPE` kontrolliga.
 * **XSS ja CSP:** Kõik URL-id puhastatakse lubatud protokollide (`http://`, `https://`) kontrolliga. HTML mallis rakendatakse ranget `Content-Security-Policy` päist.
+
+### 5.8. Allika Tuvastamise Diagnostika ja Tummade Allikate Tõkestamine
+* Allika lisamisel (`POST /api/sources`, MCP `add_source`) ja URL-i muutmisel (`PUT /api/sources/<id>`) kontrollib `parser.discover_source(url)` juba allalaetud HTML-i peal kohe ka kraapimise tulemust (`articles_count`).
+* Kui `<head>` sildist RSS/Atom voogu ei leita ja HTML-kraapimine tagastab `0` artiklit:
+  1. `parser.detect_dynamic_js_shell(html_text, soup)` kontrollib universaalselt kliendipoolse JavaScripti / SPA kesta tunnuseid (`Next.js`, `Nuxt`, `SvelteKit`, `Remix`, tühjad `#root`/`#app` juurkonteinerid jms).
+  2. `parser.find_domain_rss_suggestion(soup, url)` otsib lehe `<a>` linkidest ja domeeni standardsetelt teedelt (`/rss`, `/feed`, `/rss.xml`, `/feed.xml`) reaalajas kontrollitud töötavat RSS-voogu (`suggested_rss_url`).
+  3. `lugeja.build_source_discovery_warning(meta)` tagastab vaikimisi `422` hoiatuse (`warning_code`: `dynamic_js`, `no_articles` või `fetch_failed`), vältides "tummade" allikate vaikimisi salvestamist. Halduslaua modaalis kuvatakse M3 merevaigukarva hoiatusriba koos ühe-kliki nupuga **„Kasuta leitud uudisvoogu”** ning valikuga **„Lisa sellegipoolest”** (`force: true`).
+
+### 5.9. Universaalne JSON-voogude ja Reddit API Tugi (`parse_json_feed`)
+* **Täielik JSON Feedide Tugi:** Süsteem võimaldab allikana lisada mis tahes JSON-kujulisi uudisvooge:
+  1. **Reddit Listing API (nt `https://www.reddit.com/r/Eesti/.json`):** Tuvastab objekti `{"kind": "Listing", "data": {"children": [...]}}`. Postituse kanooniliseks URL-iks määratakse Reddit arutelulõim (`urljoin('https://www.reddit.com', permalink)`), toetatud on nii eelvaatepildid (`preview.images[0].source.url`), pisipildid (`thumbnail`) kui ka postituse otselingid. Avaldamisaeg teisendatakse väljast `created_utc` (Unix timestamp) deterministlikult Tallinna ajavööndisse.
+  2. **Standardne JSON Feed (jsonfeed.org v1 ja v1.1):** Tuvastab `version` või `items` massiivi, loeb `title`, `url`/`external_url`, `image`/`banner_image` (või `<img src>` elemendi `content_html` seest) ning teisendab `date_published` (ISO 8601) Tallinna ajavööndisse.
+  3. **Üldised JSON / REST API Uudistevood:** Toetatud on loendid juurobjektis või võtmetes `items`, `articles`, `posts`, `entries`, `data`, `stories`, `news`, `results`.
+* **Tagasiühilduvus ja Andmebaasi Lihtsus:** Kõik JSON-vood salvestatakse andmebaasis `is_rss = 1` lipuga (tähistades struktureeritud voogu vastandina HTML-lehe kraapimisele), mistõttu olemasolevas andmebaasiskeemis pole vaja teha migratsioone.
+* **Automaatne Avastamine ja Soovitused:**
+  - Funktsioon `_iter_alternate_feed_urls` tuvastab HTML lehtede `<link rel="alternate" type="application/feed+json">` ja `application/json` viited.
+  - Kui kasutaja sisestab Reddit alamkogu aadressi ilma `.json` lõputa (nt `https://www.reddit.com/r/Eesti`), pakub `find_domain_rss_suggestion` automaatselt töötavat `.json` otspunkti.
 
 ---
 
@@ -252,7 +274,7 @@ erDiagram
 * `title` (TEXT NOT NULL)
 * `url` (TEXT NOT NULL)
 * `image_url` (TEXT)
-* `published_at` (DATETIME NOT NULL)
+* `published_at` (DATETIME)
 * `is_read` (BOOLEAN DEFAULT 0)
 * `is_read_later` (BOOLEAN DEFAULT 0)
 * `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
@@ -312,14 +334,14 @@ erDiagram
 ### 7.2. Diagnostika ja Ülevaade
 | Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
-| `GET` | `/api/diagnostics` | Tagastab süsteemi ülevaate: `sources_count`, `unread_count`, `read_later_count`, `last_polled_at`, `is_refreshing`, `db_type` ("turso" või "sqlite") ning `recent_articles` (viimased 10 uudist). |
+| `GET` | `/api/diagnostics` | Tagastab süsteemi ülevaate: `total_sources`, `total_unread`, `total_read_later`, `last_polled_at`, `is_refreshing`, `database` (`"Turso"` või `"SQLite"`), `keyword_filters_count` ning `recent_articles` (viimased 10 uudist). |
 
 ### 7.3. Allikad ja Tellimused
 | Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
 | `GET` | `/api/sources` | Tagastab kasutaja allikad koos lugemata uudiste arvu, siltide (`tags`) ja massiiviga `tags_list`. |
-| `POST` | `/api/sources` | Lisab uue andmeallika (URL, nimi, valikuline `tags`). Tõmbab koheselt 20 viimast lugu. |
-| `PUT` | `/api/sources/<id>` | Uuendab andmeallika nime, URL-i ja silte (`tags`). |
+| `POST` | `/api/sources` | Lisab uue andmeallika (URL, nimi, valikuline `tags`, `force`). Kui lehelt ei leita artikleid ega RSS-voogu (nt dünaamiline JS/SPA kest), tagastab `422` hoiatuse koos võimaliku domeeni RSS-soovitusega (`suggested_rss_url`). Eduka lisamise järel tõmbab 20 viimast lugu. |
+| `PUT` | `/api/sources/<id>` | Uuendab andmeallika nime, URL-i ja silte (`tags`). URL-i muutmisel kontrollib uue aadressi loetavust (v.a `force=true`). |
 | `DELETE` | `/api/sources/<id>` | Eemaldab andmeallika ja sellega seotud artiklid. |
 | `GET` | `/api/export/opml` | Genereerib ja laadib alla kasutaja tellimused OPML 2.0 XML failina (sildid kirjutatakse `category` atribuuti). |
 | `POST` | `/api/import/opml` | Impordib tellimused ja sildid OPML failist ning käivitab taustauuenduse (iga uue allika kohta laaditakse 20 viimast uudist). |
@@ -360,7 +382,7 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 | `POST` | `/mcp` | MCP Streamable HTTP JSON-RPC 2.0 otspunkt (`initialize`, `tools/list`, `tools/call`, `resources/list`, `prompts/list`, `ping`). Nõuab Bearer tokenit. Puudumisel tagastab 401 koos `WWW-Authenticate: Bearer realm="Lugeja MCP", resource_metadata="..."`. |
 | `GET, OPTIONS` | `/.well-known/oauth-authorization-server` | RFC 8414 OAuth 2.0 / 2.1 serveri metaandmete avastamine (Google Gemini poolt avastatav). |
 | `GET, OPTIONS` | `/.well-known/openid-configuration` | OpenID Connect / OAuth metaandmete ühilduvusotspunkt. |
-| `GET, OPTIONS` | `/.well-known/oauth-protected-resource` | RFC 9207 OAuth Protected Resource Metadata (viitab autoriseerimisserverile ja `/mcp` ressursile). |
+| `GET, OPTIONS` | `/.well-known/oauth-protected-resource` | RFC 9207 OAuth Protected Resource Metadata (toetab ka `/.well-known/oauth-protected-resource/mcp` alamteed). |
 | `POST, OPTIONS` | `/oauth/register` | RFC 7591 Dynamic Client Registration klientidele (nt Google Gemini registreerib kliendi). |
 | `GET, POST` | `/oauth/authorize` | OAuth 2.1 nõusolekuleht (Consent Page) M3 tumedas stiilis (PKCE koodivahetuseks). |
 | `POST, OPTIONS` | `/oauth/token` | RFC 6749 & RFC 7636 tokenivahetus (`grant_type=client_credentials` ja `grant_type=authorization_code`). |
@@ -374,16 +396,16 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
 
 #### Uudiste Lugemine ja Otsing
 1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid.
-   - Parameetrid: `limit` (vaikimisi 20, max 100), `tag` (valikuline filtri silt), `source_id` (valikuline allika ID).
+   - Parameetrid: `limit` (vaikimisi 15, max 50), `tag` (valikuline filtri silt), `source_id` (valikuline allika ID).
    - Vihjed: `readOnlyHint: true`.
 2. **`search_news`**: Otsib artikleid pealkirja või allika nime järgi.
-   - Parameetrid: `query` (otsingusõna), `limit` (vaikimisi 20, max 100), `unread_only` (ainult lugemata, vaikimisi true).
+   - Parameetrid: `query` (otsingusõna), `limit` (vaikimisi 10, max 30), `unread_only` (ainult lugemata, vaikimisi `false`).
    - Vihjed: `readOnlyHint: true`.
 3. **`read_article_fulltext`**: Tõmbab turvaliselt veebist artikli puhta täisteksti, eemaldades reklaamid ja küpsisebännerid.
    - Parameetrid: `url` (artikli URL) või `article_id` (artikli ID).
    - Vihjed: `readOnlyHint: true`.
 4. **`get_read_later`**: Tagastab kasutaja "Loe hiljem" nimekirja kuuluvad artiklid.
-   - Parameetrid: `limit` (vaikimisi 50, max 200).
+   - Parameetrid: `limit` (vaikimisi 20, max 50).
    - Vihjed: `readOnlyHint: true`.
 
 #### Oleku ja Salvestamise Haldus
@@ -404,8 +426,8 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
 9. **`list_sources`**: Tagastab tellitud uudisallikad koos siltide ja lugemata uudiste arvuga.
    - Parameetrid: `tag` (valikuline filtri silt).
    - Vihjed: `readOnlyHint: true`.
-10. **`add_source`**: Tellib kasutajale uue uudisallika (RSS/Atom voog või HTML lehekülg).
-    - Parameetrid: `url` (allika veebiaadress), `name` (valikuline nimi), `tags` (valikuline komaga eraldatud siltide string, nt "uudised, tehnoloogia").
+10. **`add_source`**: Tellib kasutajale uue uudisallika (RSS/Atom voog, JSON-voog nagu Reddit `.json` või JSON Feed v1/v1.1, või HTML lehekülg). Kui leht osutub tühjaks või kliendipoolse JavaScriptiga SPA kestaks, tagastab selgitava veateate ja võimaliku domeeni RSS-voo soovituse.
+    - Parameetrid: `url` (allika veebiaadress), `name` (valikuline nimi), `tags` (valikuline komaga eraldatud siltide string, nt "uudised, tehnoloogia"), `force` (valikuline boolean sundlisamiseks).
     - Vihjed: `readOnlyHint: false`.
 11. **`remove_source`**: Kustutab uudisallika ja kõik sellega seotud artiklid.
     - Parameetrid: `source_id` (allika ID).
@@ -432,8 +454,8 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
   * `lugeja://sources` – tellitud allikad koos siltide ja lugemata loenduritega.
   * `lugeja://filters` – aktiivsete pealkirjade ignoreerimise märksõnafiltrite loetelu.
 * **Valmispromptid:**
-  * `daily_briefing` – päevakokkuvõte koos allikate süvaanalüüsiga (aktsepteerib argumenti `tag`).
-  * `topic_digest` – teemapõhine uudiste analüüs ja allikate võrdlus (`topic`, `limit`).
+  * `daily_briefing` – päevakokkuvõte koos allikate süvaanalüüsiga (aktsepteerib valikulist argumenti `tag`).
+  * `topic_digest` – teemapõhine uudiste analüüs ja allikate võrdlus (kohustuslik argument `topic`).
 
 ### 8.4. Kliendi Konfiguratsiooni Näidis (Claude Desktop / Cursor / Antigravity)
 ```json
@@ -462,7 +484,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Loo `is_safe_url(url)` DNS kontrolliga (blokeeri RFC 1918, loopback, multisaated).
    - Loo `safe_http_get(url)` voogedastusega (max 8 MB limiit, ajalõpp 7–10 s).
    - Implementeeri `extract_article_content(url)` puhta täisteksti kraapimiseks.
-   - Implementeeri RSS/Atom parsimine ja BeautifulSoup4 kraapimine ajavööndiga `Europe/Tallinn`.
+   - Implementeeri RSS/Atom ja JSON voogude parsimine (`parse_json_feed`, Reddit `.json`, JSON Feed v1/v1.1), BeautifulSoup4 kraapimine, dünaamilise SPA/JS kesta tuvastus (`detect_dynamic_js_shell`) ja domeeni RSS-soovituste otsing (`find_domain_rss_suggestion`) ajavööndiga `Europe/Tallinn`.
 3. **Andmebaasikiht ja Server (`lugeja.py`):**
    - Implementeeri `TursoHttpClient`, `TursoCursor` ja `LibsqlRow` koos `requests.Session` ühenduste basseiniga.
    - Loo `init_db()` funktsioon tabelite (`users`, `sources` veeruga `tags`, `articles`, `keyword_filters`, `password_resets`, `deleted_articles`) ja indeksite initsialiseerimiseks.
@@ -477,8 +499,8 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Implementeeri ressursid (`lugeja://...`) ja valmispromptid (`daily_briefing`, `topic_digest`).
 5. **Kasutajaliides (Control Plane Frontend):**
    - Loo `templates/index.html` Jinja2 mall Material Design 3 halduslaua struktuuriga (diagnostika, allikate tabel, märksõnade must nimekiri, loe hiljem tabel, MCP hub koos reaalajas ping testiga ja modaalaknad).
-   - Loo `static/css/style.css` M3 disainisüsteemi tokenite, tonaalsete pindade, tabelite, märkide, koodiplokkide ja modaalidega.
-   - Loo `static/js/app.js` halduslaua loogikaga: andmete pärimine, allikate ja filtrite CRUD, OPML eksport/import, märksõnade eksport/import, reaalajas JSON-RPC ping test ja reaalajas sünkroonimine.
+   - Loo `static/css/style.css` M3 disainisüsteemi tokenite, tonaalsete pindade, tabelite, märkide, koodiplokkide, modaalide ning täielikult responsiivse mobiilivaatega (`≤ 768px` CSS Grid mobiilikaardid tabelite asemel).
+   - Loo `static/js/app.js` halduslaua loogikaga: andmete pärimine, allikate ja filtrite CRUD (sh SPA/JS hoiatused ja leitud RSS-voo kiirvalik), OPML eksport/import, märksõnade eksport/import, reaalajas JSON-RPC ping test ja reaalajas sünkroonimine.
 6. **PWA ja Offline Tugi:**
    - Loo `static/manifest.json`, `static/icons/` ja `static/sw.js`.
 7. **Verifitseerimine:**
@@ -517,12 +539,15 @@ Railway tuvastab repositooriumi juures oleva `railway.toml` faili:
 | `APP_URL` | Ei | Rakenduse avalik baas-URL parooli taastamise linkide jaoks (nt `https://lugeja.up.railway.app`). |
 | `ALLOWED_HOSTS` | Ei | Komaga eraldatud lubatud Host-päiste loend Host Header Injection tõkestamiseks. |
 | `MCP_API_KEY` | Ei | Globaalne administraatori API võti MCP serveri otspunktile (`/mcp`). |
+| `MCP_CLIENT_SECRET` | Ei | Valikuline OAuth 2.1 `client_credentials` kliendisaladus MCP serverile. |
+| `SESSION_COOKIE_SECURE` | Ei | Küpsise `Secure` lipp (`1`/`true` HTTPS keskkonnas). |
+| `TRUST_PROXY` / `TRUST_CLOUDFLARE` | Ei | Pöördproksi (`X-Forwarded-For` / `CF-Connecting-IP`) usaldamine kliendi IP tuvastamisel. |
 | `SMTP_HOST` | Ei | SMTP serveri aadress paroolitaaste meilide saatmiseks (nt `smtp.gmail.com`). |
-| `SMTP_PORT` | Ei | SMTP port (tavaliselt `587`). |
+| `SMTP_PORT` | Ei | SMTP port (tavaliselt `587` või `465`). |
 | `SMTP_USER` | Ei | SMTP kasutajanimi / e-post. |
 | `SMTP_PASSWORD` | Ei | SMTP parool / Google App Password. |
 | `SMTP_FROM` | Ei | Saatja aadress e-kirjades. |
-| `SMTP_TLS` | Ei | STARTTLS krüpteering (`true`). |
+| `SMTP_TLS` / `SMTP_SSL` | Ei | STARTTLS (`true`) või otse-SSL (`true`) krüpteering. |
 
 ---
 

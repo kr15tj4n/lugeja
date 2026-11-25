@@ -1,6 +1,6 @@
 # Lugeja
 
-Kiire, minimalistlik ja kaasaegne MCP-keskne uudisteteenus (*headless news feed engine*) koos Material Design 3 haldusliidesega (*Control Plane*) RSS/Atom voogude ja veebiuudiste kogumiseks, filtreerimiseks ning AI agentidele vahendamiseks.
+Kiire, minimalistlik ja kaasaegne MCP-keskne uudisteteenus (*headless news feed engine*) koos Material Design 3 haldusliidesega (*Control Plane*) RSS/Atom/JSON voogude ja veebiuudiste kogumiseks, filtreerimiseks ning AI agentidele vahendamiseks.
 
 ---
 
@@ -8,10 +8,10 @@ Kiire, minimalistlik ja kaasaegne MCP-keskne uudisteteenus (*headless news feed 
 
 - **MCP-keskne uudistemootor**: Standardne Streamable HTTP Model Context Protocol (MCP) JSON-RPC 2.0 server (15 tööriista, ressursid, promptid ja OAuth 2.1 tugi).
 - **Agentide isehaldav võimekus**: AI agendid (Gemini, Claude, Cursor, Antigravity) saavad uudiste lugemise ja analüüsi kõrval ise hallata allikaid ja märksõnafiltreid.
-- **Material Design 3 Control Plane**: Tume ja sujuv smaragdroheline halduslaud allikate, siltide, "Loe hiljem" nimekirja, MCP võtmete ja diagnostika jälgimiseks.
+- **Material Design 3 Control Plane (PWA)**: Mobiilisõbralik tume smaragdroheline halduslaud allikate, siltide, "Loe hiljem" nimekirja, MCP võtmete ja diagnostika jälgimiseks nii arvutis kui ka telefonis.
 - **Dünaamilised sildid (tags)**: Paindlik mitme sildiga allikate rühmitamine ja filtreerimine jäikade kategooriate asemel.
 - **Kahetasandiline märksõnafilter**: Ebasoovitavate uudiste peitmine Unicode-toega reeglitega koos musta nimekirja impordi ja ekspordiga (.txt / .json).
-- **Universaalne uudiste tugi**: Standardne RSS/Atom parsimine ja automaatne veebikraapimine lehtedelt, millel voog puudub.
+- **Universaalne uudiste tugi**: Standardne RSS/Atom ja JSON-voogude tugi (sh Reddit .json ja JSON Feed v1/v1.1), automaatne veebikraapimine ning nutikas hoiatus koos voo soovitusega dünaamiliste lehtede puhul.
 - **OPML 2.0 import ja eksport**: Tellimuste ja siltide sujuv varundamine ning üleviimine teistest uudiselugejatest.
 - **Mitme kasutaja ja hübriidandmebaas**: Lokaalne SQLite (WAL) ja pilvepõhine Turso (libSQL HTTP Pipeline v2) ühenduste basseiniga.
 

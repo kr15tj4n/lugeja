@@ -1004,10 +1004,12 @@ def get_current_user():
         return None
     session.permanent = True
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, username, email, is_admin, created_at, password_hash FROM users WHERE id = ?", (user_id,))
-    row = cursor.fetchone()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, username, email, is_admin, created_at, password_hash FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
     if not row:
         session.clear()
         return None
@@ -1296,11 +1298,13 @@ def index():
     has_users = True
     if not user:
         conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM users")
-        row = cursor.fetchone()
-        has_users = bool(row[0] > 0) if row else False
-        conn.close()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM users")
+            row = cursor.fetchone()
+            has_users = bool(row[0] > 0) if row else False
+        finally:
+            conn.close()
     return render_template('index.html', user=user, user_initial=user_initial, has_users=has_users, reset_token=reset_token)
 
 @app.route('/reset-password')
@@ -1311,11 +1315,13 @@ def reset_password_page():
     has_users = True
     if not user:
         conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM users")
-        row = cursor.fetchone()
-        has_users = bool(row[0] > 0) if row else False
-        conn.close()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM users")
+            row = cursor.fetchone()
+            has_users = bool(row[0] > 0) if row else False
+        finally:
+            conn.close()
     return render_template('index.html', user=user, user_initial=user_initial, has_users=has_users, reset_token=reset_token)
 
 @app.route('/manifest.json')
@@ -1364,11 +1370,13 @@ def add_security_headers(response):
 @app.route('/api/auth/me', methods=['GET'])
 def auth_me():
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM users")
-    row = cursor.fetchone()
-    user_count = row[0] if row else 0
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM users")
+        row = cursor.fetchone()
+        user_count = row[0] if row else 0
+    finally:
+        conn.close()
 
     user = get_current_user()
     if not user:
@@ -1415,45 +1423,43 @@ def auth_register():
         return jsonify({'error': 'Vigane e-posti aadressi formaat!'}), 400
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-
-    # Kontrolli, kas kasutajanimi on juba olemas
-    cursor.execute("SELECT id FROM users WHERE username = ? COLLATE NOCASE", (username,))
-    if cursor.fetchone():
-        conn.close()
-        return jsonify({'error': 'Sellise nimega kasutaja on juba olemas!'}), 400
-
-    # Kontrolli, kas e-post on juba olemas
-    if email_val:
-        cursor.execute("SELECT id FROM users WHERE email = ? COLLATE NOCASE", (email_val,))
-        if cursor.fetchone():
-            conn.close()
-            return jsonify({'error': 'Sellise e-posti aadressiga kasutaja on juba olemas!'}), 400
-
-    # Kontrolli, kas tegemist on esimese registreeritud kasutajaga (Admin)
-    cursor.execute("SELECT COUNT(*) FROM users")
-    row = cursor.fetchone()
-    user_count = row[0] if row else 0
-    is_admin = 1 if user_count == 0 else 0
-
-    password_hash = generate_password_hash(password)
-
     try:
-        cursor.execute("""
-            INSERT INTO users (username, password_hash, is_admin, email)
-            VALUES (?, ?, ?, ?)
-            RETURNING id, created_at
-        """, (username, password_hash, is_admin, email_val))
-        ret_row = cursor.fetchone()
-        user_id = ret_row[0] if ret_row else cursor.lastrowid
-        created_at = ret_row['created_at'] if ret_row and 'created_at' in ret_row.keys() else datetime.now().isoformat()
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        app.logger.error(f"Konto loomisel tekkis viga: {e}", exc_info=True)
-        return jsonify({'error': 'Konto loomisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+        cursor = conn.cursor()
 
-    conn.close()
+        # Kontrolli, kas kasutajanimi on juba olemas
+        cursor.execute("SELECT id FROM users WHERE username = ? COLLATE NOCASE", (username,))
+        if cursor.fetchone():
+            return jsonify({'error': 'Sellise nimega kasutaja on juba olemas!'}), 400
+
+        # Kontrolli, kas e-post on juba olemas
+        if email_val:
+            cursor.execute("SELECT id FROM users WHERE email = ? COLLATE NOCASE", (email_val,))
+            if cursor.fetchone():
+                return jsonify({'error': 'Sellise e-posti aadressiga kasutaja on juba olemas!'}), 400
+
+        # Kontrolli, kas tegemist on esimese registreeritud kasutajaga (Admin)
+        cursor.execute("SELECT COUNT(*) FROM users")
+        row = cursor.fetchone()
+        user_count = row[0] if row else 0
+        is_admin = 1 if user_count == 0 else 0
+
+        password_hash = generate_password_hash(password)
+
+        try:
+            cursor.execute("""
+                INSERT INTO users (username, password_hash, is_admin, email)
+                VALUES (?, ?, ?, ?)
+                RETURNING id, created_at
+            """, (username, password_hash, is_admin, email_val))
+            ret_row = cursor.fetchone()
+            user_id = ret_row[0] if ret_row else cursor.lastrowid
+            created_at = ret_row['created_at'] if ret_row and 'created_at' in ret_row.keys() else datetime.now().isoformat()
+            conn.commit()
+        except Exception as e:
+            app.logger.error(f"Konto loomisel tekkis viga: {e}", exc_info=True)
+            return jsonify({'error': 'Konto loomisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+    finally:
+        conn.close()
 
     # Seadistame püsiva sessiooni ja parooli versiooni
     session.clear()
@@ -1487,10 +1493,12 @@ def auth_login():
         return jsonify({'error': 'Kasutajanimi ja salasõna on kohustuslikud!'}), 400
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, username, email, password_hash, is_admin, created_at FROM users WHERE username = ? COLLATE NOCASE", (username,))
-    user = cursor.fetchone()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, username, email, password_hash, is_admin, created_at FROM users WHERE username = ? COLLATE NOCASE", (username,))
+        user = cursor.fetchone()
+    finally:
+        conn.close()
 
     if not user or not check_password_hash(user['password_hash'], password):
         return jsonify({'error': 'Vale kasutajanimi või salasõna!'}), 401
@@ -1527,35 +1535,34 @@ def auth_forgot_password():
     generic_msg = 'Kui sisestatud kasutajanimi või e-post on süsteemis olemas ning kontoga on seotud e-posti aadress, saadeti taastamislink.'
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, username, email FROM users
-        WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE
-        LIMIT 1
-    """, (identifier, identifier))
-    user = cursor.fetchone()
-
-    if not user or not user['email']:
-        conn.close()
-        # Turvakaalutlustel ei avalikustata, kas konto eksisteerib või kas email on seadistatud
-        return jsonify({'success': True, 'message': generic_msg})
-
-    raw_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
-    expires_at = (datetime.now() + timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S')
-
     try:
+        cursor = conn.cursor()
         cursor.execute("""
-            INSERT INTO password_resets (user_id, token_hash, expires_at)
-            VALUES (?, ?, ?)
-        """, (user['id'], token_hash, expires_at))
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        app.logger.error(f"Taastamiskoodi salvestamisel tekkis viga: {e}", exc_info=True)
-        return jsonify({'error': 'Taastamiskoodi salvestamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+            SELECT id, username, email FROM users
+            WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE
+            LIMIT 1
+        """, (identifier, identifier))
+        user = cursor.fetchone()
 
-    conn.close()
+        if not user or not user['email']:
+            # Turvakaalutlustel ei avalikustata, kas konto eksisteerib või kas email on seadistatud
+            return jsonify({'success': True, 'message': generic_msg})
+
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+        expires_at = (datetime.now() + timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S')
+
+        try:
+            cursor.execute("""
+                INSERT INTO password_resets (user_id, token_hash, expires_at)
+                VALUES (?, ?, ?)
+            """, (user['id'], token_hash, expires_at))
+            conn.commit()
+        except Exception as e:
+            app.logger.error(f"Taastamiskoodi salvestamisel tekkis viga: {e}", exc_info=True)
+            return jsonify({'error': 'Taastamiskoodi salvestamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+    finally:
+        conn.close()
 
     trusted_base_url = get_trusted_base_url()
     reset_url = f"{trusted_base_url}/reset-password?token={raw_token}"
@@ -1584,50 +1591,47 @@ def auth_reset_password():
     now_str = now_dt.strftime('%Y-%m-%d %H:%M:%S')
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, user_id, expires_at, used_at FROM password_resets
-        WHERE token_hash = ?
-        ORDER BY id DESC LIMIT 1
-    """, (token_hash,))
-    reset_row = cursor.fetchone()
-
-    if not reset_row:
-        conn.close()
-        return jsonify({'error': 'Taastamislink on kehtetu või seda pole leitud.'}), 400
-
-    if reset_row['used_at'] is not None:
-        conn.close()
-        return jsonify({'error': 'Seda taastamislinki on juba kasutatud!'}), 400
-
-    expires_at_val = reset_row['expires_at']
-    is_expired = False
     try:
-        exp_str = str(expires_at_val).replace('Z', '').split('.')[0]
-        exp_dt = datetime.fromisoformat(exp_str) if 'T' in exp_str else datetime.strptime(exp_str, '%Y-%m-%d %H:%M:%S')
-        if now_dt > exp_dt:
-            is_expired = True
-    except Exception:
-        if str(expires_at_val) < now_str:
-            is_expired = True
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, user_id, expires_at, used_at FROM password_resets
+            WHERE token_hash = ?
+            ORDER BY id DESC LIMIT 1
+        """, (token_hash,))
+        reset_row = cursor.fetchone()
 
-    if is_expired:
+        if not reset_row:
+            return jsonify({'error': 'Taastamislink on kehtetu või seda pole leitud.'}), 400
+
+        if reset_row['used_at'] is not None:
+            return jsonify({'error': 'Seda taastamislinki on juba kasutatud!'}), 400
+
+        expires_at_val = reset_row['expires_at']
+        is_expired = False
+        try:
+            exp_str = str(expires_at_val).replace('Z', '').split('.')[0]
+            exp_dt = datetime.fromisoformat(exp_str) if 'T' in exp_str else datetime.strptime(exp_str, '%Y-%m-%d %H:%M:%S')
+            if now_dt > exp_dt:
+                is_expired = True
+        except Exception:
+            if str(expires_at_val) < now_str:
+                is_expired = True
+
+        if is_expired:
+            return jsonify({'error': 'Taastamislink on aegunud (kehtivusaeg 1 tund). Palun taotle uus link.'}), 400
+
+        user_id = reset_row['user_id']
+        new_password_hash = generate_password_hash(new_password)
+
+        try:
+            cursor.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_password_hash, user_id))
+            cursor.execute("UPDATE password_resets SET used_at = ? WHERE id = ?", (now_str, reset_row['id']))
+            conn.commit()
+        except Exception as e:
+            app.logger.error(f"Parooli muutmisel tekkis viga: {e}", exc_info=True)
+            return jsonify({'error': 'Parooli muutmisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+    finally:
         conn.close()
-        return jsonify({'error': 'Taastamislink on aegunud (kehtivusaeg 1 tund). Palun taotle uus link.'}), 400
-
-    user_id = reset_row['user_id']
-    new_password_hash = generate_password_hash(new_password)
-
-    try:
-        cursor.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_password_hash, user_id))
-        cursor.execute("UPDATE password_resets SET used_at = ? WHERE id = ?", (now_str, reset_row['id']))
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        app.logger.error(f"Parooli muutmisel tekkis viga: {e}", exc_info=True)
-        return jsonify({'error': 'Parooli muutmisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
-
-    conn.close()
 
     # Kui praegune seanss oli selle kasutaja oma, uuendame pwd_versionit
     if session.get('user_id') == user_id:
@@ -1650,23 +1654,22 @@ def update_user_email(current_user):
     email_val = raw_email if raw_email else None
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-
-    if email_val:
-        cursor.execute("SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ?", (email_val, current_user['id']))
-        if cursor.fetchone():
-            conn.close()
-            return jsonify({'error': 'See e-posti aadress on juba teise kasutaja poolt kasutusel!'}), 400
-
     try:
-        cursor.execute("UPDATE users SET email = ? WHERE id = ?", (email_val, current_user['id']))
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        app.logger.error(f"E-posti salvestamisel tekkis viga: {e}", exc_info=True)
-        return jsonify({'error': 'E-posti salvestamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+        cursor = conn.cursor()
 
-    conn.close()
+        if email_val:
+            cursor.execute("SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ?", (email_val, current_user['id']))
+            if cursor.fetchone():
+                return jsonify({'error': 'See e-posti aadress on juba teise kasutaja poolt kasutusel!'}), 400
+
+        try:
+            cursor.execute("UPDATE users SET email = ? WHERE id = ?", (email_val, current_user['id']))
+            conn.commit()
+        except Exception as e:
+            app.logger.error(f"E-posti salvestamisel tekkis viga: {e}", exc_info=True)
+            return jsonify({'error': 'E-posti salvestamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+    finally:
+        conn.close()
     return jsonify({'success': True, 'email': email_val})
 
 @app.route('/api/user/mcp-token', methods=['GET', 'POST'])
@@ -1731,47 +1734,44 @@ def auth_delete_account(current_user):
 
     user_id = current_user['id']
     conn = get_db_connection()
-    cursor = conn.cursor()
-
     try:
-        if hasattr(conn, 'execute_transaction'):
-            conn.execute_transaction([
-                ("DELETE FROM deleted_articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
-                ("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
-                ("DELETE FROM sources WHERE user_id = ?", (user_id,)),
-                ("DELETE FROM password_resets WHERE user_id = ?", (user_id,)),
-                ("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,)),
-                ("DELETE FROM users WHERE id = ?", (user_id,))
-            ])
-        else:
-            # Kustutame kasutaja kustutatud artiklite ajaloo ja artiklid
-            cursor.execute("DELETE FROM deleted_articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,))
-            cursor.execute("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,))
-            # Kustutame kasutaja allikad
-            cursor.execute("DELETE FROM sources WHERE user_id = ?", (user_id,))
-            # Kustutame kasutaja paroolitaastamised
-            cursor.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
-            # Kustutame kasutaja märksõnafiltrid
-            cursor.execute("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,))
-            # Kustutame kasutaja kirje
-            cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
-            conn.commit()
-    except Exception as e:
+        cursor = conn.cursor()
+        try:
+            if hasattr(conn, 'execute_transaction'):
+                conn.execute_transaction([
+                    ("DELETE FROM deleted_articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
+                    ("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
+                    ("DELETE FROM sources WHERE user_id = ?", (user_id,)),
+                    ("DELETE FROM password_resets WHERE user_id = ?", (user_id,)),
+                    ("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,)),
+                    ("DELETE FROM users WHERE id = ?", (user_id,))
+                ])
+            else:
+                cursor.execute("DELETE FROM deleted_articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,))
+                cursor.execute("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,))
+                cursor.execute("DELETE FROM sources WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+                conn.commit()
+        except Exception as e:
+            app.logger.error(f"Konto kustutamisel tekkis viga: {e}", exc_info=True)
+            return jsonify({'error': 'Konto kustutamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+    finally:
         conn.close()
-        app.logger.error(f"Konto kustutamisel tekkis viga: {e}", exc_info=True)
-        return jsonify({'error': 'Konto kustutamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
 
-    conn.close()
     session.clear()
     user_refresh_results.pop(user_id, None)
 
     # Kontrollime järelejäänud kasutajate arvu
     conn2 = get_db_connection()
-    cur2 = conn2.cursor()
-    cur2.execute("SELECT COUNT(*) FROM users")
-    row = cur2.fetchone()
-    remaining_users = row[0] if row else 0
-    conn2.close()
+    try:
+        cur2 = conn2.cursor()
+        cur2.execute("SELECT COUNT(*) FROM users")
+        row = cur2.fetchone()
+        remaining_users = row[0] if row else 0
+    finally:
+        conn2.close()
 
     return jsonify({
         'success': True,
@@ -1856,9 +1856,11 @@ def filter_articles_by_keywords(articles, keywords):
 @login_required
 def get_keyword_filters(current_user):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    filters = get_user_keyword_filters(cursor, current_user['id'])
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        filters = get_user_keyword_filters(cursor, current_user['id'])
+    finally:
+        conn.close()
     return jsonify({'keywords': filters, 'count': len(filters)})
 
 @app.route('/api/filters/keywords', methods=['POST'])
@@ -1872,19 +1874,16 @@ def add_keyword_filter(current_user):
         return jsonify({'error': 'Märksõna pikkus võib olla maksimaalselt 80 tähemärki!'}), 400
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-
     try:
+        cursor = conn.cursor()
         cursor.execute("SELECT id, keyword FROM keyword_filters WHERE user_id = ?", (current_user['id'],))
         existing_rows = cursor.fetchall()
         if len(existing_rows) >= 50:
-            conn.close()
             return jsonify({'error': 'Maksimaalne märksõnade limiit (50) on saavutatud!'}), 400
 
         for r in existing_rows:
             ex_kw = r['keyword'] if hasattr(r, 'keys') else r[1]
             if str(ex_kw).strip().casefold() == keyword.casefold():
-                conn.close()
                 return jsonify({'error': f'Märksõna "{keyword}" on juba lisatud!'}), 400
 
         cursor.execute("""
@@ -1895,7 +1894,6 @@ def add_keyword_filter(current_user):
         ret_row = cursor.fetchone()
         new_id = ret_row[0] if ret_row else cursor.lastrowid
         conn.commit()
-        conn.close()
 
         return jsonify({
             'success': True,
@@ -1904,25 +1902,26 @@ def add_keyword_filter(current_user):
             'message': f'Märksõna "{keyword}" lisatud!'
         }), 201
     except Exception as e:
-        conn.close()
         return jsonify({'error': f'Viga märksõna lisamisel: {str(e)}'}), 500
+    finally:
+        conn.close()
 
 @app.route('/api/filters/keywords/<int:filter_id>', methods=['DELETE'])
 @login_required
 def delete_keyword_filter(current_user, filter_id):
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, keyword FROM keyword_filters WHERE id = ? AND user_id = ?", (filter_id, current_user['id']))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({'error': 'Märksõnafiltrit ei leitud!'}), 404
 
-    cursor.execute("SELECT id, keyword FROM keyword_filters WHERE id = ? AND user_id = ?", (filter_id, current_user['id']))
-    row = cursor.fetchone()
-    if not row:
+        kw_name = row['keyword'] if hasattr(row, 'keys') else row[1]
+        cursor.execute("DELETE FROM keyword_filters WHERE id = ? AND user_id = ?", (filter_id, current_user['id']))
+        conn.commit()
+    finally:
         conn.close()
-        return jsonify({'error': 'Märksõnafiltrit ei leitud!'}), 404
-
-    kw_name = row['keyword'] if hasattr(row, 'keys') else row[1]
-    cursor.execute("DELETE FROM keyword_filters WHERE id = ? AND user_id = ?", (filter_id, current_user['id']))
-    conn.commit()
-    conn.close()
 
     return jsonify({
         'success': True,
@@ -1957,9 +1956,11 @@ def clean_tags(tags_input):
 def export_keyword_filters(current_user):
     """Ekspordib kasutaja märksõnafiltrid puhta tekstifailina (.txt)."""
     conn = get_db_connection()
-    cursor = conn.cursor()
-    filters = get_user_keyword_filters(cursor, current_user['id'])
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        filters = get_user_keyword_filters(cursor, current_user['id'])
+    finally:
+        conn.close()
 
     lines = [f['keyword'] for f in filters]
     text_content = "\n".join(lines) + ("\n" if lines else "")
@@ -2006,40 +2007,41 @@ def import_keyword_filters(current_user):
         return jsonify({'error': 'Ühtegi märksõna ei leitud impordiks!'}), 400
 
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT keyword FROM keyword_filters WHERE user_id = ?", (current_user['id'],))
+        existing_keywords = {str(r['keyword']).strip().casefold() for r in cursor.fetchall()}
 
-    cursor.execute("SELECT keyword FROM keyword_filters WHERE user_id = ?", (current_user['id'],))
-    existing_keywords = {str(r['keyword']).strip().casefold() for r in cursor.fetchall()}
+        added_count = 0
+        skipped_count = 0
 
-    added_count = 0
-    skipped_count = 0
+        for kw in raw_keywords:
+            clean_kw = kw.strip()
+            if not clean_kw or len(clean_kw) > 80:
+                skipped_count += 1
+                continue
 
-    for kw in raw_keywords:
-        clean_kw = kw.strip()
-        if not clean_kw or len(clean_kw) > 80:
-            skipped_count += 1
-            continue
+            if clean_kw.casefold() in existing_keywords:
+                skipped_count += 1
+                continue
 
-        if clean_kw.casefold() in existing_keywords:
-            skipped_count += 1
-            continue
+            if len(existing_keywords) >= 50:
+                skipped_count += 1
+                continue
 
-        if len(existing_keywords) >= 50:
-            skipped_count += 1
-            continue
+            try:
+                cursor.execute("""
+                    INSERT INTO keyword_filters (user_id, keyword)
+                    VALUES (?, ?)
+                """, (current_user['id'], clean_kw))
+                existing_keywords.add(clean_kw.casefold())
+                added_count += 1
+            except Exception:
+                skipped_count += 1
 
-        try:
-            cursor.execute("""
-                INSERT INTO keyword_filters (user_id, keyword)
-                VALUES (?, ?)
-            """, (current_user['id'], clean_kw))
-            existing_keywords.add(clean_kw.casefold())
-            added_count += 1
-        except Exception:
-            skipped_count += 1
-
-    conn.commit()
-    conn.close()
+        conn.commit()
+    finally:
+        conn.close()
 
     return jsonify({
         'success': True,
@@ -2058,55 +2060,57 @@ def import_keyword_filters(current_user):
 def get_diagnostics(current_user):
     """Tagastab süsteemi ja konto diagnostika ülevaate Control Plane töölauale."""
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
-    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
-    join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+        user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+        kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+        join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
 
-    cursor.execute("SELECT COUNT(*) FROM sources WHERE user_id = ?", (current_user['id'],))
-    row = cursor.fetchone()
-    total_sources = row[0] if row else 0
+        cursor.execute("SELECT COUNT(*) FROM sources WHERE user_id = ?", (current_user['id'],))
+        row = cursor.fetchone()
+        total_sources = row[0] if row else 0
 
-    cursor.execute("SELECT MAX(last_polled_at) FROM sources WHERE user_id = ?", (current_user['id'],))
-    lp_row = cursor.fetchone()
-    last_polled_at = lp_row[0] if lp_row and lp_row[0] else None
+        cursor.execute("SELECT MAX(last_polled_at) FROM sources WHERE user_id = ?", (current_user['id'],))
+        lp_row = cursor.fetchone()
+        last_polled_at = lp_row[0] if lp_row and lp_row[0] else None
 
-    unread_sql = f"""
-        SELECT COUNT(a.id)
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_read = 0{join_kw_clause}
-    """
-    unread_params = [current_user['id']] + list(kw_params)
-    cursor.execute(unread_sql, unread_params)
-    unr_row = cursor.fetchone()
-    total_unread = unr_row[0] if unr_row else 0
+        unread_sql = f"""
+            SELECT COUNT(a.id)
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE s.user_id = ? AND a.is_read = 0{join_kw_clause}
+        """
+        unread_params = [current_user['id']] + list(kw_params)
+        cursor.execute(unread_sql, unread_params)
+        unr_row = cursor.fetchone()
+        total_unread = unr_row[0] if unr_row else 0
 
-    rl_sql = f"""
-        SELECT COUNT(a.id)
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_read_later = 1{join_kw_clause}
-    """
-    cursor.execute(rl_sql, unread_params)
-    rl_row = cursor.fetchone()
-    total_read_later = rl_row[0] if rl_row else 0
+        rl_sql = f"""
+            SELECT COUNT(a.id)
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE s.user_id = ? AND a.is_read_later = 1{join_kw_clause}
+        """
+        cursor.execute(rl_sql, unread_params)
+        rl_row = cursor.fetchone()
+        total_read_later = rl_row[0] if rl_row else 0
 
-    rec_sql = f"""
-        SELECT a.id, a.title, a.url, a.published_at, a.is_read, a.is_read_later, s.name as source_name, s.tags as source_tags
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ?{join_kw_clause}
-        ORDER BY a.published_at DESC, a.id DESC
-        LIMIT 10
-    """
-    cursor.execute(rec_sql, unread_params)
-    recent_articles = [dict(r) for r in cursor.fetchall()]
+        rec_sql = f"""
+            SELECT a.id, a.title, a.url, a.published_at, a.is_read, a.is_read_later, s.name as source_name, s.tags as source_tags
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE s.user_id = ?{join_kw_clause}
+            ORDER BY a.published_at DESC, a.id DESC
+            LIMIT 10
+        """
+        cursor.execute(rec_sql, unread_params)
+        recent_articles = [dict(r) for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
     if user_keywords:
         recent_articles = filter_articles_by_keywords(recent_articles, user_keywords)
-
-    conn.close()
 
     is_refreshing = (current_user['id'] in active_user_refreshes) or global_is_refreshing
 
@@ -2130,25 +2134,27 @@ def get_diagnostics(current_user):
 def get_read_later_articles(current_user):
     """Tagastab kasutaja 'Loe hiljem' nimekirja kuuluvad artiklid."""
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
-    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
-    join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+        user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+        kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+        join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
 
-    sql = f"""
-        SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
-               s.name as source_name, s.logo_url as source_logo, s.tags as source_tags
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_read_later = 1{join_kw_clause}
-        ORDER BY a.published_at DESC, a.id DESC
-        LIMIT 100
-    """
-    params = [current_user['id']] + list(kw_params)
-    cursor.execute(sql, params)
-    rows = cursor.fetchall()
-    conn.close()
+        sql = f"""
+            SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
+                   s.name as source_name, s.logo_url as source_logo, s.tags as source_tags
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE s.user_id = ? AND a.is_read_later = 1{join_kw_clause}
+            ORDER BY a.published_at DESC, a.id DESC
+            LIMIT 100
+        """
+        params = [current_user['id']] + list(kw_params)
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
 
     articles = [dict(r) for r in rows]
     if user_keywords:
@@ -2161,23 +2167,21 @@ def get_read_later_articles(current_user):
 def remove_article_from_read_later(current_user, article_id):
     """Eemaldab artikli 'Loe hiljem' nimekirjast ja kustutab selle andmebaasist."""
     conn = get_db_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT a.id, a.source_id, a.url
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE a.id = ? AND s.user_id = ? AND a.is_read_later = 1
-    """, (article_id, current_user['id']))
-    row = cursor.fetchone()
-    if not row:
-        conn.close()
-        return jsonify({'error': 'Artiklit ei leitud Loe hiljem nimekirjast!'}), 404
-
-    source_id = row['source_id']
-    url = row['url']
-
     try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT a.id, a.source_id, a.url
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE a.id = ? AND s.user_id = ? AND a.is_read_later = 1
+        """, (article_id, current_user['id']))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({'error': 'Artiklit ei leitud Loe hiljem nimekirjast!'}), 404
+
+        source_id = row['source_id']
+        url = row['url']
+
         cursor.execute("INSERT OR IGNORE INTO deleted_articles (source_id, url) VALUES (?, ?)", (source_id, url))
         cursor.execute("DELETE FROM articles WHERE id = ?", (article_id,))
         conn.commit()
@@ -2194,54 +2198,92 @@ def remove_article_from_read_later(current_user, article_id):
 @login_required
 def get_sources(current_user):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
-    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
-    join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+    try:
+        cursor = conn.cursor()
+        user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+        kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+        join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
 
-    query_params = list(kw_params)
-    query_params.append(current_user['id'])
+        query_params = list(kw_params)
+        query_params.append(current_user['id'])
 
-    cursor.execute(f"""
-        SELECT s.id, s.name, s.url, s.is_rss, s.logo_url, s.tags, s.last_polled_at, s.created_at,
-               COUNT(CASE WHEN a.is_read = 0 THEN 1 END) as unread_count,
-               COUNT(a.id) as total_count
-        FROM sources s
-        LEFT JOIN articles a ON s.id = a.source_id{join_kw_clause}
-        WHERE s.user_id = ?
-        GROUP BY s.id
-        ORDER BY s.name COLLATE NOCASE ASC
-    """, query_params)
-    rows = cursor.fetchall()
-    sources = []
-    for r in rows:
-        d = dict(r)
-        raw_tags = d.get('tags') or ''
-        d['tags_list'] = [t.strip() for t in raw_tags.split(',') if t.strip()]
-        sources.append(d)
+        cursor.execute(f"""
+            SELECT s.id, s.name, s.url, s.is_rss, s.logo_url, s.tags, s.last_polled_at, s.created_at,
+                   COUNT(CASE WHEN a.is_read = 0 THEN 1 END) as unread_count,
+                   COUNT(a.id) as total_count
+            FROM sources s
+            LEFT JOIN articles a ON s.id = a.source_id{join_kw_clause}
+            WHERE s.user_id = ?
+            GROUP BY s.id
+            ORDER BY s.name COLLATE NOCASE ASC
+        """, query_params)
+        rows = cursor.fetchall()
+        sources = []
+        for r in rows:
+            d = dict(r)
+            raw_tags = d.get('tags') or ''
+            d['tags_list'] = [t.strip() for t in raw_tags.split(',') if t.strip()]
+            sources.append(d)
 
-    rl_params = [current_user['id']]
-    rl_kw_clause = ""
-    if kw_conditions:
-        rl_kw_clause = " AND " + " AND ".join(kw_conditions)
-        rl_params.extend(kw_params)
+        rl_params = [current_user['id']]
+        rl_kw_clause = ""
+        if kw_conditions:
+            rl_kw_clause = " AND " + " AND ".join(kw_conditions)
+            rl_params.extend(kw_params)
 
-    cursor.execute(f"""
-        SELECT COUNT(*)
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_read_later = 1{rl_kw_clause}
-    """, rl_params)
-    rl_row = cursor.fetchone()
-    read_later_count = rl_row[0] if rl_row else 0
-
-    conn.close()
+        cursor.execute(f"""
+            SELECT COUNT(*)
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE s.user_id = ? AND a.is_read_later = 1{rl_kw_clause}
+        """, rl_params)
+        rl_row = cursor.fetchone()
+        read_later_count = rl_row[0] if rl_row else 0
+    finally:
+        conn.close()
     is_user_refreshing = (current_user['id'] in active_user_refreshes) or global_is_refreshing
     return jsonify({
         'sources': sources,
         'read_later_count': read_later_count,
         'is_refreshing': is_user_refreshing
     })
+
+def build_source_discovery_warning(meta: dict) -> dict | None:
+    """
+    Kontrollib allika esmase tuvastuse tulemust ja tagastab kasutajale mõeldud
+    hoiatuse objekti, kui lehelt ei leitud ühtegi uudist ega RSS-voogu (nt SPA/JS kest).
+    Kui allikas on toimiv RSS-voog või HTML-kraapimine leidis artikleid, tagastab None.
+    """
+    if not meta:
+        return None
+    if meta.get('is_rss'):
+        return None
+    if (meta.get('articles_count') or 0) > 0:
+        return None
+
+    if meta.get('fetch_error'):
+        warning_code = 'fetch_failed'
+        message = (
+            'Sellelt aadressilt ei õnnestunud uudiseid laadida '
+            '(leht ei vasta, tagastas vea või blokeerib automaatpäringuid).'
+        )
+    elif meta.get('is_dynamic_js'):
+        warning_code = 'dynamic_js'
+        message = (
+            'Sellelt aadressilt ei leitud ühtegi uudist — leht laeb sisu '
+            'dünaamiliselt JavaScriptiga ega sobi otsekraapimiseks.'
+        )
+    else:
+        warning_code = 'no_articles'
+        message = 'Sellelt lehelt ei leitud ühtegi uudisartiklit ega uudisvoogu (RSS/JSON).'
+
+    return {
+        'error': message,
+        'warning_code': warning_code,
+        'can_force': True,
+        'suggested_rss_url': meta.get('suggested_rss_url')
+    }
+
 
 @app.route('/api/sources', methods=['POST'])
 @login_required
@@ -2251,6 +2293,7 @@ def add_source(current_user):
     name = data.get('name', '').strip()
     logo_url = data.get('logo_url', '').strip()
     tags = clean_tags(data.get('tags', ''))
+    force = bool(data.get('force', False))
 
     if not url:
         return jsonify({'error': 'URL on kohustuslik!'}), 400
@@ -2275,34 +2318,51 @@ def add_source(current_user):
             'name': default_name,
             'url': url,
             'is_rss': False,
-            'logo_url': f"https://www.google.com/s2/favicons?domain={domain}&sz=64"
+            'logo_url': f"https://www.google.com/s2/favicons?domain={domain}&sz=64",
+            'articles_count': 0,
+            'is_dynamic_js': False,
+            'fetch_error': str(disc_err),
+            'suggested_rss_url': None
         }
 
     final_name = name if name else (meta.get('name') or url)
     final_url = meta.get('url') or url
-    final_logo = logo_url if logo_url else meta.get('logo_url')
+    custom_logo = parser.sanitize_image_url(logo_url, final_url) if logo_url else ''
+    final_logo = custom_logo if custom_logo else parser.sanitize_image_url(meta.get('logo_url') or '', final_url)
     is_rss = 1 if meta.get('is_rss') else 0
 
     conn = get_db_connection()
-    cursor = conn.cursor()
     try:
-        cursor.execute("""
-            INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
-            VALUES (?, ?, ?, ?, ?, ?)
-            RETURNING id
-        """, (current_user['id'], final_name, final_url, is_rss, final_logo, tags))
-        ret_row = cursor.fetchone()
-        source_id = ret_row[0] if ret_row else cursor.lastrowid
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        err_str = str(e).lower()
-        if 'unique' in err_str or 'already exists' in err_str:
-            return jsonify({'error': 'See allikas või URL on juba lisatud!'}), 400
-        app.logger.error(f"Viga allika lisamisel andmebaasi: {e}", exc_info=True)
-        return jsonify({'error': 'Allika salvestamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
+        cursor = conn.cursor()
 
-    conn.close()
+        # Kontrolli esmalt, kas täpselt sama URL on kasutajal juba olemas
+        cursor.execute("SELECT id FROM sources WHERE user_id = ? AND url = ?", (current_user['id'], final_url))
+        if cursor.fetchone():
+            return jsonify({'error': 'See allikas või URL on juba lisatud!'}), 400
+
+        # Kui allikast ei leitud ühtegi artiklit ega RSS-voogu ja kasutaja pole sundlisamist kinnitanud
+        if not force:
+            warning = build_source_discovery_warning(meta)
+            if warning:
+                return jsonify({'success': False, **warning}), 422
+
+        try:
+            cursor.execute("""
+                INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
+                VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING id
+            """, (current_user['id'], final_name, final_url, is_rss, final_logo, tags))
+            ret_row = cursor.fetchone()
+            source_id = ret_row[0] if ret_row else cursor.lastrowid
+            conn.commit()
+        except Exception as e:
+            err_str = str(e).lower()
+            if 'unique' in err_str or 'already exists' in err_str:
+                return jsonify({'error': 'See allikas või URL on juba lisatud!'}), 400
+            app.logger.error(f"Viga allika lisamisel andmebaasi: {e}", exc_info=True)
+            return jsonify({'error': 'Allika salvestamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
+    finally:
+        conn.close()
 
     # Tõmba kohe selle allika artiklid (20 viimast uudist) taustalõimes
     try:
@@ -2335,6 +2395,7 @@ def update_source(current_user, source_id):
     name = data.get('name', '').strip()
     url = data.get('url', '').strip()
     tags = clean_tags(data.get('tags', ''))
+    force = bool(data.get('force', False))
 
     if not name or not url:
         return jsonify({'error': 'Nimi ja veebiaadress on kohustuslikud!'}), 400
@@ -2346,44 +2407,71 @@ def update_source(current_user, source_id):
         return jsonify({'error': 'Lubamatu või sisevõrgu veebiaadress!'}), 400
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("SELECT id, name, url, is_rss, logo_url, tags FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
-    source = cursor.fetchone()
-    if not source:
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, name, url, is_rss, logo_url, tags FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
+        source = cursor.fetchone()
+        source_dict = dict(source) if source else None
+    finally:
         conn.close()
+
+    if not source_dict:
         return jsonify({'error': 'Allikat ei leitud'}), 404
 
-    url_changed = (url != source['url'])
-    is_rss = source['is_rss']
-    final_logo = source['logo_url']
+    url_changed = (url != source_dict['url'])
+    is_rss = source_dict['is_rss']
+    final_logo = source_dict['logo_url']
+    meta = None
 
+    # Välised võrgupäringud toimuvad väljaspool avatud andmebaasiühendust
     if url_changed:
         try:
             meta = parser.discover_source(url)
             url = meta['url']
             is_rss = 1 if meta['is_rss'] else 0
             if meta.get('logo_url'):
-                final_logo = meta['logo_url']
-        except Exception:
-            pass
+                sanitized_logo = parser.sanitize_image_url(meta['logo_url'], url)
+                if sanitized_logo:
+                    final_logo = sanitized_logo
+        except Exception as disc_err:
+            meta = {
+                'url': url,
+                'is_rss': False,
+                'articles_count': 0,
+                'is_dynamic_js': False,
+                'fetch_error': str(disc_err),
+                'suggested_rss_url': None
+            }
+        url_changed = (url != source_dict['url'])
 
+    conn = get_db_connection()
     try:
-        cursor.execute("""
-            UPDATE sources
-            SET name = ?, url = ?, is_rss = ?, logo_url = ?, tags = ?
-            WHERE id = ? AND user_id = ?
-        """, (name, url, is_rss, final_logo, tags, source_id, current_user['id']))
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        err_str = str(e).lower()
-        if 'unique' in err_str:
-            return jsonify({'error': 'See veebiaadress on juba teise allika poolt kasutusel!'}), 400
-        app.logger.error(f"Viga allika uuendamisel: {e}", exc_info=True)
-        return jsonify({'error': 'Allika uuendamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
+        cursor = conn.cursor()
+        if url_changed:
+            cursor.execute("SELECT id FROM sources WHERE user_id = ? AND url = ? AND id != ?", (current_user['id'], url, source_id))
+            if cursor.fetchone():
+                return jsonify({'error': 'See veebiaadress on juba teise allika poolt kasutusel!'}), 400
 
-    conn.close()
+            if not force and meta is not None:
+                warning = build_source_discovery_warning(meta)
+                if warning:
+                    return jsonify({'success': False, **warning}), 422
+
+        try:
+            cursor.execute("""
+                UPDATE sources
+                SET name = ?, url = ?, is_rss = ?, logo_url = ?, tags = ?
+                WHERE id = ? AND user_id = ?
+            """, (name, url, is_rss, final_logo, tags, source_id, current_user['id']))
+            conn.commit()
+        except Exception as e:
+            err_str = str(e).lower()
+            if 'unique' in err_str:
+                return jsonify({'error': 'See veebiaadress on juba teise allika poolt kasutusel!'}), 400
+            app.logger.error(f"Viga allika uuendamisel: {e}", exc_info=True)
+            return jsonify({'error': 'Allika uuendamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
+    finally:
+        conn.close()
 
     if url_changed:
         thread = threading.Thread(target=refresh_all_sources, args=(source_id, True, current_user['id']))
@@ -2407,11 +2495,10 @@ def update_source(current_user, source_id):
 @login_required
 def delete_source(current_user, source_id):
     conn = get_db_connection()
-    cursor = conn.cursor()
     try:
+        cursor = conn.cursor()
         cursor.execute("SELECT id FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
         if not cursor.fetchone():
-            conn.close()
             return jsonify({'error': 'Allikat ei leitud'}), 404
 
         try:
@@ -2422,11 +2509,11 @@ def delete_source(current_user, source_id):
         cursor.execute("DELETE FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
         conn.commit()
     except Exception as e:
-        conn.close()
         app.logger.error(f"Viga allika kustutamisel: {e}", exc_info=True)
         return jsonify({'error': 'Allika kustutamine ebaõnnestus. Palun proovi hiljem uuesti.'}), 500
+    finally:
+        conn.close()
 
-    conn.close()
     return jsonify({'success': True})
 
 # ==============================================================================
@@ -2438,16 +2525,18 @@ def delete_source(current_user, source_id):
 def export_opml(current_user):
     """Ekspordib kasutaja uudisteallikad standardse OPML 2.0 XML failina koos siltidega."""
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT s.id, s.name, s.url, s.is_rss, s.tags
-        FROM sources s
-        WHERE s.user_id = ?
-        ORDER BY s.name COLLATE NOCASE ASC
-    """, (current_user['id'],))
-    rows = cursor.fetchall()
-    sources = [dict(r) for r in rows]
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT s.id, s.name, s.url, s.is_rss, s.tags
+            FROM sources s
+            WHERE s.user_id = ?
+            ORDER BY s.name COLLATE NOCASE ASC
+        """, (current_user['id'],))
+        rows = cursor.fetchall()
+        sources = [dict(r) for r in rows]
+    finally:
+        conn.close()
 
     import xml.etree.ElementTree as ET
     from datetime import datetime, timezone
@@ -2604,57 +2693,61 @@ def import_opml(current_user):
             feeds.append(f)
 
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT url FROM sources WHERE user_id = ?", (current_user['id'],))
+        existing_urls = {row['url'].strip().lower() for row in cursor.fetchall()}
 
-    cursor.execute("SELECT url FROM sources WHERE user_id = ?", (current_user['id'],))
-    existing_urls = {row['url'].strip().lower() for row in cursor.fetchall()}
+        from urllib.parse import urlparse
 
-    from urllib.parse import urlparse
+        imported_count = 0
+        skipped_count = 0
+        new_source_ids = []
 
-    imported_count = 0
-    skipped_count = 0
-    new_source_ids = []
+        for feed in feeds:
+            feed_url = feed['url'].strip()
+            if not feed_url.startswith(('http://', 'https://')):
+                feed_url = 'https://' + feed_url
 
-    for feed in feeds:
-        feed_url = feed['url'].strip()
-        if not parser.is_safe_url(feed_url):
-            skipped_count += 1
-            continue
+            if not parser.is_safe_url(feed_url):
+                skipped_count += 1
+                continue
 
-        url_lower = feed_url.lower()
-        if url_lower in existing_urls:
-            skipped_count += 1
-            continue
+            url_lower = feed_url.lower()
+            if url_lower in existing_urls:
+                skipped_count += 1
+                continue
 
-        feed_tags = clean_tags(feed.get('tags', ''))
+            feed_tags = clean_tags(feed.get('tags', ''))
 
-        try:
-            parsed = urlparse(feed_url if feed_url.startswith(('http://', 'https://')) else 'https://' + feed_url)
-            domain = parsed.netloc.replace('www.', '')
-            logo_url = f"https://www.google.com/s2/favicons?domain={domain}&sz=64" if domain else ""
-        except Exception:
-            logo_url = ""
+            try:
+                parsed = urlparse(feed_url)
+                domain = parsed.netloc.replace('www.', '')
+                logo_url = f"https://www.google.com/s2/favicons?domain={domain}&sz=64" if domain else ""
+            except Exception:
+                logo_url = ""
 
-        feed_name = feed.get('name') or feed_url
+            feed_name = feed.get('name') or feed_url
 
-        try:
-            cursor.execute("""
-                INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
-                VALUES (?, ?, ?, 1, ?, ?)
-                RETURNING id
-            """, (current_user['id'], feed_name, feed_url, logo_url, feed_tags))
-            ret_row = cursor.fetchone()
-            new_source_id = ret_row[0] if ret_row else cursor.lastrowid
-            if new_source_id:
-                new_source_ids.append(new_source_id)
-            existing_urls.add(url_lower)
-            imported_count += 1
-        except Exception as src_err:
-            print(f"Hoiatus allika lisamisel OPML impordis: {src_err}")
-            skipped_count += 1
+            try:
+                cursor.execute("""
+                    INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
+                    VALUES (?, ?, ?, 1, ?, ?)
+                    RETURNING id
+                """, (current_user['id'], feed_name, feed_url, logo_url, feed_tags))
+                ret_row = cursor.fetchone()
+                new_source_id = ret_row[0] if ret_row else cursor.lastrowid
+                if new_source_id:
+                    new_source_ids.append(new_source_id)
+                existing_urls.add(url_lower)
+                imported_count += 1
+            except Exception as src_err:
+                print(f"Hoiatus allika lisamisel OPML impordis: {src_err}")
+                skipped_count += 1
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+    finally:
+        conn.close()
 
     if new_source_ids:
         try:
@@ -2699,92 +2792,94 @@ def get_articles(current_user):
                 include_read_sources.append(int(sid))
 
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    # Kasutaja märksõnafiltrid
-    user_keywords = get_user_keyword_filters(cursor, current_user['id'])
+        # Kasutaja märksõnafiltrid
+        user_keywords = get_user_keyword_filters(cursor, current_user['id'])
 
-    # Päringu koostamine kasutaja skoobis
-    conditions = ["s.user_id = ?"]
-    params = [current_user['id']]
+        # Päringu koostamine kasutaja skoobis
+        conditions = ["s.user_id = ?"]
+        params = [current_user['id']]
 
-    if read_later:
-        conditions.append("a.is_read_later = 1")
-    else:
-        if include_read:
-            pass
-        elif include_read_sources:
-            placeholders = ','.join(['?'] * len(include_read_sources))
-            conditions.append(f"(a.is_read = 0 OR (a.is_read = 1 AND a.source_id IN ({placeholders})))")
-            params.extend(include_read_sources)
+        if read_later:
+            conditions.append("a.is_read_later = 1")
         else:
-            conditions.append("a.is_read = 0")
+            if include_read:
+                pass
+            elif include_read_sources:
+                placeholders = ','.join(['?'] * len(include_read_sources))
+                conditions.append(f"(a.is_read = 0 OR (a.is_read = 1 AND a.source_id IN ({placeholders})))")
+                params.extend(include_read_sources)
+            else:
+                conditions.append("a.is_read = 0")
 
-    if source_id:
-        conditions.append("a.source_id = ?")
-        params.append(source_id)
-    elif tag:
-        conditions.append("instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0")
-        params.append(tag.strip().lower().replace(' ', ''))
+        if source_id:
+            conditions.append("a.source_id = ?")
+            params.append(source_id)
+        elif tag:
+            conditions.append("instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0")
+            params.append(tag.strip().lower().replace(' ', ''))
 
-    kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
-    if kw_conditions:
-        conditions.extend(kw_conditions)
-        params.extend(kw_params)
+        kw_conditions, kw_params = build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+        if kw_conditions:
+            conditions.extend(kw_conditions)
+            params.extend(kw_params)
 
-    where_clause = "WHERE " + " AND ".join(conditions)
+        where_clause = "WHERE " + " AND ".join(conditions)
 
-    # Iga andmeallika kohta hoitakse ja näidatakse maksimaalselt 25 viimast loetud uudist.
-    # Lugemata uudiste arv ei ole piiratud (kõik lugemata uudised kuvatakse).
-    if (include_read or include_read_sources) and not read_later:
-        query = f"""
-            SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
-                   s.name as source_name, s.logo_url as source_logo
-            FROM (
-                SELECT a2.id, a2.source_id, a2.title, a2.url, a2.image_url, a2.published_at, a2.is_read, a2.is_read_later,
-                       CASE WHEN a2.is_read = 1 THEN
-                           ROW_NUMBER() OVER (PARTITION BY a2.source_id, a2.is_read ORDER BY a2.published_at DESC, a2.id DESC)
-                       ELSE 1 END as read_rn
-                FROM articles a2
-                JOIN sources s ON a2.source_id = s.id
-                {where_clause.replace('a.', 'a2.')}
-            ) a
-            JOIN sources s ON a.source_id = s.id
-            WHERE a.read_rn <= 25
-            ORDER BY s.name COLLATE NOCASE ASC, a.published_at DESC, a.id DESC
-        """
-    elif limit_per_source:
-        max_limit = max(1, min(limit_per_source, 500))
-        query = f"""
-            SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
-                   s.name as source_name, s.logo_url as source_logo
-            FROM (
-                SELECT a2.id, a2.source_id, a2.title, a2.url, a2.image_url, a2.published_at, a2.is_read, a2.is_read_later,
-                       ROW_NUMBER() OVER (PARTITION BY a2.source_id ORDER BY a2.published_at DESC, a2.id DESC) as rn
-                FROM articles a2
-                JOIN sources s ON a2.source_id = s.id
-                {where_clause.replace('a.', 'a2.')}
-            ) a
-            JOIN sources s ON a.source_id = s.id
-            WHERE a.rn <= ?
-            ORDER BY s.name COLLATE NOCASE ASC, a.published_at DESC, a.id DESC
-        """
-        params.append(max_limit)
-    else:
-        # Sorteerituna andmeallika nime ja seejärel avaldamise kuupäeva järgi
-        query = f"""
-            SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
-                   s.name as source_name, s.logo_url as source_logo
-            FROM articles a
-            JOIN sources s ON a.source_id = s.id
-            {where_clause}
-            ORDER BY s.name COLLATE NOCASE ASC, a.published_at DESC, a.id DESC
-        """
+        # Iga andmeallika kohta hoitakse ja näidatakse maksimaalselt 25 viimast loetud uudist.
+        # Lugemata uudiste arv ei ole piiratud (kõik lugemata uudised kuvatakse).
+        if (include_read or include_read_sources) and not read_later:
+            query = f"""
+                SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
+                       s.name as source_name, s.logo_url as source_logo
+                FROM (
+                    SELECT a2.id, a2.source_id, a2.title, a2.url, a2.image_url, a2.published_at, a2.is_read, a2.is_read_later,
+                           CASE WHEN a2.is_read = 1 THEN
+                               ROW_NUMBER() OVER (PARTITION BY a2.source_id, a2.is_read ORDER BY a2.published_at DESC, a2.id DESC)
+                           ELSE 1 END as read_rn
+                    FROM articles a2
+                    JOIN sources s ON a2.source_id = s.id
+                    {where_clause.replace('a.', 'a2.')}
+                ) a
+                JOIN sources s ON a.source_id = s.id
+                WHERE a.read_rn <= 25
+                ORDER BY s.name COLLATE NOCASE ASC, a.published_at DESC, a.id DESC
+            """
+        elif limit_per_source:
+            max_limit = max(1, min(limit_per_source, 500))
+            query = f"""
+                SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
+                       s.name as source_name, s.logo_url as source_logo
+                FROM (
+                    SELECT a2.id, a2.source_id, a2.title, a2.url, a2.image_url, a2.published_at, a2.is_read, a2.is_read_later,
+                           ROW_NUMBER() OVER (PARTITION BY a2.source_id ORDER BY a2.published_at DESC, a2.id DESC) as rn
+                    FROM articles a2
+                    JOIN sources s ON a2.source_id = s.id
+                    {where_clause.replace('a.', 'a2.')}
+                ) a
+                JOIN sources s ON a.source_id = s.id
+                WHERE a.rn <= ?
+                ORDER BY s.name COLLATE NOCASE ASC, a.published_at DESC, a.id DESC
+            """
+            params.append(max_limit)
+        else:
+            # Sorteerituna andmeallika nime ja seejärel avaldamise kuupäeva järgi
+            query = f"""
+                SELECT a.id, a.source_id, a.title, a.url, a.image_url, a.published_at, a.is_read, a.is_read_later,
+                       s.name as source_name, s.logo_url as source_logo
+                FROM articles a
+                JOIN sources s ON a.source_id = s.id
+                {where_clause}
+                ORDER BY s.name COLLATE NOCASE ASC, a.published_at DESC, a.id DESC
+            """
 
-    cursor.execute(query, params)
-    rows = cursor.fetchall()
-    articles = [dict(r) for r in rows]
-    conn.close()
+        cursor.execute(query, params)
+        rows = cursor.fetchall()
+        articles = [dict(r) for r in rows]
+    finally:
+        conn.close()
 
     # "Loe hiljem" vaates käsitletakse ja kuvatakse artikleid alati puhtalt lugemata kujul
     if read_later:
@@ -2802,49 +2897,49 @@ def get_articles(current_user):
 def toggle_read_later(current_user, article_id):
     data = request.get_json(silent=True) or {}
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT a.id, a.source_id, a.url, a.is_read_later
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE a.id = ? AND s.user_id = ?
-    """, (article_id, current_user['id']))
-    row = cursor.fetchone()
-    if not row:
+        cursor.execute("""
+            SELECT a.id, a.source_id, a.url, a.is_read_later
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE a.id = ? AND s.user_id = ?
+        """, (article_id, current_user['id']))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({'error': 'Artiklit ei leitud'}), 404
+
+        current_val = bool(row['is_read_later'])
+        if 'is_read_later' in data:
+            new_val = 1 if data['is_read_later'] else 0
+        else:
+            new_val = 0 if current_val else 1
+
+        # Kui uudiselt eemaldatakse märge "Loe hiljem", kustutatakse see andmebaasist ja salvestatakse URL tabelisse deleted_articles
+        should_delete = bool(current_val and new_val == 0)
+
+        if should_delete:
+            try:
+                cursor.execute("INSERT OR IGNORE INTO deleted_articles (source_id, url) VALUES (?, ?)", (row['source_id'], row['url']))
+            except Exception as del_err:
+                print(f"Hoiatus deleted_articles lisamisel: {del_err}")
+            cursor.execute("DELETE FROM articles WHERE id = ?", (article_id,))
+            conn.commit()
+        else:
+            cursor.execute("UPDATE articles SET is_read_later = 1 WHERE id = ?", (article_id,))
+            conn.commit()
+
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE s.user_id = ? AND a.is_read_later = 1
+        """, (current_user['id'],))
+        rl_row = cursor.fetchone()
+        read_later_count = rl_row[0] if rl_row else 0
+    finally:
         conn.close()
-        return jsonify({'error': 'Artiklit ei leitud'}), 404
-
-    current_val = bool(row['is_read_later'])
-    if 'is_read_later' in data:
-        new_val = 1 if data['is_read_later'] else 0
-    else:
-        new_val = 0 if current_val else 1
-
-    # Kui uudiselt eemaldatakse märge "Loe hiljem", kustutatakse see andmebaasist ja salvestatakse URL tabelisse deleted_articles
-    should_delete = bool(current_val and new_val == 0)
-
-    if should_delete:
-        try:
-            cursor.execute("INSERT OR IGNORE INTO deleted_articles (source_id, url) VALUES (?, ?)", (row['source_id'], row['url']))
-        except Exception as del_err:
-            print(f"Hoiatus deleted_articles lisamisel: {del_err}")
-        cursor.execute("DELETE FROM articles WHERE id = ?", (article_id,))
-        conn.commit()
-    else:
-        cursor.execute("UPDATE articles SET is_read_later = 1 WHERE id = ?", (article_id,))
-        conn.commit()
-
-    cursor.execute("""
-        SELECT COUNT(*)
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE s.user_id = ? AND a.is_read_later = 1
-    """, (current_user['id'],))
-    rl_row = cursor.fetchone()
-    read_later_count = rl_row[0] if rl_row else 0
-
-    conn.close()
 
     return jsonify({
         'success': True,
@@ -2861,26 +2956,27 @@ def mark_article_read(current_user, article_id):
     is_read = 1 if data.get('is_read', True) else 0
 
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT a.id, a.is_read, a.source_id
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE a.id = ? AND s.user_id = ?
-    """, (article_id, current_user['id']))
-    row = cursor.fetchone()
-    if not row:
+        cursor.execute("""
+            SELECT a.id, a.is_read, a.source_id
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE a.id = ? AND s.user_id = ?
+        """, (article_id, current_user['id']))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({'error': 'Artiklit ei leitud'}), 404
+
+        cursor.execute("UPDATE articles SET is_read = ? WHERE id = ?", (is_read, article_id))
+        if is_read == 1:
+            s_id = row['source_id'] if isinstance(row, dict) or hasattr(row, '__getitem__') else row[2]
+            prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+
+        conn.commit()
+    finally:
         conn.close()
-        return jsonify({'error': 'Artiklit ei leitud'}), 404
-
-    cursor.execute("UPDATE articles SET is_read = ? WHERE id = ?", (is_read, article_id))
-    if is_read == 1:
-        s_id = row['source_id'] if isinstance(row, dict) or hasattr(row, '__getitem__') else row[2]
-        prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
-
-    conn.commit()
-    conn.close()
 
     return jsonify({'success': True, 'article_id': article_id, 'is_read': is_read})
 
@@ -2888,25 +2984,26 @@ def mark_article_read(current_user, article_id):
 @login_required
 def mark_article_opened(current_user, article_id):
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT a.id, a.source_id
-        FROM articles a
-        JOIN sources s ON a.source_id = s.id
-        WHERE a.id = ? AND s.user_id = ?
-    """, (article_id, current_user['id']))
-    row = cursor.fetchone()
-    if not row:
+        cursor.execute("""
+            SELECT a.id, a.source_id
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE a.id = ? AND s.user_id = ?
+        """, (article_id, current_user['id']))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({'error': 'Artiklit ei leitud'}), 404
+
+        cursor.execute("UPDATE articles SET is_read = 1 WHERE id = ?", (article_id,))
+        s_id = row['source_id'] if isinstance(row, dict) or hasattr(row, '__getitem__') else row[1]
+        prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+
+        conn.commit()
+    finally:
         conn.close()
-        return jsonify({'error': 'Artiklit ei leitud'}), 404
-
-    cursor.execute("UPDATE articles SET is_read = 1 WHERE id = ?", (article_id,))
-    s_id = row['source_id'] if isinstance(row, dict) or hasattr(row, '__getitem__') else row[1]
-    prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
-
-    conn.commit()
-    conn.close()
 
     return jsonify({'success': True, 'article_id': article_id, 'is_read': 1})
 
@@ -2930,36 +3027,38 @@ def mark_articles_batch(current_user):
     valid_ids = valid_ids[:500]
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    placeholders = ','.join('?' for _ in valid_ids)
+    try:
+        cursor = conn.cursor()
+        placeholders = ','.join('?' for _ in valid_ids)
 
-    # Leiame seotud allikad enne uuendamist
-    cursor.execute(f"""
-        SELECT DISTINCT source_id FROM articles
-        WHERE id IN ({placeholders})
-          AND is_read = 0
-          AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-    """, valid_ids + [current_user['id']])
-    source_rows = cursor.fetchall()
-    affected_source_ids = [
-        r['source_id'] if isinstance(r, dict) or hasattr(r, '__getitem__') else r[0]
-        for r in source_rows
-    ]
+        # Leiame seotud allikad enne uuendamist
+        cursor.execute(f"""
+            SELECT DISTINCT source_id FROM articles
+            WHERE id IN ({placeholders})
+              AND is_read = 0
+              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+        """, valid_ids + [current_user['id']])
+        source_rows = cursor.fetchall()
+        affected_source_ids = [
+            r['source_id'] if isinstance(r, dict) or hasattr(r, '__getitem__') else r[0]
+            for r in source_rows
+        ]
 
-    cursor.execute(f"""
-        UPDATE articles
-        SET is_read = 1
-        WHERE id IN ({placeholders})
-          AND is_read = 0
-          AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-    """, valid_ids + [current_user['id']])
-    affected = cursor.rowcount
+        cursor.execute(f"""
+            UPDATE articles
+            SET is_read = 1
+            WHERE id IN ({placeholders})
+              AND is_read = 0
+              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+        """, valid_ids + [current_user['id']])
+        affected = cursor.rowcount
 
-    for s_id in affected_source_ids:
-        prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+        for s_id in affected_source_ids:
+            prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+    finally:
+        conn.close()
 
     return jsonify({'success': True, 'affected': affected})
 
@@ -2970,68 +3069,70 @@ def mark_all_read(current_user):
     tag = (request.args.get('tag') or '').strip().lower()
     read_later = request.args.get('read_later', '0') == '1'
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    if read_later:
-        if source_id:
+        if read_later:
+            if source_id:
+                cursor.execute("""
+                    UPDATE articles
+                    SET is_read = 1
+                    WHERE source_id = ? AND is_read_later = 1 AND is_read = 0
+                      AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+                """, (source_id, current_user['id']))
+            else:
+                cursor.execute("""
+                    UPDATE articles
+                    SET is_read = 1
+                    WHERE is_read_later = 1 AND is_read = 0
+                      AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
+                """, (current_user['id'],))
+        elif source_id:
             cursor.execute("""
                 UPDATE articles
                 SET is_read = 1
-                WHERE source_id = ? AND is_read_later = 1 AND is_read = 0
+                WHERE source_id = ? AND is_read = 0
                   AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
             """, (source_id, current_user['id']))
+        elif tag:
+            cursor.execute("""
+                UPDATE articles
+                SET is_read = 1
+                WHERE is_read = 0
+                  AND source_id IN (
+                      SELECT id FROM sources
+                      WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
+                  )
+            """, (current_user['id'], tag.replace(' ', '')))
         else:
             cursor.execute("""
                 UPDATE articles
                 SET is_read = 1
-                WHERE is_read_later = 1 AND is_read = 0
+                WHERE is_read = 0
                   AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
             """, (current_user['id'],))
-    elif source_id:
-        cursor.execute("""
-            UPDATE articles
-            SET is_read = 1
-            WHERE source_id = ? AND is_read = 0
-              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-        """, (source_id, current_user['id']))
-    elif tag:
-        cursor.execute("""
-            UPDATE articles
-            SET is_read = 1
-            WHERE is_read = 0
-              AND source_id IN (
-                  SELECT id FROM sources
-                  WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
-              )
-        """, (current_user['id'], tag.replace(' ', '')))
-    else:
-        cursor.execute("""
-            UPDATE articles
-            SET is_read = 1
-            WHERE is_read = 0
-              AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-        """, (current_user['id'],))
-    affected = cursor.rowcount
-    if affected > 0 and not read_later:
-        # Kärbime loetud uudised (kuni 25 viimast allika kohta)
-        if source_id:
-            prune_unread_articles(cursor, source_id, max_unread=500, max_read=25)
-        elif tag:
-            cursor.execute("""
-                SELECT id FROM sources
-                WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
-            """, (current_user['id'], tag.replace(' ', '')))
-            for s_row in cursor.fetchall():
-                s_id = s_row['id'] if isinstance(s_row, dict) or hasattr(s_row, '__getitem__') else s_row[0]
-                prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
-        else:
-            cursor.execute("SELECT id FROM sources WHERE user_id = ?", (current_user['id'],))
-            for s_row in cursor.fetchall():
-                s_id = s_row['id'] if isinstance(s_row, dict) or hasattr(s_row, '__getitem__') else s_row[0]
-                prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+        affected = cursor.rowcount
+        if affected > 0 and not read_later:
+            # Kärbime loetud uudised (kuni 25 viimast allika kohta)
+            if source_id:
+                prune_unread_articles(cursor, source_id, max_unread=500, max_read=25)
+            elif tag:
+                cursor.execute("""
+                    SELECT id FROM sources
+                    WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
+                """, (current_user['id'], tag.replace(' ', '')))
+                for s_row in cursor.fetchall():
+                    s_id = s_row['id'] if isinstance(s_row, dict) or hasattr(s_row, '__getitem__') else s_row[0]
+                    prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+            else:
+                cursor.execute("SELECT id FROM sources WHERE user_id = ?", (current_user['id'],))
+                for s_row in cursor.fetchall():
+                    s_id = s_row['id'] if isinstance(s_row, dict) or hasattr(s_row, '__getitem__') else s_row[0]
+                    prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+    finally:
+        conn.close()
 
     return jsonify({'success': True, 'affected': affected})
 
@@ -3056,14 +3157,16 @@ def manual_refresh(current_user):
     try:
         source_id = request.args.get('source_id', type=int)
         conn = get_db_connection()
-        cursor = conn.cursor()
-        if source_id:
-            cursor.execute("SELECT COUNT(*) FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
-        else:
-            cursor.execute("SELECT COUNT(*) FROM sources WHERE user_id = ?", (current_user['id'],))
-        row = cursor.fetchone()
-        count_sources = row[0] if row else 0
-        conn.close()
+        try:
+            cursor = conn.cursor()
+            if source_id:
+                cursor.execute("SELECT COUNT(*) FROM sources WHERE id = ? AND user_id = ?", (source_id, current_user['id']))
+            else:
+                cursor.execute("SELECT COUNT(*) FROM sources WHERE user_id = ?", (current_user['id'],))
+            row = cursor.fetchone()
+            count_sources = row[0] if row else 0
+        finally:
+            conn.close()
 
         if count_sources == 0:
             return jsonify({

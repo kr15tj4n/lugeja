@@ -206,7 +206,7 @@ TOOLS = [
         },
         "annotations": {
             "title": "Artiklite märkimine loetuks",
-            "readOnlyHint": True,
+            "readOnlyHint": False,
             "destructiveHint": False,
             "idempotentHint": True,
             "openWorldHint": False
@@ -227,7 +227,7 @@ TOOLS = [
         },
         "annotations": {
             "title": "Artikli salvestamine Loe hiljem nimekirja",
-            "readOnlyHint": True,
+            "readOnlyHint": False,
             "destructiveHint": False,
             "idempotentHint": True,
             "openWorldHint": False
@@ -280,13 +280,13 @@ TOOLS = [
     },
     {
         "name": "add_source",
-        "description": "Lisab kasutajale uue uudisallika (RSS voo või veebilehe), määrab valikulised sildid ja käivitab selle esmase sünkroonimise.",
+        "description": "Lisab kasutajale uue uudisallika (RSS/Atom voo, JSON-voo nagu Reddit .json või veebilehe), määrab valikulised sildid ja käivitab selle esmase sünkroonimise.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "url": {
                     "type": "string",
-                    "description": "Allika veebiaadress või RSS voo URL."
+                    "description": "Allika veebiaadress (RSS/Atom voo URL, JSON-voo URL nagu Reddit .json või veebileht)."
                 },
                 "name": {
                     "type": "string",
@@ -295,6 +295,11 @@ TOOLS = [
                 "tags": {
                     "type": "string",
                     "description": "Valikulised sildid komadega eraldatult (nt 'uudised,tehnoloogia')."
+                },
+                "force": {
+                    "type": "boolean",
+                    "description": "Valikuline (vaikimisi false). Kui true, salvestab allika ka siis, kui esmasel kontrollil artikleid ei leitud.",
+                    "default": False
                 }
             },
             "required": ["url"]
@@ -871,18 +876,23 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             conn = lugeja.get_db_connection()
             try:
                 cursor = conn.cursor()
-                sql = """
+                user_keywords = lugeja.get_user_keyword_filters(cursor, user_id)
+                kw_conditions, kw_params = lugeja.build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+                join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+
+                sql = f"""
                     SELECT s.id, s.name, s.url, s.tags,
-                           (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id AND a.is_read = 0) as unread_count
+                           COUNT(CASE WHEN a.is_read = 0 THEN 1 END) as unread_count
                     FROM sources s
+                    LEFT JOIN articles a ON s.id = a.source_id{join_kw_clause}
                     WHERE s.user_id = ?
                 """
-                params = [user_id]
+                params = list(kw_params) + [user_id]
                 if tag:
                     sql += " AND instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0"
                     params.append(tag.strip().lower().replace(' ', ''))
 
-                sql += " ORDER BY s.name ASC"
+                sql += " GROUP BY s.id ORDER BY s.name COLLATE NOCASE ASC"
                 cursor.execute(sql, params)
                 rows = cursor.fetchall()
             finally:
@@ -902,9 +912,13 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             url = (args.get('url') or '').strip()
             name = (args.get('name') or '').strip()
             tags = lugeja.clean_tags(args.get('tags', ''))
+            force = bool(args.get('force', False))
 
             if not url:
                 return "Viga: 'url' on kohustuslik.", True
+
+            if not url.startswith(('http://', 'https://')):
+                url = 'https://' + url
 
             if not parser.is_safe_url(url):
                 return "Viga: Lubamatu või sisevõrgu veebiaadress.", True
@@ -913,15 +927,19 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 meta = parser.discover_source(url)
             except Exception as disc_err:
                 from urllib.parse import urlparse
-                parsed = urlparse(url if url.startswith(('http://', 'https://')) else 'https://' + url)
+                parsed = urlparse(url)
                 domain = parsed.netloc.replace('www.', '')
                 name_parts = domain.split('.')
                 default_name = name_parts[0].capitalize() if name_parts else domain
                 meta = {
                     'name': default_name,
-                    'url': url if url.startswith(('http://', 'https://')) else 'https://' + url,
+                    'url': url,
                     'is_rss': False,
-                    'logo_url': f"https://www.google.com/s2/favicons?domain={domain}&sz=64"
+                    'logo_url': f"https://www.google.com/s2/favicons?domain={domain}&sz=64",
+                    'articles_count': 0,
+                    'is_dynamic_js': False,
+                    'fetch_error': str(disc_err),
+                    'suggested_rss_url': None
                 }
 
             final_name = name if name else (meta.get('name') or url)
@@ -932,6 +950,23 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             conn = lugeja.get_db_connection()
             try:
                 cursor = conn.cursor()
+                cursor.execute("SELECT id FROM sources WHERE user_id = ? AND url = ?", (user_id, final_url))
+                if cursor.fetchone():
+                    return "See allikas või URL on juba lisatud.", True
+
+                if not force:
+                    warning = lugeja.build_source_discovery_warning(meta)
+                    if warning:
+                        msg = f"Allikat ei lisatud: {warning['error']}"
+                        if warning.get('suggested_rss_url'):
+                            msg += (
+                                f" Samalt domeenilt leiti töötav üldine uudisvoog: {warning['suggested_rss_url']} "
+                                "— soovi korral paku seda kasutajale või lisa see aadress."
+                            )
+                        else:
+                            msg += " Palun teavita kasutajat ja proovi leida väljaande ametlik uudisvoog (RSS või JSON)."
+                        return msg, True
+
                 cursor.execute("""
                     INSERT INTO sources (user_id, name, url, is_rss, logo_url, tags)
                     VALUES (?, ?, ?, ?, ?, ?)
@@ -1585,17 +1620,26 @@ def oauth_authorize():
     current_user = lugeja.get_current_user()
     error_msg = ""
 
+    if not session.get('oauth_csrf'):
+        session['oauth_csrf'] = secrets.token_hex(20)
+
     if request.method == 'POST':
         action = request.form.get('action')
+        submitted_csrf = request.form.get('csrf_token') or ''
+        expected_csrf = session.get('oauth_csrf') or ''
+
         if action == 'cancel':
             params_to_return = {'error': 'access_denied'}
             if state:
                 params_to_return['state'] = state
             return _build_redirect(params_to_return)
 
-        if not current_user:
-            client_ip = request.headers.get('CF-Connecting-IP') or request.headers.get('X-Forwarded-For') or request.remote_addr or '127.0.0.1'
-            client_ip = client_ip.split(',')[0].strip()
+        if not expected_csrf or not secrets.compare_digest(submitted_csrf, expected_csrf):
+            session['oauth_csrf'] = secrets.token_hex(20)
+            error_msg = "Turvakontroll (CSRF) ebaõnnestus või seanss aegus. Palun kinnita uuesti."
+
+        if not error_msg and not current_user:
+            client_ip = lugeja.get_client_ip()
             if not lugeja.check_rate_limit(client_ip, 'oauth_login', max_requests=10, window_seconds=60):
                 return "Liiga palju sisselogimiskatseid. Palun oota veidi ja proovi uuesti.", 429
 
@@ -1608,14 +1652,20 @@ def oauth_authorize():
                 row = cursor.fetchone()
                 if row and lugeja.check_password_hash(row['password_hash'], password):
                     current_user = dict(row)
-                    session['user_id'] = current_user['id']
+                    new_csrf = secrets.token_hex(20)
+                    session.clear()
                     session.permanent = True
+                    session['user_id'] = current_user['id']
+                    session['username'] = current_user['username']
+                    session['pwd_version'] = lugeja.get_pwd_version(row['password_hash'])
+                    session['oauth_csrf'] = new_csrf
                 else:
                     error_msg = "Vale kasutajanimi või parool!"
             finally:
                 conn.close()
 
         if current_user and not error_msg:
+            session.pop('oauth_csrf', None)
             auth_code = secrets.token_urlsafe(32)
             with _oauth_lock:
                 _oauth_codes[auth_code] = {
@@ -1654,6 +1704,7 @@ def oauth_authorize():
     code_challenge_esc = html.escape(code_challenge)
     code_challenge_method_esc = html.escape(code_challenge_method)
     state_esc = html.escape(state)
+    csrf_esc = html.escape(session.get('oauth_csrf') or '')
     app_display_name = (registered_client.get('client_name') if registered_client else None) or "Google Gemini / AI MCP Klient"
     app_name_esc = html.escape(app_display_name)
 
@@ -1677,7 +1728,7 @@ def oauth_authorize():
     .user-info {{ background: #252B27; padding: 12px 16px; border-radius: 12px; font-size: 13px; color: #DEE4DE; margin-bottom: 24px; }}
     .form-group {{ margin-bottom: 16px; }}
     .form-group label {{ display: block; font-size: 13px; color: #BFC9C0; margin-bottom: 6px; }}
-    .form-group input {{ width: 100%; padding: 12px 14px; background: #171D19; border: 1px solid #303632; border-radius: 12px; color: #DEE4DE; font-size: 14px; box-sizing: border-box; outline: none; }}
+    .form-group input {{ width: 100%; padding: 12px 14px; background: #171D19; border: 1px solid #303632; border-radius: 12px; color: #DEE4DE; font-size: 16px; box-sizing: border-box; outline: none; }}
     .form-group input:focus {{ border-color: #8BD69E; }}
     .error-box {{ background: #561616; color: #FFB4AB; padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }}
     .btn-group {{ display: flex; gap: 12px; margin-top: 24px; }}
@@ -1706,6 +1757,7 @@ def oauth_authorize():
     {error_html}
 
     <form method="POST" action="/oauth/authorize">
+      <input type="hidden" name="csrf_token" value="{csrf_esc}">
       <input type="hidden" name="client_id" value="{client_id_esc}">
       <input type="hidden" name="redirect_uri" value="{redirect_uri_esc}">
       <input type="hidden" name="code_challenge" value="{code_challenge_esc}">

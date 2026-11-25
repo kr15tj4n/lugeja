@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let activeResetToken = window.INITIAL_RESET_TOKEN || null;
   let systemHasUsers = true;
   let isRefreshing = false;
+  let refreshPollTimer = null;
   let pendingDeleteSourceId = null;
 
   // DOM elemendid
@@ -85,6 +86,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const editSourceName = document.getElementById('editSourceName');
   const editSourceUrl = document.getElementById('editSourceUrl');
   const editSourceTags = document.getElementById('editSourceTags');
+  const editSourceErrorBanner = document.getElementById('editSourceErrorBanner');
+  const btnSubmitEditSource = document.getElementById('btnSubmitEditSource');
 
   const deleteSourceModal = document.getElementById('deleteSourceModal');
   const deleteSourceName = document.getElementById('deleteSourceName');
@@ -129,6 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const resetPasswordForm = document.getElementById('resetPasswordForm');
   const authErrorBanner = document.getElementById('authErrorBanner');
   const authSuccessBanner = document.getElementById('authSuccessBanner');
+  const authAdminHint = document.getElementById('authAdminHint');
   const btnForgotPassword = document.getElementById('btnForgotPassword');
   const btnBackToLoginFromForgot = document.getElementById('btnBackToLoginFromForgot');
   const btnBackToLoginFromReset = document.getElementById('btnBackToLoginFromReset');
@@ -147,31 +151,42 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/'/g, '&#039;');
   }
 
-  function showToast(message, type = 'success') {
+  function showToast(message, type = 'success', durationMs = null) {
     const container = document.getElementById('toastContainer');
     if (!container) return;
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
     toast.textContent = message;
     container.appendChild(toast);
+    const timeout = durationMs || (type === 'warning' ? 5500 : 3500);
     setTimeout(() => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(10px)';
       toast.style.transition = 'all 0.3s ease';
       setTimeout(() => toast.remove(), 300);
-    }, 3500);
+    }, timeout);
   }
 
   function openModal(modalEl) {
     if (!modalEl) return;
     modalEl.classList.add('active');
+    modalEl.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
   }
 
   function closeModal(modalEl) {
     if (!modalEl) return;
     modalEl.classList.remove('active');
-    document.body.style.overflow = '';
+    modalEl.setAttribute('aria-hidden', 'true');
+    if (document.querySelectorAll('.modal-backdrop.active').length === 0) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function clearUserDataCache() {
+    if ('caches' in window) {
+      caches.delete('lugeja-data').catch(() => {});
+    }
   }
 
   // Sulge modaal taustale vajutades
@@ -232,6 +247,9 @@ document.addEventListener('DOMContentLoaded', () => {
       loginForm.style.display = 'none';
       forgotPasswordForm.style.display = 'none';
       resetPasswordForm.style.display = 'none';
+      if (authAdminHint) {
+        authAdminHint.style.display = systemHasUsers ? 'none' : 'flex';
+      }
     } else if (tab === 'forgot') {
       forgotPasswordForm.style.display = 'flex';
       loginForm.style.display = 'none';
@@ -441,6 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch (e) { }
+    clearUserDataCache();
     currentUser = null;
     showToast('Oled välja logitud.');
     showAuthOverlay('login');
@@ -504,6 +523,11 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnCancelDeleteAccount) btnCancelDeleteAccount.addEventListener('click', () => closeModal(deleteAccountModal));
   if (btnConfirmDeleteAccount) {
     btnConfirmDeleteAccount.addEventListener('click', async () => {
+      if (btnConfirmDeleteAccount.disabled) return;
+      const origHtml = btnConfirmDeleteAccount.dataset.origHtml || btnConfirmDeleteAccount.innerHTML;
+      btnConfirmDeleteAccount.dataset.origHtml = origHtml;
+      btnConfirmDeleteAccount.disabled = true;
+      btnConfirmDeleteAccount.textContent = 'Kustutan...';
       try {
         const res = await fetch('/api/auth/delete-account', { method: 'POST' });
         const data = await res.json();
@@ -511,13 +535,20 @@ document.addEventListener('DOMContentLoaded', () => {
           showToast(data.error || 'Konto kustutamine ebaõnnestus.', 'error');
           return;
         }
+        clearUserDataCache();
         closeModal(deleteAccountModal);
         closeModal(userProfileModal);
         currentUser = null;
+        if (data.has_users !== undefined) {
+          systemHasUsers = Boolean(data.has_users);
+        }
         showToast('Sinu konto on edukalt kustutatud.');
-        showAuthOverlay('register');
+        showAuthOverlay(systemHasUsers ? 'login' : 'register');
       } catch (err) {
         showToast('Ühenduse viga konto kustutamisel.', 'error');
+      } finally {
+        btnConfirmDeleteAccount.disabled = false;
+        btnConfirmDeleteAccount.innerHTML = origHtml;
       }
     });
   }
@@ -567,16 +598,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!articles || articles.length === 0) {
       recentArticlesTableBody.innerHTML = `
-        <tr><td colspan="5" class="table-loading-cell">Uudiseid pole veel sünkroonitud. Vajuta ülal nuppu "Uuenda".</td></tr>
+        <tr class="table-empty-row"><td colspan="5" class="table-loading-cell">Uudiseid pole veel sünkroonitud. Vajuta ülal nuppu "Uuenda".</td></tr>
       `;
       return;
     }
 
     recentArticlesTableBody.innerHTML = articles.map(art => {
       const tags = (art.source_tags || '').split(',').filter(Boolean);
-      const tagsHtml = tags.length > 0
+      const hasTags = tags.length > 0;
+      const tagsHtml = hasTags
         ? tags.map(t => `<span class="tag-badge">${escapeHtml(t.trim())}</span>`).join('')
-        : '<span style="color: var(--md-sys-color-outline);">-</span>';
+        : '<span class="cell-placeholder">-</span>';
 
       const pubTime = art.published_at ? art.published_at.substring(0, 16).replace('T', ' ') : '-';
       const statusPill = art.is_read
@@ -585,11 +617,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
       return `
         <tr>
-          <td><a href="${escapeHtml(art.url)}" target="_blank" rel="noopener noreferrer" class="source-name-title">${escapeHtml(art.title)}</a></td>
-          <td>${escapeHtml(art.source_name || '-')}</td>
-          <td>${tagsHtml}</td>
-          <td style="white-space: nowrap; color: var(--md-sys-color-outline); font-size: 0.8rem;">${pubTime}</td>
-          <td style="text-align: center;">${statusPill}</td>
+          <td class="cell-rec-title"><a href="${escapeHtml(art.url)}" target="_blank" rel="noopener noreferrer" class="source-name-title">${escapeHtml(art.title)}</a></td>
+          <td class="cell-rec-source">${escapeHtml(art.source_name || '-')}</td>
+          <td class="cell-rec-tags${hasTags ? '' : ' cell-empty'}">${tagsHtml}</td>
+          <td class="cell-rec-date" style="white-space: nowrap; color: var(--md-sys-color-outline); font-size: 0.8rem;">${pubTime}</td>
+          <td class="cell-rec-status" style="text-align: center;">${statusPill}</td>
         </tr>
       `;
     }).join('');
@@ -625,16 +657,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (filtered.length === 0) {
       sourcesTableBody.innerHTML = `
-        <tr><td colspan="7" class="table-loading-cell">Ühtegi allikat ei leitud. Lisa uus allikas nupuga "Lisa allikas".</td></tr>
+        <tr class="table-empty-row"><td colspan="7" class="table-loading-cell">Ühtegi allikat ei leitud. Lisa uus allikas nupuga "Lisa allikas".</td></tr>
       `;
       return;
     }
 
     sourcesTableBody.innerHTML = filtered.map(s => {
       const tags = (s.tags || '').split(',').filter(Boolean);
-      const tagsHtml = tags.length > 0
+      const hasTags = tags.length > 0;
+      const tagsHtml = hasTags
         ? tags.map(t => `<span class="tag-badge">${escapeHtml(t.trim())}</span>`).join('')
-        : '<span style="color: var(--md-sys-color-outline); font-size: 0.8rem;">-</span>';
+        : '<span class="cell-placeholder" style="color: var(--md-sys-color-outline); font-size: 0.8rem;">-</span>';
 
       const logoImg = s.logo_url
         ? `<img src="${escapeHtml(s.logo_url)}" alt="" class="source-logo-cell" onerror="this.style.display='none'">`
@@ -646,23 +679,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
       return `
         <tr>
-          <td style="text-align: center;">${logoImg}</td>
-          <td>
+          <td class="cell-source-logo" style="text-align: center;">${logoImg}</td>
+          <td class="cell-source-name">
             <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="source-name-title">${escapeHtml(s.name)}</a>
           </td>
-          <td><div class="source-url-text">${escapeHtml(s.url)}</div></td>
-          <td>${tagsHtml}</td>
-          <td style="text-align: center; font-weight: 600;">
+          <td class="cell-source-url"><div class="source-url-text">${escapeHtml(s.url)}</div></td>
+          <td class="cell-source-tags${hasTags ? '' : ' cell-empty'}">${tagsHtml}</td>
+          <td class="cell-source-unread" style="text-align: center; font-weight: 600;">
             <span style="color: ${s.unread_count > 0 ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline)'}">
               ${s.unread_count}
             </span>
           </td>
-          <td style="white-space: nowrap; font-size: 0.8rem; color: var(--md-sys-color-outline);">${lastPolled}</td>
-          <td style="text-align: right; white-space: nowrap;">
-            <button type="button" class="btn btn-secondary btn-icon-sm btn-edit-source" data-id="${s.id}" title="Muuda allikat">
+          <td class="cell-source-polled" style="white-space: nowrap; font-size: 0.8rem; color: var(--md-sys-color-outline);">${lastPolled}</td>
+          <td class="cell-source-actions" style="text-align: right; white-space: nowrap;">
+            <button type="button" class="btn btn-secondary btn-icon-sm btn-edit-source" data-id="${s.id}" title="Muuda allikat" aria-label="Muuda allikat">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
-            <button type="button" class="btn btn-danger btn-icon-sm btn-delete-source" data-id="${s.id}" data-name="${escapeHtml(s.name)}" title="Kustuta allikas">
+            <button type="button" class="btn btn-danger btn-icon-sm btn-delete-source" data-id="${s.id}" data-name="${escapeHtml(s.name)}" title="Kustuta allikas" aria-label="Kustuta allikas">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
             </button>
           </td>
@@ -691,92 +724,151 @@ document.addEventListener('DOMContentLoaded', () => {
     sourcesSearchInput.addEventListener('input', renderSourcesTable);
   }
 
+  function clearSourceBanner(bannerEl) {
+    if (!bannerEl) return;
+    bannerEl.style.display = 'none';
+    bannerEl.className = 'modal-error-banner';
+    bannerEl.innerHTML = '';
+  }
+
+  function showSourceBanner(bannerEl, data, { onUseRss, onForceSubmit, forceLabel = 'Lisa sellegipoolest' } = {}) {
+    if (!bannerEl) return;
+    const errMsg = (data && data.error) ? data.error : 'Toiming ebaõnnestus.';
+
+    if (!data || !data.warning_code) {
+      bannerEl.className = 'modal-error-banner';
+      bannerEl.textContent = errMsg;
+      bannerEl.style.display = 'block';
+      return;
+    }
+
+    bannerEl.className = 'modal-warning-banner';
+    const suggestedRss = data.suggested_rss_url || '';
+    const rssHintHtml = suggestedRss
+      ? `<div class="modal-warning-rss-hint">Leidsime samalt domeenilt toimiva üldise uudisvoo: <code>${escapeHtml(suggestedRss)}</code></div>`
+      : '';
+
+    const useRssBtnHtml = suggestedRss
+      ? `<button type="button" class="btn btn-primary btn-sm btn-use-suggested-rss">Kasuta leitud uudisvoogu</button>`
+      : '';
+    const forceBtnHtml = data.can_force
+      ? `<button type="button" class="btn btn-secondary btn-sm btn-force-source">${escapeHtml(forceLabel)}</button>`
+      : '';
+
+    bannerEl.innerHTML = `
+      <div class="modal-warning-header">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+        <span>${escapeHtml(errMsg)}</span>
+      </div>
+      ${rssHintHtml}
+      ${(useRssBtnHtml || forceBtnHtml) ? `<div class="modal-warning-actions">${useRssBtnHtml}${forceBtnHtml}</div>` : ''}
+    `;
+    bannerEl.style.display = 'flex';
+
+    const btnUseRss = bannerEl.querySelector('.btn-use-suggested-rss');
+    if (btnUseRss && onUseRss) {
+      btnUseRss.addEventListener('click', () => onUseRss(suggestedRss));
+    }
+    const btnForce = bannerEl.querySelector('.btn-force-source');
+    if (btnForce && onForceSubmit) {
+      btnForce.addEventListener('click', () => onForceSubmit());
+    }
+  }
+
   // Lisa allikas
   if (btnOpenAddSource) {
     btnOpenAddSource.addEventListener('click', () => {
       addSourceForm.reset();
-      if (addSourceErrorBanner) {
-        addSourceErrorBanner.style.display = 'none';
-        addSourceErrorBanner.textContent = '';
-      }
+      clearSourceBanner(addSourceErrorBanner);
       openModal(addSourceModal);
       if (sourceUrlInput) sourceUrlInput.focus();
     });
   }
+  if (sourceUrlInput) {
+    sourceUrlInput.addEventListener('input', () => clearSourceBanner(addSourceErrorBanner));
+  }
   if (btnCloseAddSource) btnCloseAddSource.addEventListener('click', () => closeModal(addSourceModal));
   if (btnCancelAddSource) btnCancelAddSource.addEventListener('click', () => closeModal(addSourceModal));
+
+  async function submitAddSource({ force = false } = {}) {
+    if (btnSubmitSource && btnSubmitSource.disabled) return;
+    const url = (sourceUrlInput ? sourceUrlInput.value : '').trim();
+    const name = (sourceNameInput ? sourceNameInput.value : '').trim();
+    const tags = (sourceTagsInput ? sourceTagsInput.value : '').trim();
+
+    if (!url) {
+      showSourceBanner(addSourceErrorBanner, { error: 'Allika veebiaadress on kohustuslik!' });
+      showToast('Allika veebiaadress on kohustuslik!', 'error');
+      return;
+    }
+
+    clearSourceBanner(addSourceErrorBanner);
+
+    const origBtnHtml = btnSubmitSource
+      ? (btnSubmitSource.dataset.origHtml || btnSubmitSource.innerHTML)
+      : '';
+    if (btnSubmitSource) {
+      btnSubmitSource.dataset.origHtml = origBtnHtml;
+      btnSubmitSource.disabled = true;
+      btnSubmitSource.innerHTML = `
+        <svg class="spin-animation" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="2" x2="12" y2="6"></line>
+          <line x1="12" y1="18" x2="12" y2="22"></line>
+          <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+          <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+          <line x1="2" y1="12" x2="6" y2="12"></line>
+          <line x1="18" y1="12" x2="22" y2="12"></line>
+          <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+          <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+        </svg>
+        <span>Kontrollin ja lisan...</span>
+      `;
+    }
+
+    try {
+      const res = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, name, tags, force })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        const isWarn = Boolean(data.warning_code);
+        showSourceBanner(addSourceErrorBanner, data, {
+          forceLabel: 'Lisa sellegipoolest',
+          onUseRss: (rssUrl) => {
+            if (sourceUrlInput) sourceUrlInput.value = rssUrl;
+            submitAddSource({ force: false });
+          },
+          onForceSubmit: () => submitAddSource({ force: true })
+        });
+        showToast(data.error || 'Allika lisamine ebaõnnestus.', isWarn ? 'warning' : 'error');
+        return;
+      }
+      closeModal(addSourceModal);
+      showToast(`Allikas '${data.source.name}' edukalt lisatud!`);
+      await Promise.all([loadSources(), loadDiagnostics()]);
+      pollUntilRefreshDone({ notifyOnComplete: false });
+    } catch (err) {
+      const connErr = 'Ühenduse viga allika lisamisel.';
+      showSourceBanner(addSourceErrorBanner, { error: connErr });
+      showToast(connErr, 'error');
+    } finally {
+      if (btnSubmitSource) {
+        btnSubmitSource.disabled = false;
+        btnSubmitSource.innerHTML = origBtnHtml;
+      }
+    }
+  }
 
   if (addSourceForm) {
     addSourceForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const url = (sourceUrlInput ? sourceUrlInput.value : '').trim();
-      const name = (sourceNameInput ? sourceNameInput.value : '').trim();
-      const tags = (sourceTagsInput ? sourceTagsInput.value : '').trim();
-
-      if (!url) {
-        if (addSourceErrorBanner) {
-          addSourceErrorBanner.textContent = 'Allika veebiaadress on kohustuslik!';
-          addSourceErrorBanner.style.display = 'block';
-        }
-        showToast('Allika veebiaadress on kohustuslik!', 'error');
-        return;
-      }
-
-      if (addSourceErrorBanner) {
-        addSourceErrorBanner.style.display = 'none';
-        addSourceErrorBanner.textContent = '';
-      }
-
-      const origBtnHtml = btnSubmitSource ? btnSubmitSource.innerHTML : '';
-      if (btnSubmitSource) {
-        btnSubmitSource.disabled = true;
-        btnSubmitSource.innerHTML = `
-          <svg class="spin-animation" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="2" x2="12" y2="6"></line>
-            <line x1="12" y1="18" x2="12" y2="22"></line>
-            <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
-            <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
-            <line x1="2" y1="12" x2="6" y2="12"></line>
-            <line x1="18" y1="12" x2="22" y2="12"></line>
-            <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
-            <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
-          </svg>
-          <span>Lisan allikat...</span>
-        `;
-      }
-
-      try {
-        const res = await fetch('/api/sources', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url, name, tags })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          const errMsg = data.error || 'Allika lisamine ebaõnnestus.';
-          if (addSourceErrorBanner) {
-            addSourceErrorBanner.textContent = errMsg;
-            addSourceErrorBanner.style.display = 'block';
-          }
-          showToast(errMsg, 'error');
-          return;
-        }
-        closeModal(addSourceModal);
-        showToast(`Allikas '${data.source.name}' edukalt lisatud!`);
-        await Promise.all([loadSources(), loadDiagnostics()]);
-      } catch (err) {
-        const connErr = 'Ühenduse viga allika lisamisel.';
-        if (addSourceErrorBanner) {
-          addSourceErrorBanner.textContent = connErr;
-          addSourceErrorBanner.style.display = 'block';
-        }
-        showToast(connErr, 'error');
-      } finally {
-        if (btnSubmitSource) {
-          btnSubmitSource.disabled = false;
-          btnSubmitSource.innerHTML = origBtnHtml;
-        }
-      }
+      await submitAddSource({ force: false });
     });
   }
 
@@ -784,45 +876,94 @@ document.addEventListener('DOMContentLoaded', () => {
   function openEditSourceModal(id) {
     const s = sourcesData.find(x => x.id === id);
     if (!s) return;
+    clearSourceBanner(editSourceErrorBanner);
     if (editSourceId) editSourceId.value = s.id;
     if (editSourceName) editSourceName.value = s.name;
     if (editSourceUrl) editSourceUrl.value = s.url;
     if (editSourceTags) editSourceTags.value = s.tags || '';
     openModal(editSourceModal);
   }
+  if (editSourceUrl) {
+    editSourceUrl.addEventListener('input', () => clearSourceBanner(editSourceErrorBanner));
+  }
   if (btnCloseEditSource) btnCloseEditSource.addEventListener('click', () => closeModal(editSourceModal));
   if (btnCancelEditSource) btnCancelEditSource.addEventListener('click', () => closeModal(editSourceModal));
+
+  async function submitEditSource({ force = false } = {}) {
+    if (btnSubmitEditSource && btnSubmitEditSource.disabled) return;
+    const id = editSourceId.value;
+    const name = editSourceName.value.trim();
+    const url = editSourceUrl.value.trim();
+    const tags = editSourceTags.value.trim();
+
+    if (!name || !url) {
+      showSourceBanner(editSourceErrorBanner, { error: 'Nimi ja URL on kohustuslikud!' });
+      showToast('Nimi ja URL on kohustuslikud!', 'error');
+      return;
+    }
+
+    clearSourceBanner(editSourceErrorBanner);
+    const origBtnHtml = btnSubmitEditSource
+      ? (btnSubmitEditSource.dataset.origHtml || btnSubmitEditSource.innerHTML)
+      : '';
+    if (btnSubmitEditSource) {
+      btnSubmitEditSource.dataset.origHtml = origBtnHtml;
+      btnSubmitEditSource.disabled = true;
+      btnSubmitEditSource.innerHTML = `
+        <svg class="spin-animation" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="2" x2="12" y2="6"></line>
+          <line x1="12" y1="18" x2="12" y2="22"></line>
+          <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+          <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+          <line x1="2" y1="12" x2="6" y2="12"></line>
+          <line x1="18" y1="12" x2="22" y2="12"></line>
+          <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+          <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+        </svg>
+        <span>Salvestan...</span>
+      `;
+    }
+
+    try {
+      const res = await fetch(`/api/sources/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, url, tags, force })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        const isWarn = Boolean(data.warning_code);
+        showSourceBanner(editSourceErrorBanner, data, {
+          forceLabel: 'Salvesta sellegipoolest',
+          onUseRss: (rssUrl) => {
+            if (editSourceUrl) editSourceUrl.value = rssUrl;
+            submitEditSource({ force: false });
+          },
+          onForceSubmit: () => submitEditSource({ force: true })
+        });
+        showToast(data.error || 'Allika muutmine ebaõnnestus.', isWarn ? 'warning' : 'error');
+        return;
+      }
+      closeModal(editSourceModal);
+      showToast('Allika andmed edukalt salvestatud!');
+      await Promise.all([loadSources(), loadDiagnostics()]);
+      pollUntilRefreshDone({ notifyOnComplete: false });
+    } catch (err) {
+      const connErr = 'Ühenduse viga allika salvestamisel.';
+      showSourceBanner(editSourceErrorBanner, { error: connErr });
+      showToast(connErr, 'error');
+    } finally {
+      if (btnSubmitEditSource) {
+        btnSubmitEditSource.disabled = false;
+        if (origBtnHtml) btnSubmitEditSource.innerHTML = origBtnHtml;
+      }
+    }
+  }
 
   if (editSourceForm) {
     editSourceForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const id = editSourceId.value;
-      const name = editSourceName.value.trim();
-      const url = editSourceUrl.value.trim();
-      const tags = editSourceTags.value.trim();
-
-      if (!name || !url) {
-        showToast('Nimi ja URL on kohustuslikud!', 'error');
-        return;
-      }
-
-      try {
-        const res = await fetch(`/api/sources/${id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, url, tags })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || 'Allika muutmine ebaõnnestus.', 'error');
-          return;
-        }
-        closeModal(editSourceModal);
-        showToast('Allika andmed edukalt salvestatud!');
-        await Promise.all([loadSources(), loadDiagnostics()]);
-      } catch (err) {
-        showToast('Ühenduse viga allika salvestamisel.', 'error');
-      }
+      await submitEditSource({ force: false });
     });
   }
 
@@ -837,8 +978,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnConfirmDeleteSource) {
     btnConfirmDeleteSource.addEventListener('click', async () => {
-      if (!pendingDeleteSourceId) return;
-      const origBtnHtml = btnConfirmDeleteSource.innerHTML;
+      if (!pendingDeleteSourceId || btnConfirmDeleteSource.disabled) return;
+      const origBtnHtml = btnConfirmDeleteSource.dataset.origHtml || btnConfirmDeleteSource.innerHTML;
+      btnConfirmDeleteSource.dataset.origHtml = origBtnHtml;
       btnConfirmDeleteSource.disabled = true;
       btnConfirmDeleteSource.innerHTML = `
         <svg class="spin-animation" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -863,7 +1005,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         closeModal(deleteSourceModal);
         showToast('Allikas ja selle uudised edukalt kustutatud!');
-        await Promise.all([loadSources(), loadDiagnostics()]);
+        await Promise.all([loadSources(), loadReadLater(), loadDiagnostics()]);
       } catch (err) {
         showToast('Ühenduse viga allika kustutamisel.', 'error');
       } finally {
@@ -905,6 +1047,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         showToast(data.message || 'OPML edukalt imporditud!');
         await Promise.all([loadSources(), loadDiagnostics()]);
+        pollUntilRefreshDone({ notifyOnComplete: false });
       } catch (err) {
         showToast('Ühenduse viga OPML impordil.', 'error');
       }
@@ -949,7 +1092,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const res = await fetch(`/api/filters/keywords/${id}`, { method: 'DELETE' });
           if (res.ok) {
             showToast('Märksõna eemaldatud.');
-            await Promise.all([loadKeywords(), loadDiagnostics()]);
+            await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics()]);
           }
         } catch (e) {
           showToast('Viga märksõna eemaldamisel.', 'error');
@@ -976,7 +1119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         keywordInput.value = '';
         showToast(`Märksõna "${kw}" lisatud!`);
-        await Promise.all([loadKeywords(), loadDiagnostics()]);
+        await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics()]);
       } catch (err) {
         showToast('Ühenduse viga märksõna lisamisel.', 'error');
       }
@@ -1003,6 +1146,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnSubmitImportKeywords) {
     btnSubmitImportKeywords.addEventListener('click', async () => {
+      if (btnSubmitImportKeywords.disabled) return;
       const file = keywordsFileInput?.files?.[0];
       const text = keywordsPasteText ? keywordsPasteText.value.trim() : '';
 
@@ -1010,6 +1154,10 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast('Vali fail või kleebi märksõnad tekstiaknasse!', 'error');
         return;
       }
+
+      const origHtml = btnSubmitImportKeywords.dataset.origHtml || btnSubmitImportKeywords.innerHTML;
+      btnSubmitImportKeywords.dataset.origHtml = origHtml;
+      btnSubmitImportKeywords.disabled = true;
 
       let res;
       try {
@@ -1031,9 +1179,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         closeModal(importKeywordsModal);
         showToast(data.message || `Imporditi ${data.added_count} uut märksõna!`);
-        await Promise.all([loadKeywords(), loadDiagnostics()]);
+        await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics()]);
       } catch (err) {
         showToast('Ühenduse viga märksõnade impordil.', 'error');
+      } finally {
+        btnSubmitImportKeywords.disabled = false;
+        btnSubmitImportKeywords.innerHTML = origHtml;
       }
     });
   }
@@ -1057,7 +1208,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (readLaterData.length === 0) {
       readLaterTableBody.innerHTML = `
-        <tr><td colspan="4" class="table-loading-cell">'Loe hiljem' nimekiri on tühi.</td></tr>
+        <tr class="table-empty-row"><td colspan="4" class="table-loading-cell">'Loe hiljem' nimekiri on tühi.</td></tr>
       `;
       return;
     }
@@ -1066,15 +1217,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const pubTime = art.published_at ? art.published_at.substring(0, 16).replace('T', ' ') : '-';
       return `
         <tr>
-          <td>
+          <td class="cell-rl-title">
             <a href="${escapeHtml(art.url)}" target="_blank" rel="noopener noreferrer" class="source-name-title">
               ${escapeHtml(art.title)}
             </a>
           </td>
-          <td>${escapeHtml(art.source_name || '-')}</td>
-          <td style="white-space: nowrap; font-size: 0.8rem; color: var(--md-sys-color-outline);">${pubTime}</td>
-          <td style="text-align: right;">
-            <button type="button" class="btn btn-danger btn-icon-sm btn-remove-read-later" data-id="${art.id}" title="Eemalda ja kustuta andmebaasist">
+          <td class="cell-rl-source">${escapeHtml(art.source_name || '-')}</td>
+          <td class="cell-rl-date" style="white-space: nowrap; font-size: 0.8rem; color: var(--md-sys-color-outline);">${pubTime}</td>
+          <td class="cell-rl-actions" style="text-align: right;">
+            <button type="button" class="btn btn-danger btn-icon-sm btn-remove-read-later" data-id="${art.id}" title="Eemalda ja kustuta andmebaasist" aria-label="Eemalda nimekirjast">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
             </button>
           </td>
@@ -1230,7 +1381,49 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 6. Uudisvoogude sünkroonimine (Käsitsi refresh)
+  // 6. Uudisvoogude sünkroonimine (Käsitsi ja taustal refresh)
+  function pollUntilRefreshDone({ notifyOnComplete = false } = {}) {
+    if (refreshPollTimer) return;
+    isRefreshing = true;
+    if (refreshIcon) refreshIcon.classList.add('spin-animation');
+    let attempts = 0;
+
+    refreshPollTimer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const res = await fetch('/api/refresh/status');
+        if (!res.ok || attempts > 60) {
+          clearInterval(refreshPollTimer);
+          refreshPollTimer = null;
+          isRefreshing = false;
+          if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+          return;
+        }
+        const statusData = await res.json();
+        if (!statusData.is_refreshing) {
+          clearInterval(refreshPollTimer);
+          refreshPollTimer = null;
+          isRefreshing = false;
+          if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+          await loadAllDashboardData();
+          if (notifyOnComplete) {
+            const added = statusData.last_result?.new_articles;
+            if (typeof added === 'number' && added > 0) {
+              showToast(`Sünkroonimine valmis! Lisandus ${added} uut uudist.`);
+            } else {
+              showToast('Uudisvood on ajakohased!');
+            }
+          }
+        }
+      } catch (e) {
+        clearInterval(refreshPollTimer);
+        refreshPollTimer = null;
+        isRefreshing = false;
+        if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+      }
+    }, 1500);
+  }
+
   async function triggerRefresh() {
     if (isRefreshing) return;
     isRefreshing = true;
@@ -1240,15 +1433,29 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const res = await fetch('/api/refresh', { method: 'POST' });
       const data = await res.json();
-      if (data && data.success) {
-        showToast(data.message || 'Uudised edukalt sünkroonitud!');
+      if (data && data.no_sources) {
+        isRefreshing = false;
+        if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+        showToast(data.message || 'Ühtegi allikat pole veel lisatud.', 'warning');
+        return;
       }
-      await loadAllDashboardData();
+      if (!res.ok || (data && data.success === false)) {
+        isRefreshing = false;
+        if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+        showToast(data?.message || data?.error || 'Uudiste sünkroonimisel tekkis viga.', 'error');
+        return;
+      }
+      if (data && data.is_refreshing) {
+        pollUntilRefreshDone({ notifyOnComplete: true });
+      } else {
+        isRefreshing = false;
+        if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+        await loadAllDashboardData();
+      }
     } catch (err) {
-      showToast('Uudiste sünkroonimisel tekkis viga.', 'error');
-    } finally {
       isRefreshing = false;
       if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+      showToast('Uudiste sünkroonimisel tekkis viga.', 'error');
     }
   }
 
@@ -1258,19 +1465,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Automaatne taustauuenduse kontroll iga 45 sekundi tagant
   setInterval(async () => {
-    if (!currentUser) return;
+    if (!currentUser || refreshPollTimer) return;
     try {
       const res = await fetch('/api/refresh/status');
       if (res.ok) {
         const data = await res.json();
         if (data.is_refreshing) {
-          if (refreshIcon) refreshIcon.classList.add('spin-animation');
-        } else {
-          if (refreshIcon) refreshIcon.classList.remove('spin-animation');
+          pollUntilRefreshDone({ notifyOnComplete: false });
+        } else if (refreshIcon) {
+          refreshIcon.classList.remove('spin-animation');
         }
       }
     } catch (e) { }
   }, 45000);
+
+  // PWA Service Workeri registreerimine
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
 
   // Initsialiseerimine
   checkAuth().then(authed => {
