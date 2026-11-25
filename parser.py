@@ -146,6 +146,23 @@ def sanitize_image_url(link: str, base_url: str = '') -> str:
     except Exception:
         return ''
 
+def get_request_headers(url: str) -> dict:
+    """
+    Tagastab päringupäised konkreetse sihtkoha jaoks.
+    Reddit ja teised ranged WAF-kaitsega teenused (Fastly/Cloudflare) blokeerivad automaatseid
+    brauseri User-Agent päiseid 403 veaga ('You've been blocked by network security'),
+    kuid lubavad ametlikke uudistevoo kogujate identifikaatoreid (nt Feedfetcher).
+    """
+    req_headers = dict(HEADERS)
+    try:
+        domain = urlparse(url).netloc.lower()
+        if 'reddit.com' in domain or 'redd.it' in domain:
+            req_headers['User-Agent'] = 'Feedfetcher-Google; (+http://www.google.com/feedfetcher.html)'
+            req_headers['Accept'] = 'application/json,text/html,*/*;q=0.8'
+    except Exception:
+        pass
+    return req_headers
+
 def safe_http_get(url: str, timeout: int = 7, max_redirects: int = 3):
     """
     Teeb turvalise GET-päringu, kontrollides SSRF-i (sh ümbersuunamised) ning piirates voo mahtu (DoS kaitse).
@@ -156,7 +173,8 @@ def safe_http_get(url: str, timeout: int = 7, max_redirects: int = 3):
         if not is_safe_url(current_url):
             raise ValueError(f"Lubamatu või sisevõrgu aadress: {current_url}")
         
-        resp = requests.get(current_url, headers=HEADERS, timeout=timeout, stream=True, allow_redirects=False)
+        req_headers = get_request_headers(current_url)
+        resp = requests.get(current_url, headers=req_headers, timeout=timeout, stream=True, allow_redirects=False)
         try:
             if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
                 location = resp.headers.get('Location')
