@@ -17,7 +17,7 @@
   * **Kahetasandiline Unicode-kindel Märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise. Toetatud on musta nimekirja eksport ja import (.txt / .json).
   * **Deterministlik Ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
   * **Range Turvalisus ja Mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
-  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 Server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis pakub 15 spetsialiseeritud tööriista, 4 ressurssi ja valmisprompte koos JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni toega.
+  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 Server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis pakub 15 spetsialiseeritud tööriista (sh suurendatud mahuga lehitsemine ja allikapõhine tasakaalustus `get_unread_news`), 4 ressurssi ja valmisprompte koos JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni toega.
 
 ---
 
@@ -178,6 +178,12 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Automaatne Avastamine ja Soovitused:**
   - Funktsioon `_iter_alternate_feed_urls` tuvastab HTML lehtede `<link rel="alternate" type="application/feed+json">` ja `application/json` viited.
   - Kui kasutaja sisestab Reddit alamkogu aadressi ilma `.json` lõputa (nt `https://www.reddit.com/r/Eesti`), pakub `find_domain_rss_suggestion` automaatselt töötavat `.json` otspunkti.
+
+### 5.10. MCP Lugemata Uudiste Lehitsemine ja Allikapõhine Tasakaalustamine
+* **Suurendatud Päringumaht (kuni 200 artiklit):** AI agendid saavad tööriistaga `get_unread_news` pärida korraga kuni 200 artiklit (vaikimisi 30), võimaldades mitme päeva uudiste kogunemisel teha ühe korraga tervikliku kokkuvõtte.
+* **Lehitsemise Tugi (`offset`):** Toetab täisarvulist nihet `offset` (vaikimisi 0). Järgmise lehe nihe arvutatakse rangelt andmebaasist loetud ridade arvu järgi (`offset + len(rows)`), vältides duplikaatartiklite tekkimist Pythoni taseme märksõnafiltri rakendumisel.
+* **Allikapõhine Tasakaalustamine (`limit_per_source`):** Kui kasutajal on palju allikaid ja mõni portaal postitab väga tihedalt, tagab valikuline parameeter `limit_per_source` (1..50) aknafunktsiooniga `ROW_NUMBER() OVER (PARTITION BY a2.source_id ORDER BY a2.published_at DESC, a2.id DESC)`, et igast allikast võetakse kuni määratud arv värskeid lugusid ilma, et üks aktiivne allikas kogu limiidi hõivaks.
+* **Deterministlik Lehitsemise Juhendamine:** Päring arvutab alati filtritele vastavate lugemata uudiste koguarvu (`total_unread`). Järgmise lehe vihje kuvatakse agendile ainult siis, kui eelmine päring tagastas täismahus lehe (`len(rows) == limit`) ning andmebaasis on veel lugemata artikleid järel.
 
 ---
 
@@ -395,8 +401,8 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), mis võimaldavad AI klientidel (nt Gemini, Claude, Cursor) lugemistoiminguid turvaliselt käivitada ilma liigsete dialoogideta:
 
 #### Uudiste Lugemine ja Otsing
-1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid.
-   - Parameetrid: `limit` (vaikimisi 15, max 50), `tag` (valikuline filtri silt), `source_id` (valikuline allika ID).
+1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid koos lehitsemise ja allikapõhise tasakaalustamisega.
+   - Parameetrid: `limit` (vaikimisi 30, max 200), `offset` (vaikimisi 0), `limit_per_source` (valikuline piirang allika kohta, max 50), `tag` (valikuline filtri silt), `source_id` (valikuline allika ID).
    - Vihjed: `readOnlyHint: true`.
 2. **`search_news`**: Otsib artikleid pealkirja või allika nime järgi.
    - Parameetrid: `query` (otsingusõna), `limit` (vaikimisi 10, max 30), `unread_only` (ainult lugemata, vaikimisi `false`).
@@ -454,7 +460,7 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
   * `lugeja://sources` – tellitud allikad koos siltide ja lugemata loenduritega.
   * `lugeja://filters` – aktiivsete pealkirjade ignoreerimise märksõnafiltrite loetelu.
 * **Valmispromptid:**
-  * `daily_briefing` – päevakokkuvõte koos allikate süvaanalüüsiga (aktsepteerib valikulist argumenti `tag`).
+  * `daily_briefing` – päevakokkuvõte koos allikate süvaanalüüsiga (aktsepteerib valikulist argumenti `tag`; soovitab suurema uudistemahu korral `limit=50..100` ning `limit_per_source=5..10`).
   * `topic_digest` – teemapõhine uudiste analüüs ja allikate võrdlus (kohustuslik argument `topic`).
 
 ### 8.4. Kliendi Konfiguratsiooni Näidis (Claude Desktop / Cursor / Antigravity)

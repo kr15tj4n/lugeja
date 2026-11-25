@@ -87,14 +87,23 @@ def add_mcp_cors_headers(response):
 TOOLS = [
     {
         "name": "get_unread_news",
-        "description": "Tagastab viimased lugemata uudised kasutaja tellitud allikatest. Kasutaja märksõnafiltrid rakendatakse automaatselt.",
+        "description": "Tagastab viimased lugemata uudised kasutaja tellitud allikatest koos lehitsemise ja allikapõhise tasakaalustamisega. Kasutaja märksõnafiltrid rakendatakse automaatselt.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "limit": {
                     "type": "integer",
-                    "description": "Maksimaalne tagastatavate artiklite arv (vaikimisi 15, max 50).",
-                    "default": 15
+                    "description": "Maksimaalne tagastatavate artiklite arv (vaikimisi 30, max 200).",
+                    "default": 30
+                },
+                "offset": {
+                    "type": "integer",
+                    "description": "Mitu artiklit vahele jätta lehitsemiseks (vaikimisi 0).",
+                    "default": 0
+                },
+                "limit_per_source": {
+                    "type": "integer",
+                    "description": "Valikuline piirang artiklite arvule allika kohta (nt 5 või 10), tagades tasakaalustatud valiku kõigist tellitud allikatest ilma, et üksik aktiivne allikas hõivaks kogu limiidi."
                 },
                 "tag": {
                     "type": "string",
@@ -565,9 +574,36 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
 
     try:
         if tool_name == "get_unread_news":
-            limit = min(max(int(args.get('limit', 15)), 1), 50)
+            # 1. Parameetrite turvaline ja robustne valideerimine (väldib krahhe None/tüübi vigade korral)
+            try:
+                raw_limit = args.get('limit')
+                limit = min(max(int(raw_limit if raw_limit is not None else 30), 1), 200)
+            except (ValueError, TypeError):
+                limit = 30
+
+            try:
+                raw_offset = args.get('offset')
+                offset = max(int(raw_offset if raw_offset is not None else 0), 0)
+            except (ValueError, TypeError):
+                offset = 0
+
+            limit_per_source = args.get('limit_per_source')
+            if limit_per_source is not None and not isinstance(limit_per_source, bool):
+                try:
+                    limit_per_source = max(1, min(int(limit_per_source), 50))
+                except (ValueError, TypeError):
+                    limit_per_source = None
+            else:
+                limit_per_source = None
+
             tag = (args.get('tag') or '').strip().lower()
-            source_id = args.get('source_id')
+            raw_source_id = args.get('source_id')
+            source_id = None
+            if raw_source_id is not None and not isinstance(raw_source_id, bool):
+                try:
+                    source_id = int(raw_source_id)
+                except (ValueError, TypeError):
+                    source_id = None
 
             conn = lugeja.get_db_connection()
             try:
@@ -575,40 +611,93 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 user_keywords = lugeja.get_user_keyword_filters(cursor, user_id)
                 kw_conditions, kw_params = lugeja.build_keyword_sql_conditions(user_keywords, table_prefix='a.')
 
-                sql = """
-                    SELECT a.id, a.title, a.url, a.published_at, s.name as source_name, s.tags as source_tags
-                    FROM articles a
-                    JOIN sources s ON a.source_id = s.id
-                    WHERE s.user_id = ? AND a.is_read = 0
-                """
+                where_clauses = ["s.user_id = ?", "a.is_read = 0"]
                 params = [user_id]
 
                 if tag:
-                    sql += " AND instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0"
+                    where_clauses.append("instr(',' || replace(s.tags, ' ', '') || ',', ',' || ? || ',') > 0")
                     params.append(tag.strip().lower().replace(' ', ''))
-                if source_id:
-                    sql += " AND a.source_id = ?"
-                    params.append(int(source_id))
+                if source_id is not None:
+                    where_clauses.append("a.source_id = ?")
+                    params.append(source_id)
 
                 if kw_conditions:
-                    sql += " AND " + " AND ".join(kw_conditions)
+                    where_clauses.extend(kw_conditions)
                     params.extend(kw_params)
 
-                sql += " ORDER BY a.published_at DESC LIMIT ?"
-                params.append(limit * 2)
+                where_sql = " AND ".join(where_clauses)
 
-                cursor.execute(sql, params)
-                rows = cursor.fetchall()
+                # 1. Lugemata artiklite üldarv
+                count_sql = f"""
+                    SELECT COUNT(*)
+                    FROM articles a
+                    JOIN sources s ON a.source_id = s.id
+                    WHERE {where_sql}
+                """
+                cursor.execute(count_sql, list(params))
+                count_row = cursor.fetchone()
+                total_unread = count_row[0] if count_row else 0
+
+                # 2. Artiklite pärimine
+                if total_unread == 0:
+                    rows = []
+                elif limit_per_source:
+                    where_sub = where_sql.replace('a.', 'a2.')
+                    query_sql = f"""
+                        SELECT a.id, a.title, a.url, a.published_at, a.source_name, a.source_tags
+                        FROM (
+                            SELECT a2.id, a2.source_id, a2.title, a2.url, a2.published_at,
+                                   s.name as source_name, s.tags as source_tags,
+                                   ROW_NUMBER() OVER (PARTITION BY a2.source_id ORDER BY a2.published_at DESC, a2.id DESC) as rn
+                            FROM articles a2
+                            JOIN sources s ON a2.source_id = s.id
+                            WHERE {where_sub}
+                        ) a
+                        WHERE a.rn <= ?
+                        ORDER BY a.published_at DESC, a.id DESC
+                        LIMIT ? OFFSET ?
+                    """
+                    exec_params = list(params) + [limit_per_source, limit, offset]
+                    cursor.execute(query_sql, exec_params)
+                    rows = cursor.fetchall()
+                else:
+                    query_sql = f"""
+                        SELECT a.id, a.title, a.url, a.published_at, s.name as source_name, s.tags as source_tags
+                        FROM articles a
+                        JOIN sources s ON a.source_id = s.id
+                        WHERE {where_sql}
+                        ORDER BY a.published_at DESC, a.id DESC
+                        LIMIT ? OFFSET ?
+                    """
+                    exec_params = list(params) + [limit, offset]
+                    cursor.execute(query_sql, exec_params)
+                    rows = cursor.fetchall()
             finally:
                 conn.close()
 
             articles = [dict(r) for r in rows]
-            articles = lugeja.filter_articles_by_keywords(articles, user_keywords)[:limit]
+            articles = lugeja.filter_articles_by_keywords(articles, user_keywords)
 
-            if not articles:
+            if total_unread == 0:
                 return "Lugemata artikleid ei leitud.", False
 
-            result_lines = [f"Leitud {len(articles)} viimast lugemata artiklit:"]
+            if not articles:
+                if len(rows) == limit:
+                    next_offset = offset + len(rows)
+                    return (
+                        f"Antud vahemikus (offset={offset}) filtreeriti märksõnade tõttu kõik {len(rows)} artiklit välja.\n"
+                        f"👉 Järgmiste uudiste vaatamiseks jätka lehitsemist: offset={next_offset}, limit={limit}",
+                        False
+                    )
+                return f"Antud leheküljel (offset={offset}) rohkem lugemata artikleid ei leitud. Andmebaasis on kokku {total_unread} lugemata artiklit.", False
+
+            start_num = offset + 1
+            end_num = offset + len(articles)
+            per_src_note = f", kuni {limit_per_source} artiklit allika kohta" if limit_per_source else ""
+            result_lines = [
+                f"Leitud {len(articles)} lugemata artiklit (kuvatud {start_num}–{end_num}{per_src_note}; andmebaasis kokku {total_unread} lugemata artiklit):"
+            ]
+
             for art in articles:
                 tag_str = f" [{art.get('source_tags')}]" if art.get('source_tags') else ""
                 result_lines.append(
@@ -616,6 +705,15 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                     f"  Allikas: {art['source_name']}{tag_str} | Aeg: {art['published_at']}\n"
                     f"  Link: {art['url']}"
                 )
+
+            # Järgmise lehe soovitus AINULT siis, kui SQL tagastas täismahus lehe (len(rows) == limit)
+            # ja järgmine SQL nihe peab tuginema SQL ridade arvule (offset + len(rows)), mitte Pythoni jäänukil!
+            if len(rows) == limit and (offset + len(rows)) < total_unread:
+                next_offset = offset + len(rows)
+                result_lines.append(
+                    f"👉 Järgmiste lugemata uudiste pärimiseks kasuta: offset={next_offset}, limit={limit}"
+                )
+
             return "\n\n".join(result_lines), False
 
         elif tool_name == "search_news":
@@ -1293,7 +1391,7 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
             tag_filter = f" sildiga '{p_args.get('tag')}'" if p_args.get('tag') else ""
             prompt_text = (
                 f"Palun koosta mulle tänahommikune uudiste ülevaade Lugejast{tag_filter}.\n"
-                f"1. Kasuta tööriista 'get_unread_news', et leida viimased olulised uudised.\n"
+                f"1. Kasuta tööriista 'get_unread_news', et leida viimased olulised uudised (kui lugemata uudiseid on palju, kasuta suuremat limiiti nt limit=50..100 ning tasakaalustatud pildi saamiseks limit_per_source=5..10).\n"
                 f"2. Vajadusel loe täpsemat sisu tööriistaga 'read_article_fulltext'.\n"
                 f"3. Eemalda klikisööt ja kollane meedia, too välja 3-5 peamist teemat ja lühikokkuvõtted.\n"
                 f"4. Küsi, kas soovid need artiklid loetuks märkida."
