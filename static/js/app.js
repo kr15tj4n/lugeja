@@ -1249,6 +1249,68 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // 4.1 Loe hiljem kaardi kokkuvoltimine (Collapsible card)
+  const sectionReadLater = document.getElementById('sectionReadLater');
+  const readLaterHeader = document.getElementById('readLaterHeader');
+  const btnToggleReadLater = document.getElementById('btnToggleReadLater');
+  const metricCardReadLater = document.getElementById('metricCardReadLater');
+
+  function setReadLaterCollapsed(collapsed, save = true) {
+    if (!sectionReadLater) return;
+    if (collapsed) {
+      sectionReadLater.classList.add('is-collapsed');
+      if (btnToggleReadLater) {
+        btnToggleReadLater.setAttribute('aria-expanded', 'false');
+        btnToggleReadLater.setAttribute('title', "Ava nimekiri");
+      }
+    } else {
+      sectionReadLater.classList.remove('is-collapsed');
+      if (btnToggleReadLater) {
+        btnToggleReadLater.setAttribute('aria-expanded', 'true');
+        btnToggleReadLater.setAttribute('title', "Peida nimekiri");
+      }
+    }
+    if (save) {
+      try {
+        localStorage.setItem('lugeja_read_later_collapsed', collapsed ? 'true' : 'false');
+      } catch (e) {
+        // Ignore localStorage error
+      }
+    }
+  }
+
+  function toggleReadLater() {
+    if (!sectionReadLater) return;
+    const isCollapsed = sectionReadLater.classList.contains('is-collapsed');
+    setReadLaterCollapsed(!isCollapsed, true);
+  }
+
+  if (readLaterHeader) {
+    readLaterHeader.addEventListener('click', (e) => {
+      if (e.target.closest('a')) return;
+      toggleReadLater();
+    });
+  }
+
+  if (metricCardReadLater) {
+    metricCardReadLater.addEventListener('click', () => {
+      setReadLaterCollapsed(false, true);
+      sectionReadLater?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  // Initsialiseeri salvestatud olek (vaikimisi peidetud)
+  try {
+    const savedState = localStorage.getItem('lugeja_read_later_collapsed');
+    if (savedState !== null) {
+      setReadLaterCollapsed(savedState === 'true', false);
+    } else {
+      setReadLaterCollapsed(true, false);
+    }
+  } catch (e) {
+    setReadLaterCollapsed(true, false);
+  }
+
   // 5. MCP Seadistus & Kopeerimine
   async function loadMcpConfig() {
     const origin = window.location.origin;

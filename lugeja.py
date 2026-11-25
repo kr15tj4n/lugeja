@@ -1965,7 +1965,7 @@ def export_keyword_filters(current_user):
     lines = [f['keyword'] for f in filters]
     text_content = "\n".join(lines) + ("\n" if lines else "")
 
-    filename = f"lugeja_keywords_{datetime.now(TALLINN_TZ).strftime('%Y%m%d_%H%M%S')}.txt"
+    filename = f"lugeja_marksonad_{datetime.now(TALLINN_TZ).strftime('%Y%m%d_%H%M%S')}.txt"
     return Response(
         text_content,
         mimetype='text/plain',
@@ -2581,11 +2581,12 @@ def export_opml(current_user):
 
     xml_bytes = ET.tostring(opml, encoding='utf-8', xml_declaration=True)
 
+    filename = f"lugeja_tellimused_{datetime.now(TALLINN_TZ).strftime('%Y%m%d_%H%M%S')}.opml"
     return Response(
         xml_bytes,
         mimetype='text/x-opml',
         headers={
-            'Content-Disposition': 'attachment; filename="lugeja_tellimused.opml"',
+            'Content-Disposition': f'attachment; filename="{filename}"',
             'Content-Type': 'text/x-opml; charset=utf-8'
         }
     )

@@ -116,9 +116,9 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Halduslaua Sektsioonid (`index.html`):**
   1. **Päis (Header):** Brändi logo, "MCP Juhtpaneel" staatusmärk, reaalajas pöörleva ikooniga taustauuenduse nupp ning kasutaja avatarimenüü (väljalogimine asub kasutajaprofiili modaalis).
   2. **Diagnostika Kaardid (Overview KPIs):** Allikate koguarv, tehisintellektile kättesaadavate lugemata artiklite arv, "Loe hiljem" salvestatud lugude arv ning viimase voo uuenduse aeg koos aktiivse andmebaasi mootoriga (Turso või SQLite WAL).
-  3. **Allikate Haldus (Sources Table):** Reaalajas otsinguriba, allika logo/favicon, nimi ja URL, sildid tonaalsete pill-märkidena, lugemata uudiste loendur, OPML 2.0 eksport ja import, allika lisamise nupp ning ridade tegevused (muutmine ja kustutamine modaalis).
+  3. **Allikate Haldus (Sources Table):** Reaalajas otsinguriba, allika logo/favicon, nimi ja URL, sildid tonaalsete pill-märkidena, lugemata uudiste loendur, OPML 2.0 eksport (`lugeja_tellimused_YYYYMMDD_HHMMSS.opml`) ja import, allika lisamise nupp ning ridade tegevused (muutmine ja kustutamine modaalis).
   4. **Pealkirjade Märksõnafiltrid (Keyword Blacklist):** Ignoreeritavate märksõnade kiibid koos eemaldusnupuga, uue märksõna lisamise sisestusväli ning musta nimekirja eksport (`.txt`) ja import (`.txt` või `.json` modaalis).
-  5. **"Loe hiljem" Artiklid (Read Later Table):** Artiklite pealkirjad koos otselingiga algallikale, allika nimi, salvestamise aeg ning ridadelt eemaldamise nupp (lõplik kustutamine).
+  5. **"Loe hiljem" Artiklid (Read Later Table):** Noolega avatav ja peidetav kompaktne kaart artiklite pealkirjade, otselingi, allika nime, salvestamise aja ja eemaldamisnupuga (olek säilitatakse brauseri mälus).
   6. **MCP Seadistuskeskus (MCP Hub):** Server URL, OAuth Client ID, peidetav/kuvatav API võti koos ühe-kliki kopeerimisega, Token URL, valmis Claude Desktop / Cursor JSON konfigureerimislõik ning **Reaalajas MCP Ping Test** nupp, mis kontrollib JSON-RPC `ping` päringuga serveri reageerimisaega millisekundites.
   7. **Värskeimate Uudiste Eelvaade (Live Feed Preview):** Diagnostiline tabel viimase 10 sünkroonitud uudisega üle kõigi allikate.
 * **Mobiilisõbralik Paigutus (`≤ 768px` ja `≤ 380px`):**
@@ -144,7 +144,7 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * Kasutaja saab määrata ignoreeritavaid märksõnu (kuni 50 märksõna kasutaja kohta, max 80 tähemärki).
 * **Tasand 1 (SQL):** Päringusse lisatakse dünaamiliselt `AND (title NOT LIKE ? ESCAPE '\')` tingimused, kus metamärgid `%`, `_` ja `\` on korrektselt varjestatud.
 * **Tasand 2 (Python):** Pythonis kontrollitakse pealkirju `casefold()` meetodiga, mis toetab Unicode'i täielikku teisendust (sh eesti täpitähed `ä, ö, ü, õ, š, ž`).
-* **Musta nimekirja Eksport (`/api/filters/keywords/export`):** Laadib alla puhta `.txt` tekstifaili (`lugeja_keywords_YYYYMMDD_HHMMSS.txt`), kus iga märksõna on eraldi real.
+* **Musta nimekirja Eksport (`/api/filters/keywords/export`):** Laadib alla puhta `.txt` tekstifaili (`lugeja_marksonad_YYYYMMDD_HHMMSS.txt`), kus iga märksõna on eraldi real.
 * **Musta nimekirja Import (`/api/filters/keywords/import`):** Toetab faili üleslaadimist (`.txt` või `.json`) või teksti kleepimist. Normaliseerib ja deduplitseerib kirjed `casefold()` alusel ning lisab olemasolevatele (arvestades 50 märksõna ülempiiri).
 
 ### 5.5. "Loe hiljem" Artiklite Elutsükkel ja Kustutamine
@@ -343,7 +343,7 @@ erDiagram
 | `POST` | `/api/sources` | Lisab uue andmeallika (URL, nimi, valikuline `tags`, `force`). Kui lehelt ei leita artikleid ega RSS-voogu (nt dünaamiline JS/SPA kest), tagastab `422` hoiatuse koos võimaliku domeeni RSS-soovitusega (`suggested_rss_url`). Eduka lisamise järel tõmbab 20 viimast lugu. |
 | `PUT` | `/api/sources/<id>` | Uuendab andmeallika nime, URL-i ja silte (`tags`). URL-i muutmisel kontrollib uue aadressi loetavust (v.a `force=true`). |
 | `DELETE` | `/api/sources/<id>` | Eemaldab andmeallika ja sellega seotud artiklid. |
-| `GET` | `/api/export/opml` | Genereerib ja laadib alla kasutaja tellimused OPML 2.0 XML failina (sildid kirjutatakse `category` atribuuti). |
+| `GET` | `/api/export/opml` | Genereerib ja laadib alla kasutaja tellimused OPML 2.0 XML failina (`lugeja_tellimused_YYYYMMDD_HHMMSS.opml`; sildid kirjutatakse `category` atribuuti). |
 | `POST` | `/api/import/opml` | Impordib tellimused ja sildid OPML failist ning käivitab taustauuenduse (iga uue allika kohta laaditakse 20 viimast uudist). |
 
 ### 7.4. Pealkirjade Märksõnafiltrid (Keyword Filters) ja Import/Eksport
@@ -352,7 +352,7 @@ erDiagram
 | `GET` | `/api/filters/keywords` | Tagastab sisselogitud kasutaja aktiivsed märksõnafiltrid. |
 | `POST` | `/api/filters/keywords` | Lisab uue ignoreeritava märksõna (`{ "keyword": "..." }`, max 80 märki, limiit 50). |
 | `DELETE` | `/api/filters/keywords/<id>` | Kustutab märksõnafiltri identifikaatori järgi. |
-| `GET` | `/api/filters/keywords/export` | Laadib alla kasutaja märksõnade musta nimekirja `text/plain` failina (`lugeja_keywords_...txt`). |
+| `GET` | `/api/filters/keywords/export` | Laadib alla kasutaja märksõnade musta nimekirja `text/plain` failina (`lugeja_marksonad_YYYYMMDD_HHMMSS.txt`). |
 | `POST` | `/api/filters/keywords/import` | Impordib märksõnad failist (`.txt`, `.json`) või tekstiväljalt, normaliseerib ja deduplitseerib `casefold()` alusel (max 50). |
 
 ### 7.5. Artiklid ja "Loe hiljem"

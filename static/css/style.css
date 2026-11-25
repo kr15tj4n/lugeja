@@ -441,6 +441,68 @@ a:hover {
 }
 
 /* ==========================================================================
+   Avatavad / Peidetavad Kaardid (Collapsible Sections)
+   ========================================================================== */
+
+.collapsible-section {
+  transition: padding var(--transition-fast), border-color var(--transition-fast);
+}
+
+.collapsible-header {
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--radius-sm);
+  transition: opacity var(--transition-fast);
+}
+
+.collapsible-header:hover .collapse-toggle-btn {
+  background-color: var(--md-sys-color-surface-container-highest);
+  border-color: var(--md-sys-color-outline);
+}
+
+.collapsible-header:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 4px;
+}
+
+.collapsible-toggle-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.collapse-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.collapse-arrow-icon {
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transform: rotate(180deg); /* Avatud: nool osutab üles */
+}
+
+.collapsible-section.is-collapsed .collapse-arrow-icon {
+  transform: rotate(0deg); /* Peidetud: nool osutab alla */
+}
+
+.collapsible-section.is-collapsed .collapsible-content {
+  display: none;
+}
+
+.collapsible-section.is-collapsed .section-header {
+  margin-bottom: 0;
+}
+
+/* ==========================================================================
    Diagnostika Kaardid (Metrics Grid)
    ========================================================================== */
 
@@ -1345,6 +1407,26 @@ a:hover {
   .section-desc {
     font-size: 0.8125rem;
     margin-bottom: 1rem;
+  }
+
+  .collapsible-header {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+  }
+
+  .collapsible-toggle-wrap {
+    width: auto !important;
+    display: flex !important;
+    margin-left: auto !important;
+  }
+
+  .collapsible-toggle-wrap .collapse-toggle-btn {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
   }
 
   /* Sektsiooni päisenupud täislaiuses ja võrdsetes tulpades */

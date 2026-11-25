@@ -89,7 +89,7 @@
           </div>
         </div>
 
-        <div class="metric-card">
+        <div class="metric-card" id="metricCardReadLater" style="cursor: pointer;" title="Klõpsa 'Loe hiljem' nimekirja avamiseks">
           <div class="metric-icon-wrap metric-icon-gold">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
@@ -224,31 +224,40 @@
     </section>
 
     <!-- 4. Loe Hiljem Nimekiri -->
-    <section class="dashboard-section" id="sectionReadLater">
-      <div class="section-header">
+    <section class="dashboard-section collapsible-section is-collapsed" id="sectionReadLater">
+      <div class="section-header collapsible-header" id="readLaterHeader" title="Klõpsa kaardi avamiseks või peitmiseks">
         <div class="section-title-wrap">
           <h2 class="section-title">Loe hiljem nimekiri</h2>
           <span class="section-badge" id="readLaterCountBadge">0</span>
         </div>
+        <div class="collapsible-toggle-wrap">
+          <button type="button" class="btn btn-secondary btn-icon-sm collapse-toggle-btn" id="btnToggleReadLater" aria-expanded="false" aria-controls="readLaterContent" aria-label="Ava või peida 'Loe hiljem' nimekiri" title="Ava või peida nimekiri">
+            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+        </div>
       </div>
-      <p class="section-desc">Kasutaja või tehisintellekti poolt salvestatud artiklid. Eemaldamisel kustutatakse artikkel andmebaasist lõplikult.</p>
+      <div class="collapsible-content" id="readLaterContent">
+        <p class="section-desc">Kasutaja või tehisintellekti poolt salvestatud artiklid. Eemaldamisel kustutatakse artikkel andmebaasist lõplikult.</p>
 
-      <div class="table-responsive">
-        <table class="data-table" id="readLaterTable">
-          <thead>
-            <tr>
-              <th>Artikli pealkiri</th>
-              <th>Allikas</th>
-              <th>Avaldatud</th>
-              <th style="text-align: right;">Eemalda</th>
-            </tr>
-          </thead>
-          <tbody id="readLaterTableBody">
-            <tr class="table-empty-row">
-              <td colspan="4" class="table-loading-cell">'Loe hiljem' nimekiri on tühi.</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-responsive">
+          <table class="data-table" id="readLaterTable">
+            <thead>
+              <tr>
+                <th>Artikli pealkiri</th>
+                <th>Allikas</th>
+                <th>Avaldatud</th>
+                <th style="text-align: right;">Eemalda</th>
+              </tr>
+            </thead>
+            <tbody id="readLaterTableBody">
+              <tr class="table-empty-row">
+                <td colspan="4" class="table-loading-cell">'Loe hiljem' nimekiri on tühi.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
