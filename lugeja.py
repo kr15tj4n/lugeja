@@ -49,6 +49,18 @@ except ImportError:
         except Exception:
             pass
 
+def _get_env_int(name: str, default: int, min_val: int = 1) -> int:
+    try:
+        val = os.environ.get(name)
+        return max(min_val, int(val.strip())) if val and val.strip() else default
+    except (ValueError, TypeError):
+        return default
+
+# Artiklite säilitamise piirangud allika kohta (konfigureeritavad keskkonnamuutujatega)
+MAX_UNREAD_PER_SOURCE = _get_env_int('MAX_UNREAD_PER_SOURCE', 1000, min_val=50)
+MAX_READ_PER_SOURCE = _get_env_int('MAX_READ_PER_SOURCE', 250, min_val=10)
+DELETED_ARTICLES_RETENTION_DAYS = _get_env_int('DELETED_ARTICLES_RETENTION_DAYS', 30, min_val=1)
+
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
@@ -468,16 +480,21 @@ def get_db_connection():
             pass
         return conn
 
-def prune_unread_articles(cursor, source_id, max_unread=500, max_read=25):
+def prune_unread_articles(cursor, source_id, max_unread=None, max_read=None):
     """
-    Iga andmeallika kohta hoitakse alles maksimaalselt `max_unread` (500) lugemata uudist
-    ja maksimaalselt `max_read` (25) loetud uudist.
+    Iga andmeallika kohta hoitakse alles maksimaalselt `max_unread` (vaikimisi 1000) lugemata uudist
+    ja maksimaalselt `max_read` (vaikimisi 250) loetud uudist.
     Uute uudiste lisandumisel alustatakse vanemate kustutamist tagantpoolt.
     Kärbitud artiklite URL-id lisatakse tabelisse deleted_articles, et RSS uuendus neid tagasi ei laadiks.
     Hiljem lugemiseks märgitud lood (is_read_later = 1) ei kustu andmebaasist kunagi.
     """
+    if max_unread is None:
+        max_unread = MAX_UNREAD_PER_SOURCE
+    if max_read is None:
+        max_read = MAX_READ_PER_SOURCE
+
     try:
-        # 1. Salvesta ja kärbi loetud uudised (kuni 25 viimast allika kohta)
+        # 1. Salvesta ja kärbi loetud uudised (kuni max_read viimast allika kohta)
         cursor.execute("""
             INSERT OR IGNORE INTO deleted_articles (source_id, url)
             SELECT source_id, url FROM articles
@@ -496,7 +513,7 @@ def prune_unread_articles(cursor, source_id, max_unread=500, max_read=25):
             )
         """, (source_id, max_read))
 
-        # 2. Salvesta ja kärbi üleliigsed lugemata uudised (max 500)
+        # 2. Salvesta ja kärbi üleliigsed lugemata uudised (max_unread)
         cursor.execute("""
             INSERT OR IGNORE INTO deleted_articles (source_id, url)
             SELECT source_id, url FROM articles
@@ -699,6 +716,16 @@ def init_db():
         )
     """)
 
+    # Migratsioon: lisame vajadusel created_at veeru deleted_articles tabelisse olemasolevates andmebaasides
+    try:
+        cursor.execute("ALTER TABLE deleted_articles ADD COLUMN created_at DATETIME")
+    except Exception:
+        pass
+    try:
+        cursor.execute("UPDATE deleted_articles SET created_at = CURRENT_TIMESTAMP WHERE created_at IS NULL")
+    except Exception:
+        pass
+
     # Indeksid kiireks pärimiseks
     try:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_sources_user ON sources(user_id)")
@@ -713,22 +740,30 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token_hash)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_keyword_filters_user ON keyword_filters(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_deleted_articles_created ON deleted_articles(created_at)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_deleted_articles_source_created ON deleted_articles(source_id, created_at)")
     except Exception as e:
         print(f"Hoiatus indeksite loomisel: {e}")
 
-    # Kärbime olemasolevad loetud artiklid (kuni 25 viimast allika kohta) ühes komplektses päringus
+    # Kärbime vananenud deleted_articles kirjed (vanemad kui DELETED_ARTICLES_RETENTION_DAYS päeva)
+    try:
+        cursor.execute("""
+            DELETE FROM deleted_articles
+            WHERE created_at < datetime('now', ?)
+        """, (f"-{DELETED_ARTICLES_RETENTION_DAYS} days",))
+    except Exception as e:
+        print(f"Hoiatus deleted_articles esialgsel kärpimisel: {e}")
+
+    # Kärbime olemasolevad loetud artiklid (kuni MAX_READ_PER_SOURCE viimast allika kohta) ühes komplektses päringus
     try:
         cursor.execute("""
             INSERT OR IGNORE INTO deleted_articles (source_id, url)
-            SELECT source_id, url FROM articles
-            WHERE id IN (
-                SELECT id FROM (
-                    SELECT id, ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY published_at DESC, id DESC) as rn
-                    FROM articles
-                    WHERE is_read = 1 AND (is_read_later = 0 OR is_read_later IS NULL)
-                ) WHERE rn > 25
-            )
-        """)
+            SELECT source_id, url FROM (
+                SELECT source_id, url, ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY published_at DESC, id DESC) as rn
+                FROM articles
+                WHERE is_read = 1 AND (is_read_later = 0 OR is_read_later IS NULL)
+            ) WHERE rn > ?
+        """, (MAX_READ_PER_SOURCE,))
         cursor.execute("""
             DELETE FROM articles
             WHERE id IN (
@@ -736,9 +771,9 @@ def init_db():
                     SELECT id, ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY published_at DESC, id DESC) as rn
                     FROM articles
                     WHERE is_read = 1 AND (is_read_later = 0 OR is_read_later IS NULL)
-                ) WHERE rn > 25
+                ) WHERE rn > ?
             )
-        """)
+        """, (MAX_READ_PER_SOURCE,))
     except Exception as e:
         print(f"Hoiatus loetud artiklite esialgsel kärpimisel: {e}")
 
@@ -1129,17 +1164,20 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
             except Exception as min_err:
                 print(f"Hoiatus min_pub pärimisel: {min_err}")
 
-        # Laeme teadaolevalt kustutatud artiklid, et vältida nende uuesti lisamist RSS uuendamisel
+        # Laeme teadaolevalt hiljuti kustutatud artiklid, et vältida nende uuesti lisamist RSS uuendamisel
         deleted_urls = set()
         try:
             source_ids = [int(s['id']) for s in sources]
             if source_ids:
                 placeholders = ','.join(['?'] * len(source_ids))
-                cursor.execute(f"SELECT source_id, url FROM deleted_articles WHERE source_id IN ({placeholders})", source_ids)
+                cursor.execute(
+                    f"SELECT source_id, url FROM deleted_articles WHERE source_id IN ({placeholders}) AND created_at >= datetime('now', ?)",
+                    source_ids + [f"-{DELETED_ARTICLES_RETENTION_DAYS} days"]
+                )
                 for dr in cursor.fetchall():
                     deleted_urls.add((dr[0], dr[1]))
-        except Exception:
-            pass
+        except Exception as del_err:
+            print(f"Hoiatus deleted_articles laadimisel: {del_err}")
 
         # Kogume kõigi allikate uued artiklid ühte nimekirja
         all_rows_to_insert = []
@@ -1219,7 +1257,7 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
         # Kärbime vanu artikleid ainult nendes allikates, kuhu reaalselt lisandus uusi lugusid
         sources_to_prune = [s for s in sources if s['id'] in sources_with_new_articles]
         for s in sources_to_prune:
-            prune_unread_articles(cursor, s['id'], max_unread=500, max_read=25)
+            prune_unread_articles(cursor, s['id'])
 
         # Uuendame allikate viimase pärimise aja üheainsa päringuga
         if specific_source_id:
@@ -1233,6 +1271,12 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
             cursor.execute("UPDATE sources SET last_polled_at = ? WHERE user_id = ?", (now_str, user_id))
         else:
             cursor.execute("UPDATE sources SET last_polled_at = ?", (now_str,))
+
+        # Kärbime vananenud deleted_articles kirjed (vanemad kui DELETED_ARTICLES_RETENTION_DAYS päeva)
+        try:
+            cursor.execute("DELETE FROM deleted_articles WHERE created_at < datetime('now', ?)", (f"-{DELETED_ARTICLES_RETENTION_DAYS} days",))
+        except Exception as del_prune_err:
+            print(f"Hoiatus deleted_articles taustakärpimisel: {del_prune_err}")
 
         conn.commit()
         conn.close()
@@ -2972,8 +3016,11 @@ def mark_article_read(current_user, article_id):
 
         cursor.execute("UPDATE articles SET is_read = ? WHERE id = ?", (is_read, article_id))
         if is_read == 1:
-            s_id = row['source_id'] if isinstance(row, dict) or hasattr(row, '__getitem__') else row[2]
-            prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+            try:
+                s_id = row['source_id']
+            except (TypeError, KeyError, IndexError):
+                s_id = row[2]
+            prune_unread_articles(cursor, s_id)
 
         conn.commit()
     finally:
@@ -2999,8 +3046,11 @@ def mark_article_opened(current_user, article_id):
             return jsonify({'error': 'Artiklit ei leitud'}), 404
 
         cursor.execute("UPDATE articles SET is_read = 1 WHERE id = ?", (article_id,))
-        s_id = row['source_id'] if isinstance(row, dict) or hasattr(row, '__getitem__') else row[1]
-        prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+        try:
+            s_id = row['source_id']
+        except (TypeError, KeyError, IndexError):
+            s_id = row[1]
+        prune_unread_articles(cursor, s_id)
 
         conn.commit()
     finally:
@@ -3041,7 +3091,7 @@ def mark_articles_batch(current_user):
         """, valid_ids + [current_user['id']])
         source_rows = cursor.fetchall()
         affected_source_ids = [
-            r['source_id'] if isinstance(r, dict) or hasattr(r, '__getitem__') else r[0]
+            r['source_id'] if hasattr(r, 'keys') else r[0]
             for r in source_rows
         ]
 
@@ -3055,7 +3105,7 @@ def mark_articles_batch(current_user):
         affected = cursor.rowcount
 
         for s_id in affected_source_ids:
-            prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+            prune_unread_articles(cursor, s_id)
 
         conn.commit()
     finally:
@@ -3114,22 +3164,22 @@ def mark_all_read(current_user):
             """, (current_user['id'],))
         affected = cursor.rowcount
         if affected > 0 and not read_later:
-            # Kärbime loetud uudised (kuni 25 viimast allika kohta)
+            # Kärbime loetud uudised (kuni MAX_READ_PER_SOURCE viimast allika kohta)
             if source_id:
-                prune_unread_articles(cursor, source_id, max_unread=500, max_read=25)
+                prune_unread_articles(cursor, source_id)
             elif tag:
                 cursor.execute("""
                     SELECT id FROM sources
                     WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
                 """, (current_user['id'], tag.replace(' ', '')))
                 for s_row in cursor.fetchall():
-                    s_id = s_row['id'] if isinstance(s_row, dict) or hasattr(s_row, '__getitem__') else s_row[0]
-                    prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+                    s_id = s_row['id'] if hasattr(s_row, 'keys') else s_row[0]
+                    prune_unread_articles(cursor, s_id)
             else:
                 cursor.execute("SELECT id FROM sources WHERE user_id = ?", (current_user['id'],))
                 for s_row in cursor.fetchall():
-                    s_id = s_row['id'] if isinstance(s_row, dict) or hasattr(s_row, '__getitem__') else s_row[0]
-                    prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+                    s_id = s_row['id'] if hasattr(s_row, 'keys') else s_row[0]
+                    prune_unread_articles(cursor, s_id)
 
         conn.commit()
     finally:

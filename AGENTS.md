@@ -152,24 +152,31 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Lõplik Kustutamine:** Kui artikkel eemaldatakse hiljem lugemisest (kas veebiliidese nupuga või MCP tööriistaga `remove_read_later`), kustutatakse see andmebaasist lõplikult (`DELETE FROM articles`) ja selle URL lisatakse tabelisse `deleted_articles`. See välistab artikli taasilmumise järgmise RSS sünkroonimise käigus.
 * Veebiliides ja MCP server järgivad 100% identset reeglit.
 
-### 5.6. Deterministlik Ajavööndite Haldus
+### 5.6. Artiklite Säilitamise ja Kärpimise Reeglid (`prune_unread_articles`)
+* **Kesksed Konstandid:** Määratud failis `lugeja.py` (`MAX_UNREAD_PER_SOURCE = 1000`, `MAX_READ_PER_SOURCE = 250` ja `DELETED_ARTICLES_RETENTION_DAYS = 30`), mida saab vajadusel keskkonnamuutujatega üle defineerida.
+* **Lugemata Artiklid:** Iga allika kohta hoitakse alles kuni 1000 viimast lugemata uudist (`max_unread = 1000`). Vanemad kärbitakse tagantpoolt ja nende URL-id lisatakse tabelisse `deleted_articles`.
+* **Loetud Artiklid:** Iga allika kohta säilitatakse kuni 250 viimast loetud uudist (`max_read = 250`), tagades piisava otsinguajaloo veebiliideses ja MCP tööriistas `search_news` ilma loetud uudiste kohese kadumiseta.
+* **Kustutatud Artiklite Aegumine (TTL):** Tabeli `deleted_articles` kirjed aeguvad 30 päeva möödumisel (`DELETED_ARTICLES_RETENTION_DAYS = 30`). RSS voogude sünkroonimisel filtreeritakse ja laaditakse mällu vaid viimase 30 päeva kustutatud URL-id ning vanemad kirjed kärbitakse automaatselt taustal (`created_at < datetime('now', '-30 days')`), hoides tabeli alati kompaktsena ja säästes Turso võrgumahtu.
+* **Käivituspuhastus:** Funktsioon `init_db()` kontrollib stardil loetud artiklite mahtu (`MAX_READ_PER_SOURCE`) ja puhastab vananenud kirjed tabelist `deleted_articles`.
+
+### 5.7. Deterministlik Ajavööndite Haldus
 * Avaldamisajad teisendatakse serveris alati deterministlikult ajavööndisse `Europe/Tallinn` (`zoneinfo.ZoneInfo("Europe/Tallinn")`) kujule `YYYY-MM-DD HH:MM:SS`, sõltumata sellest, kas server asub UTC pilves (Railway / Render) või arendaja lokaalses masinas.
 * Kliendirakendus (`app.js`) kuvab ajatempli otse kujul `AAAA-KK-PP TT:MM` ilma brauseripoolse lisanduva ajavööndi nihketa.
 
-### 5.7. Turvalisus ja Töökindlus
+### 5.8. Turvalisus ja Töökindlus
 * **SSRF Kaitse (`parser.is_safe_url`):** Enne mis tahes välise URL-i pärimist lahendatakse domeeni IP-aadress DNS-tasemel. Blokeeritakse RFC 1918 privaatsed võrgud, tagasisideaadressid (`127.0.0.1`, `localhost`, `::1`), multisaated ja pilve metaandmete otspunktid (`169.254.169.254`, `metadata.google.internal`).
 * **Teenusetõkestusrünnete (DoS) vältimine (`parser.safe_http_get`):** Välisallikate vastuse maht on piiratud 8 MB-ga (`MAX_RESPONSE_BYTES`). Üle 8 MB vastused katkestatakse koheselt. Andmed loetakse 32 KB voogedastuse tükkidena range 7–10 s ajalõpuga.
 * **XXE Kaitse:** OPML XML failide parsimisel kasutatakse eranditult turvalist `defusedxml.ElementTree` parserit koos täiendava `<!ENTITY` ja `<!DOCTYPE` kontrolliga.
 * **XSS ja CSP:** Kõik URL-id puhastatakse lubatud protokollide (`http://`, `https://`) kontrolliga. HTML mallis rakendatakse ranget `Content-Security-Policy` päist.
 
-### 5.8. Allika Tuvastamise Diagnostika ja Tummade Allikate Tõkestamine
+### 5.9. Allika Tuvastamise Diagnostika ja Tummade Allikate Tõkestamine
 * Allika lisamisel (`POST /api/sources`, MCP `add_source`) ja URL-i muutmisel (`PUT /api/sources/<id>`) kontrollib `parser.discover_source(url)` juba allalaetud HTML-i peal kohe ka kraapimise tulemust (`articles_count`).
 * Kui `<head>` sildist RSS/Atom voogu ei leita ja HTML-kraapimine tagastab `0` artiklit:
   1. `parser.detect_dynamic_js_shell(html_text, soup)` kontrollib universaalselt kliendipoolse JavaScripti / SPA kesta tunnuseid (`Next.js`, `Nuxt`, `SvelteKit`, `Remix`, tühjad `#root`/`#app` juurkonteinerid jms).
   2. `parser.find_domain_rss_suggestion(soup, url)` otsib lehe `<a>` linkidest ja domeeni standardsetelt teedelt (`/rss`, `/feed`, `/rss.xml`, `/feed.xml`) reaalajas kontrollitud töötavat RSS-voogu (`suggested_rss_url`).
   3. `lugeja.build_source_discovery_warning(meta)` tagastab vaikimisi `422` hoiatuse (`warning_code`: `dynamic_js`, `no_articles` või `fetch_failed`), vältides "tummade" allikate vaikimisi salvestamist. Halduslaua modaalis kuvatakse M3 merevaigukarva hoiatusriba koos ühe-kliki nupuga **„Kasuta leitud uudisvoogu”** ning valikuga **„Lisa sellegipoolest”** (`force: true`).
 
-### 5.9. Universaalne JSON-voogude ja Reddit API Tugi (`parse_json_feed`)
+### 5.10. Universaalne JSON-voogude ja Reddit API Tugi (`parse_json_feed`)
 * **Täielik JSON Feedide Tugi:** Süsteem võimaldab allikana lisada mis tahes JSON-kujulisi uudisvooge:
   1. **Reddit Listing API (nt `https://www.reddit.com/r/Eesti/.json`):** Tuvastab objekti `{"kind": "Listing", "data": {"children": [...]}}`. Postituse kanooniliseks URL-iks määratakse Reddit arutelulõim (`urljoin('https://www.reddit.com', permalink)`), toetatud on nii eelvaatepildid (`preview.images[0].source.url`), pisipildid (`thumbnail`) kui ka postituse otselingid. Avaldamisaeg teisendatakse väljast `created_utc` (Unix timestamp) deterministlikult Tallinna ajavööndisse.
   2. **Standardne JSON Feed (jsonfeed.org v1 ja v1.1):** Tuvastab `version` või `items` massiivi, loeb `title`, `url`/`external_url`, `image`/`banner_image` (või `<img src>` elemendi `content_html` seest) ning teisendab `date_published` (ISO 8601) Tallinna ajavööndisse.
@@ -179,7 +186,7 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
   - Funktsioon `_iter_alternate_feed_urls` tuvastab HTML lehtede `<link rel="alternate" type="application/feed+json">` ja `application/json` viited.
   - Kui kasutaja sisestab Reddit alamkogu aadressi ilma `.json` lõputa (nt `https://www.reddit.com/r/Eesti`), pakub `find_domain_rss_suggestion` automaatselt töötavat `.json` otspunkti.
 
-### 5.10. MCP Lugemata Uudiste Lehitsemine ja Allikapõhine Tasakaalustamine
+### 5.11. MCP Lugemata Uudiste Lehitsemine ja Allikapõhine Tasakaalustamine
 * **Suurendatud Päringumaht (kuni 200 artiklit):** AI agendid saavad tööriistaga `get_unread_news` pärida korraga kuni 200 artiklit (vaikimisi 30), võimaldades mitme päeva uudiste kogunemisel teha ühe korraga tervikliku kokkuvõtte.
 * **Lehitsemise Tugi (`offset`):** Toetab täisarvulist nihet `offset` (vaikimisi 0). Järgmise lehe nihe arvutatakse rangelt andmebaasist loetud ridade arvu järgi (`offset + len(rows)`), vältides duplikaatartiklite tekkimist Pythoni taseme märksõnafiltri rakendumisel.
 * **Allikapõhine Tasakaalustamine (`limit_per_source`):** Kui kasutajal on palju allikaid ja mõni portaal postitab väga tihedalt, tagab valikuline parameeter `limit_per_source` (1..50) aknafunktsiooniga `ROW_NUMBER() OVER (PARTITION BY a2.source_id ORDER BY a2.published_at DESC, a2.id DESC)`, et igast allikast võetakse kuni määratud arv värskeid lugusid ilma, et üks aktiivne allikas kogu limiidi hõivaks.
@@ -320,6 +327,8 @@ erDiagram
 * `idx_password_resets_token` – `password_resets(token_hash)`
 * `idx_password_resets_user` – `password_resets(user_id)`
 * `idx_keyword_filters_user` – `keyword_filters(user_id)`
+* `idx_deleted_articles_created` – `deleted_articles(created_at)`
+* `idx_deleted_articles_source_created` – `deleted_articles(source_id, created_at)`
 
 ---
 
@@ -515,7 +524,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Implementeeri `TursoHttpClient`, `TursoCursor` ja `LibsqlRow` koos `requests.Session` ühenduste basseiniga.
    - Loo `init_db()` funktsioon tabelite (`users`, `sources` veeruga `tags`, `articles`, `keyword_filters`, `password_resets`, `deleted_articles`) ja indeksite initsialiseerimiseks.
    - Implementeeri sessioonipõhine autentimine, paroolide räsimine PBKDF2 abil ja parooli taastamine tokeniga.
-   - Implementeeri taustalõim `background_scheduler()` allikate perioodiliseks pärimiseks `ThreadPoolExecutor` abil, puhastades loetud artikleid iga allika kohta maksimaalselt 25 viimase loetud looni (`prune_unread_articles`) ja ignoreerides tabelis `deleted_articles` olevaid kirjeid.
+   - Implementeeri taustalõim `background_scheduler()` allikate perioodiliseks pärimiseks `ThreadPoolExecutor` abil, puhastades loetud artikleid iga allika kohta maksimaalselt 250 viimase loetud looni ja lugemata artikleid kuni 1000 looni (`prune_unread_articles`) ning ignoreerides tabelis `deleted_articles` olevaid kirjeid.
    - Registreeri REST API otspunktid (sh `/api/diagnostics`, `/api/filters/keywords/export`, `/api/filters/keywords/import`, `/api/articles/read-later`).
    - Registreeri MCP serveri blueprint (`app.register_blueprint(mcp_bp)`).
 4. **Model Context Protocol (MCP) Server (`mcp_server.py`):**

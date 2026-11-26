@@ -1228,7 +1228,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 cursor = conn.cursor()
                 placeholders = ','.join(['?'] * len(valid_ids))
 
-                # Leiame seotud allikad enne uuendamist kärpimise jaoks (AGENTS.md: max 25 loetud lugu allika kohta)
+                # Leiame seotud allikad enne uuendamist kärpimise jaoks (AGENTS.md: max 250 loetud lugu allika kohta)
                 cursor.execute(f"""
                     SELECT DISTINCT source_id FROM articles
                     WHERE id IN ({placeholders})
@@ -1237,7 +1237,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 """, valid_ids + [user_id])
                 source_rows = cursor.fetchall()
                 affected_source_ids = [
-                    r['source_id'] if isinstance(r, dict) or hasattr(r, '__getitem__') else r[0]
+                    r['source_id'] if hasattr(r, 'keys') else r[0]
                     for r in source_rows
                 ]
 
@@ -1252,7 +1252,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 affected = cursor.rowcount if (hasattr(cursor, 'rowcount') and cursor.rowcount != -1) else len(valid_ids)
 
                 for s_id in affected_source_ids:
-                    lugeja.prune_unread_articles(cursor, s_id, max_unread=500, max_read=25)
+                    lugeja.prune_unread_articles(cursor, s_id)
 
                 conn.commit()
             finally:
@@ -1663,7 +1663,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 cursor.execute(f"SELECT DISTINCT source_id FROM articles WHERE {where_sql}", params)
                 source_rows = cursor.fetchall()
                 affected_sources = [
-                    r['source_id'] if (isinstance(r, dict) or hasattr(r, '__getitem__')) else r[0]
+                    r['source_id'] if hasattr(r, 'keys') else r[0]
                     for r in source_rows
                 ]
 
@@ -1674,7 +1674,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
 
                 # 3. Kärbime AINULT reaalselt puudutatud allikaid (säästab Turso pilves tarbetuid HTTPS päringuid)
                 for sid in affected_sources:
-                    lugeja.prune_unread_articles(cursor, sid, max_unread=500, max_read=25)
+                    lugeja.prune_unread_articles(cursor, sid)
 
                 conn.commit()
             finally:
