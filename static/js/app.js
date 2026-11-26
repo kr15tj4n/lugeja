@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let sourcesData = [];
   let keywordsData = [];
   let readLaterData = [];
+  let adminUsersData = [];
+  let adminUsersRequestSeq = 0;
   let diagnosticsData = null;
   let mcpToken = '';
   let activeResetToken = window.INITIAL_RESET_TOKEN || null;
@@ -29,6 +31,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const metricReadLaterCount = document.getElementById('metricReadLaterCount');
   const metricLastPolled = document.getElementById('metricLastPolled');
   const metricDbInfo = document.getElementById('metricDbInfo');
+
+  // Administraatori registreeritud kontode ülevaade
+  const sectionAdminUsers = document.getElementById('sectionAdminUsers');
+  const adminUsersHeader = document.getElementById('adminUsersHeader');
+  const btnToggleAdminUsers = document.getElementById('btnToggleAdminUsers');
+  const btnRefreshAdminUsers = document.getElementById('btnRefreshAdminUsers');
+  const adminUsersRefreshIcon = document.getElementById('adminUsersRefreshIcon');
+  const adminUsersCountBadge = document.getElementById('adminUsersCountBadge');
+  const adminStatTotalUsers = document.getElementById('adminStatTotalUsers');
+  const adminStatAdminCount = document.getElementById('adminStatAdminCount');
+  const adminStatMcpActive = document.getElementById('adminStatMcpActive');
+  const adminStatTotalSources = document.getElementById('adminStatTotalSources');
+  const adminUsersSearchInput = document.getElementById('adminUsersSearchInput');
+  const adminUsersTableBody = document.getElementById('adminUsersTableBody');
 
   // Allikate haldus
   const sourcesTableBadge = document.getElementById('sourcesTableBadge');
@@ -294,6 +310,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (userProfileUsername) userProfileUsername.textContent = currentUser.username;
     if (userProfileRoleBadge) {
       userProfileRoleBadge.textContent = currentUser.is_admin ? 'Admin' : 'Kasutaja';
+      userProfileRoleBadge.classList.toggle('badge-role-admin', Boolean(currentUser.is_admin));
+    }
+    if (sectionAdminUsers) {
+      if (currentUser.is_admin) {
+        sectionAdminUsers.style.display = '';
+      } else {
+        resetAdminUsersUI();
+      }
     }
     if (btnOpenDeleteAccountModal) {
       btnOpenDeleteAccountModal.style.display = currentUser.is_admin ? 'none' : 'inline-flex';
@@ -460,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch (e) { }
     clearUserDataCache();
+    resetAdminUsersUI();
     currentUser = null;
     showToast('Oled välja logitud.');
     showAuthOverlay('login');
@@ -500,6 +525,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (currentUser) currentUser.email = email;
         updateUserUI();
+        if (currentUser?.is_admin) loadAdminUsers();
         profileEmailEditForm.style.display = 'none';
         showToast('E-posti aadress uuendatud!');
       } catch (err) {
@@ -536,6 +562,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         clearUserDataCache();
+        resetAdminUsersUI();
         closeModal(deleteAccountModal);
         closeModal(userProfileModal);
         currentUser = null;
@@ -558,13 +585,234 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   async function loadAllDashboardData() {
+    const mcpAndAdmin = loadMcpConfig().then(() => refreshAdminUsersIfNeeded());
     await Promise.all([
       loadDiagnostics(),
       loadSources(),
       loadKeywords(),
       loadReadLater(),
-      loadMcpConfig()
+      mcpAndAdmin
     ]);
+  }
+
+  // 1.5 Administraatori ülevaade: Registreeritud kontod
+  function refreshAdminUsersIfNeeded() {
+    return (currentUser && currentUser.is_admin) ? loadAdminUsers() : Promise.resolve();
+  }
+
+  function resetAdminUsersUI() {
+    adminUsersRequestSeq += 1;
+    adminUsersData = [];
+    if (sectionAdminUsers) sectionAdminUsers.style.display = 'none';
+    if (btnRefreshAdminUsers) btnRefreshAdminUsers.disabled = false;
+    if (adminUsersRefreshIcon) adminUsersRefreshIcon.classList.remove('spin-animation');
+    if (adminUsersCountBadge) adminUsersCountBadge.textContent = '0';
+    if (adminStatTotalUsers) adminStatTotalUsers.textContent = '0';
+    if (adminStatAdminCount) adminStatAdminCount.textContent = '0';
+    if (adminStatMcpActive) adminStatMcpActive.textContent = '0';
+    if (adminStatTotalSources) adminStatTotalSources.textContent = '0';
+    if (adminUsersSearchInput) adminUsersSearchInput.value = '';
+    if (adminUsersTableBody) {
+      adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="7" class="table-loading-cell">Laadin registreeritud kontosid...</td></tr>';
+    }
+  }
+
+  async function loadAdminUsers({ showFeedback = false } = {}) {
+    if (!currentUser || !currentUser.is_admin) {
+      resetAdminUsersUI();
+      return;
+    }
+    const reqSeq = ++adminUsersRequestSeq;
+    const expectedUserId = currentUser.id;
+    if (sectionAdminUsers) sectionAdminUsers.style.display = '';
+    if (btnRefreshAdminUsers) btnRefreshAdminUsers.disabled = true;
+    if (adminUsersRefreshIcon) adminUsersRefreshIcon.classList.add('spin-animation');
+
+    try {
+      const res = await fetch('/api/admin/users');
+      if (reqSeq !== adminUsersRequestSeq || !currentUser || !currentUser.is_admin || currentUser.id !== expectedUserId) {
+        return;
+      }
+      if (res.status === 403 || res.status === 401) {
+        resetAdminUsersUI();
+        return;
+      }
+      if (!res.ok) {
+        if (adminUsersData.length === 0 && adminUsersTableBody) {
+          adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="7" class="table-loading-cell">Kontode ülevaate laadimine ebaõnnestus.</td></tr>';
+        }
+        if (showFeedback) showToast('Kontode ülevaate laadimine ebaõnnestus.', 'error');
+        return;
+      }
+      const data = await res.json();
+      if (reqSeq !== adminUsersRequestSeq || !currentUser || !currentUser.is_admin || currentUser.id !== expectedUserId) {
+        return;
+      }
+      adminUsersData = data.users || [];
+
+      if (adminStatTotalUsers) adminStatTotalUsers.textContent = data.total_users ?? adminUsersData.length;
+      if (adminStatAdminCount) adminStatAdminCount.textContent = data.admin_count ?? 0;
+      if (adminStatMcpActive) adminStatMcpActive.textContent = data.mcp_active_count ?? 0;
+      if (adminStatTotalSources) adminStatTotalSources.textContent = data.total_sources_all ?? 0;
+
+      renderAdminUsersTable();
+      if (showFeedback) {
+        showToast(`Kontode ülevaade värskendatud (${data.total_users ?? adminUsersData.length} kontot).`);
+      }
+    } catch (err) {
+      if (reqSeq !== adminUsersRequestSeq || !currentUser || !currentUser.is_admin || currentUser.id !== expectedUserId) {
+        return;
+      }
+      console.warn('Viga admin kasutajate laadimisel:', err);
+      if (adminUsersData.length === 0 && adminUsersTableBody) {
+        adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="7" class="table-loading-cell">Ühenduse viga kontode ülevaate laadimisel.</td></tr>';
+      }
+      if (showFeedback) showToast('Ühenduse viga kontode laadimisel.', 'error');
+    } finally {
+      if (reqSeq === adminUsersRequestSeq) {
+        if (btnRefreshAdminUsers) btnRefreshAdminUsers.disabled = false;
+        if (adminUsersRefreshIcon) adminUsersRefreshIcon.classList.remove('spin-animation');
+      }
+    }
+  }
+
+  function renderAdminUsersTable() {
+    if (!adminUsersTableBody) return;
+    const query = (adminUsersSearchInput ? adminUsersSearchInput.value : '').trim().toLowerCase();
+
+    const filtered = adminUsersData.filter(u => {
+      if (!query) return true;
+      const roleStr = u.is_admin ? 'admin administraator' : 'kasutaja';
+      return (
+        (u.username || '').toLowerCase().includes(query) ||
+        (u.email || '').toLowerCase().includes(query) ||
+        roleStr.includes(query)
+      );
+    });
+
+    if (adminUsersCountBadge) {
+      adminUsersCountBadge.textContent = query
+        ? `${filtered.length} / ${adminUsersData.length}`
+        : `${adminUsersData.length}`;
+    }
+
+    if (filtered.length === 0) {
+      const emptyMsg = adminUsersData.length === 0
+        ? 'Ühtegi registreeritud kontot ei leitud.'
+        : 'Otsingule vastavaid kontosid ei leitud.';
+      adminUsersTableBody.innerHTML = `
+        <tr class="table-empty-row"><td colspan="7" class="table-loading-cell">${emptyMsg}</td></tr>
+      `;
+      return;
+    }
+
+    adminUsersTableBody.innerHTML = filtered.map(u => {
+      const initial = (u.username || 'K').charAt(0).toUpperCase();
+      const avatarClass = u.is_admin ? 'admin-user-avatar admin-user-avatar-admin' : 'admin-user-avatar';
+      const roleBadge = u.is_admin
+        ? '<span class="badge-role badge-role-admin">Admin</span>'
+        : '<span class="badge-role">Kasutaja</span>';
+      const youLabel = u.is_current_user ? '<span class="admin-user-you">(sina)</span>' : '';
+
+      const emailHtml = u.email
+        ? `<span class="admin-email-text">${escapeHtml(u.email)}</span>`
+        : '<span class="admin-email-empty">Määramata</span>';
+
+      const mcpPill = u.has_mcp_token
+        ? '<span class="status-pill status-pill-ok">Aktiivne</span>'
+        : '<span class="status-pill status-pill-muted">Puudub</span>';
+
+      const createdStr = u.created_at
+        ? u.created_at.substring(0, 16).replace('T', ' ')
+        : '-';
+      const lastPolledSub = u.last_polled_at
+        ? `<span class="admin-date-sub">Sünkro: ${escapeHtml(u.last_polled_at.substring(0, 16).replace('T', ' '))}</span>`
+        : '';
+
+      const unreadTitle = u.read_later_count > 0
+        ? ` title="Loe hiljem: ${u.read_later_count}"`
+        : '';
+
+      return `
+        <tr>
+          <td class="cell-admin-user">
+            <div class="admin-user-cell">
+              <span class="${avatarClass}">${escapeHtml(initial)}</span>
+              <div class="admin-user-meta">
+                <span class="source-name-title">${escapeHtml(u.username)}</span>
+                ${roleBadge}
+                ${youLabel}
+              </div>
+            </div>
+          </td>
+          <td class="cell-admin-email">${emailHtml}</td>
+          <td class="cell-admin-sources" style="text-align: center; font-weight: 600;">${u.sources_count}</td>
+          <td class="cell-admin-unread" style="text-align: center; font-weight: 600;"${unreadTitle}>
+            <span style="color: ${u.unread_count > 0 ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline)'}">
+              ${u.unread_count}
+            </span>
+          </td>
+          <td class="cell-admin-filters" style="text-align: center; color: var(--md-sys-color-on-surface-variant);">${u.keyword_filters_count}</td>
+          <td class="cell-admin-mcp" style="text-align: center;">${mcpPill}</td>
+          <td class="cell-admin-created">
+            <span>${escapeHtml(createdStr)}</span>
+            ${lastPolledSub}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function setAdminUsersCollapsed(collapsed, save = true) {
+    if (!sectionAdminUsers) return;
+    if (collapsed) {
+      sectionAdminUsers.classList.add('is-collapsed');
+      if (btnToggleAdminUsers) {
+        btnToggleAdminUsers.setAttribute('aria-expanded', 'false');
+        btnToggleAdminUsers.setAttribute('title', 'Ava ülevaade');
+      }
+    } else {
+      sectionAdminUsers.classList.remove('is-collapsed');
+      if (btnToggleAdminUsers) {
+        btnToggleAdminUsers.setAttribute('aria-expanded', 'true');
+        btnToggleAdminUsers.setAttribute('title', 'Peida ülevaade');
+      }
+    }
+    if (save) {
+      try {
+        localStorage.setItem('lugeja_admin_users_collapsed', collapsed ? 'true' : 'false');
+      } catch (e) { }
+    }
+  }
+
+  if (adminUsersHeader) {
+    adminUsersHeader.addEventListener('click', (e) => {
+      if (e.target.closest('#btnRefreshAdminUsers') || e.target.closest('a')) return;
+      const isCollapsed = sectionAdminUsers?.classList.contains('is-collapsed');
+      setAdminUsersCollapsed(!isCollapsed, true);
+    });
+  }
+
+  if (btnRefreshAdminUsers) {
+    btnRefreshAdminUsers.addEventListener('click', (e) => {
+      e.stopPropagation();
+      loadAdminUsers({ showFeedback: true });
+    });
+  }
+
+  if (adminUsersSearchInput) {
+    adminUsersSearchInput.addEventListener('input', renderAdminUsersTable);
+  }
+
+  try {
+    const savedAdminState = localStorage.getItem('lugeja_admin_users_collapsed');
+    if (savedAdminState !== null) {
+      setAdminUsersCollapsed(savedAdminState === 'true', false);
+    } else {
+      setAdminUsersCollapsed(false, false);
+    }
+  } catch (e) {
+    setAdminUsersCollapsed(false, false);
   }
 
   // 1. Diagnostika
@@ -851,7 +1099,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       closeModal(addSourceModal);
       showToast(`Allikas '${data.source.name}' edukalt lisatud!`);
-      await Promise.all([loadSources(), loadDiagnostics()]);
+      await Promise.all([loadSources(), loadDiagnostics(), refreshAdminUsersIfNeeded()]);
       pollUntilRefreshDone({ notifyOnComplete: false });
     } catch (err) {
       const connErr = 'Ühenduse viga allika lisamisel.';
@@ -1005,7 +1253,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         closeModal(deleteSourceModal);
         showToast('Allikas ja selle uudised edukalt kustutatud!');
-        await Promise.all([loadSources(), loadReadLater(), loadDiagnostics()]);
+        await Promise.all([loadSources(), loadReadLater(), loadDiagnostics(), refreshAdminUsersIfNeeded()]);
       } catch (err) {
         showToast('Ühenduse viga allika kustutamisel.', 'error');
       } finally {
@@ -1046,7 +1294,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         showToast(data.message || 'OPML edukalt imporditud!');
-        await Promise.all([loadSources(), loadDiagnostics()]);
+        await Promise.all([loadSources(), loadDiagnostics(), refreshAdminUsersIfNeeded()]);
         pollUntilRefreshDone({ notifyOnComplete: false });
       } catch (err) {
         showToast('Ühenduse viga OPML impordil.', 'error');
@@ -1092,7 +1340,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const res = await fetch(`/api/filters/keywords/${id}`, { method: 'DELETE' });
           if (res.ok) {
             showToast('Märksõna eemaldatud.');
-            await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics()]);
+            await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics(), refreshAdminUsersIfNeeded()]);
           }
         } catch (e) {
           showToast('Viga märksõna eemaldamisel.', 'error');
@@ -1119,7 +1367,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         keywordInput.value = '';
         showToast(`Märksõna "${kw}" lisatud!`);
-        await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics()]);
+        await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics(), refreshAdminUsersIfNeeded()]);
       } catch (err) {
         showToast('Ühenduse viga märksõna lisamisel.', 'error');
       }
@@ -1179,7 +1427,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         closeModal(importKeywordsModal);
         showToast(data.message || `Imporditi ${data.added_count} uut märksõna!`);
-        await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics()]);
+        await Promise.all([loadKeywords(), loadSources(), loadReadLater(), loadDiagnostics(), refreshAdminUsersIfNeeded()]);
       } catch (err) {
         showToast('Ühenduse viga märksõnade impordil.', 'error');
       } finally {
@@ -1240,7 +1488,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const res = await fetch(`/api/articles/${id}/read-later`, { method: 'DELETE' });
           if (res.ok) {
             showToast('Artikkel eemaldatud Loe hiljem nimekirjast.');
-            await Promise.all([loadReadLater(), loadDiagnostics()]);
+            await Promise.all([loadReadLater(), loadDiagnostics(), refreshAdminUsersIfNeeded()]);
           }
         } catch (e) {
           showToast('Viga artikli eemaldamisel.', 'error');

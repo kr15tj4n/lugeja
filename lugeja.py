@@ -7,7 +7,7 @@ import os
 import sqlite3
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 TALLINN_TZ = ZoneInfo("Europe/Tallinn")
@@ -1069,6 +1069,19 @@ def login_required(f):
         user = get_current_user()
         if not user:
             return jsonify({'error': 'Autentimine on nõutav', 'authenticated': False}), 401
+        return f(user, *args, **kwargs)
+    return decorated_function
+
+
+def admin_required(f):
+    """Dekoraator, mis tagab et marsruudile pääseb ligi ainult administraator."""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        user = get_current_user()
+        if not user:
+            return jsonify({'error': 'Autentimine on nõutav', 'authenticated': False}), 401
+        if not user.get('is_admin'):
+            return jsonify({'error': 'Administraatori õigused on nõutavad'}), 403
         return f(user, *args, **kwargs)
     return decorated_function
 
@@ -2167,6 +2180,121 @@ def get_diagnostics(current_user):
         'recent_articles': recent_articles,
         'database': 'Turso' if IS_TURSO else 'SQLite',
         'keyword_filters_count': len(user_keywords)
+    })
+
+# ==============================================================================
+# Administraatori ülevaade (Admin API)
+# ==============================================================================
+
+def _format_utc_to_tallinn(ts_str):
+    """Konverteerib SQLite CURRENT_TIMESTAMP (UTC) ajavööndisse Europe/Tallinn."""
+    if not ts_str:
+        return None
+    raw = str(ts_str).strip()
+    try:
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(TALLINN_TZ).strftime('%Y-%m-%d %H:%M:%S')
+    except Exception:
+        return raw
+
+
+@app.route('/api/admin/users', methods=['GET'])
+@admin_required
+def get_admin_users(current_user):
+    """Tagastab administraatorile ülevaate kõigist registreeritud kasutajakontodest ja nende infost."""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT
+                u.id,
+                u.username,
+                u.email,
+                u.is_admin,
+                CASE WHEN u.api_token IS NOT NULL AND u.api_token != '' THEN 1 ELSE 0 END AS has_mcp_token,
+                u.created_at,
+                COALESCE(s_agg.sources_count, 0) AS sources_count,
+                s_agg.last_polled_at AS last_polled_at,
+                COALESCE(u_agg.unread_count, 0) AS unread_count,
+                COALESCE(rl_agg.read_later_count, 0) AS read_later_count,
+                COALESCE(k_agg.keyword_filters_count, 0) AS keyword_filters_count
+            FROM users u
+            LEFT JOIN (
+                SELECT user_id, COUNT(*) AS sources_count, MAX(last_polled_at) AS last_polled_at
+                FROM sources
+                GROUP BY user_id
+            ) s_agg ON s_agg.user_id = u.id
+            LEFT JOIN (
+                SELECT s.user_id, COUNT(*) AS unread_count
+                FROM articles a
+                JOIN sources s ON a.source_id = s.id
+                WHERE a.is_read = 0
+                GROUP BY s.user_id
+            ) u_agg ON u_agg.user_id = u.id
+            LEFT JOIN (
+                SELECT s.user_id, COUNT(*) AS read_later_count
+                FROM articles a
+                JOIN sources s ON a.source_id = s.id
+                WHERE a.is_read_later = 1
+                GROUP BY s.user_id
+            ) rl_agg ON rl_agg.user_id = u.id
+            LEFT JOIN (
+                SELECT user_id, COUNT(*) AS keyword_filters_count
+                FROM keyword_filters
+                GROUP BY user_id
+            ) k_agg ON k_agg.user_id = u.id
+            ORDER BY u.is_admin DESC, u.created_at DESC, u.id DESC
+        """)
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
+
+    users_list = []
+    admin_count = 0
+    mcp_active_count = 0
+    total_sources_all = 0
+    total_unread_all = 0
+
+    for r in rows:
+        is_adm = bool(r['is_admin'])
+        has_mcp = bool(r['has_mcp_token'])
+        src_cnt = int(r['sources_count'] or 0)
+        unr_cnt = int(r['unread_count'] or 0)
+        rl_cnt = int(r['read_later_count'] or 0)
+        kw_cnt = int(r['keyword_filters_count'] or 0)
+
+        if is_adm:
+            admin_count += 1
+        if has_mcp:
+            mcp_active_count += 1
+        total_sources_all += src_cnt
+        total_unread_all += unr_cnt
+
+        users_list.append({
+            'id': r['id'],
+            'username': r['username'],
+            'email': r['email'],
+            'is_admin': is_adm,
+            'is_current_user': (r['id'] == current_user['id']),
+            'has_mcp_token': has_mcp,
+            'created_at': _format_utc_to_tallinn(r['created_at']),
+            'sources_count': src_cnt,
+            'unread_count': unr_cnt,
+            'read_later_count': rl_cnt,
+            'keyword_filters_count': kw_cnt,
+            'last_polled_at': r['last_polled_at']
+        })
+
+    return jsonify({
+        'total_users': len(users_list),
+        'admin_count': admin_count,
+        'regular_users_count': len(users_list) - admin_count,
+        'mcp_active_count': mcp_active_count,
+        'total_sources_all': total_sources_all,
+        'total_unread_all': total_unread_all,
+        'users': users_list
     })
 
 # ==============================================================================

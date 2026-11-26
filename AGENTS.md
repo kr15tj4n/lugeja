@@ -116,13 +116,14 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Halduslaua Sektsioonid (`index.html`):**
   1. **Päis (Header):** Brändi logo, "MCP Juhtpaneel" staatusmärk, reaalajas pöörleva ikooniga taustauuenduse nupp ning kasutaja avatarimenüü (väljalogimine asub kasutajaprofiili modaalis).
   2. **Diagnostika Kaardid (Overview KPIs):** Allikate koguarv, tehisintellektile kättesaadavate lugemata artiklite arv, "Loe hiljem" salvestatud lugude arv ning viimase voo uuenduse aeg koos aktiivse andmebaasi mootoriga (Turso või SQLite WAL).
-  3. **Allikate Haldus (Sources Table):** Reaalajas otsinguriba, allika logo/favicon, nimi ja URL, sildid tonaalsete pill-märkidena, lugemata uudiste loendur, OPML 2.0 eksport (`lugeja_tellimused_YYYYMMDD_HHMMSS.opml`) ja import, allika lisamise nupp ning ridade tegevused (muutmine ja kustutamine modaalis).
-  4. **Pealkirjade Märksõnafiltrid (Keyword Blacklist):** Ignoreeritavate märksõnade kiibid koos eemaldusnupuga, uue märksõna lisamise sisestusväli ning musta nimekirja eksport (`.txt`) ja import (`.txt` või `.json` modaalis).
-  5. **"Loe hiljem" Artiklid (Read Later Table):** Noolega avatav ja peidetav kompaktne kaart artiklite pealkirjade, otselingi, allika nime, salvestamise aja ja eemaldamisnupuga (olek säilitatakse brauseri mälus).
-  6. **MCP Seadistuskeskus (MCP Hub):** Server URL, OAuth Client ID, peidetav/kuvatav API võti koos ühe-kliki kopeerimisega, Token URL, valmis Claude Desktop / Cursor JSON konfigureerimislõik ning **Reaalajas MCP Ping Test** nupp, mis kontrollib JSON-RPC `ping` päringuga serveri reageerimisaega millisekundites.
-  7. **Värskeimate Uudiste Eelvaade (Live Feed Preview):** Diagnostiline tabel viimase 10 sünkroonitud uudisega üle kõigi allikate.
+  3. **Administraatori Kontode Ülevaade (Admin Users Overview — ainult adminile):** Kokkuvolditav (vaikimisi avatud, olek säilitatakse brauseri mälus) ja tertsiaarse merevaigukarva aktsendiga sektsioon (`#sectionAdminUsers`), mis kuvab Lugejasse registreeritud kontode koguarvu, administraatorite arvu, aktiivse MCP võtmega kontode arvu, allikate koguarvu üle kõigi kasutajate ning otsitava kasutajate tabeli (`#adminUsersTable`: kasutajanimi, roll, e-post, allikate arv, lugemata artiklid, märksõnafiltrid, MCP olek, liitumise ja viimase sünkroonimise aeg). Tavakasutajatele peidetud nii mallis kui kliendis ning kaitstud `@admin_required` dekoraatoriga.
+  4. **Allikate Haldus (Sources Table):** Reaalajas otsinguriba, allika logo/favicon, nimi ja URL, sildid tonaalsete pill-märkidena, lugemata uudiste loendur, OPML 2.0 eksport (`lugeja_tellimused_YYYYMMDD_HHMMSS.opml`) ja import, allika lisamise nupp ning ridade tegevused (muutmine ja kustutamine modaalis).
+  5. **Pealkirjade Märksõnafiltrid (Keyword Blacklist):** Ignoreeritavate märksõnade kiibid koos eemaldusnupuga, uue märksõna lisamise sisestusväli ning musta nimekirja eksport (`.txt`) ja import (`.txt` või `.json` modaalis).
+  6. **"Loe hiljem" Artiklid (Read Later Table):** Noolega avatav ja peidetav kompaktne kaart artiklite pealkirjade, otselingi, allika nime, salvestamise aja ja eemaldamisnupuga (olek säilitatakse brauseri mälus).
+  7. **MCP Seadistuskeskus (MCP Hub):** Server URL, OAuth Client ID, peidetav/kuvatav API võti koos ühe-kliki kopeerimisega, Token URL, valmis Claude Desktop / Cursor JSON konfigureerimislõik ning **Reaalajas MCP Ping Test** nupp, mis kontrollib JSON-RPC `ping` päringuga serveri reageerimisaega millisekundites.
+  8. **Värskeimate Uudiste Eelvaade (Live Feed Preview):** Diagnostiline tabel viimase 10 sünkroonitud uudisega üle kõigi allikate.
 * **Mobiilisõbralik Paigutus (`≤ 768px` ja `≤ 380px`):**
-  * Kõik andmetabelid (`#sourcesTable`, `#readLaterTable`, `#recentArticlesTable`) teisenduvad mobiilivaates automaatselt CSS Grid-põhisteks M3 kaartideks ilma horisontaalse külgkerimiseta (tühjad sildiread `.cell-empty` peidetakse automaatselt).
+  * Kõik andmetabelid (`#adminUsersTable`, `#sourcesTable`, `#readLaterTable`, `#recentArticlesTable`) teisenduvad mobiilivaates automaatselt CSS Grid-põhisteks M3 kaartideks ilma horisontaalse külgkerimiseta (tühjad sildiread `.cell-empty` peidetakse automaatselt).
   * Diagnostika KPI kaardid joonduvad kompaktsesse `2×2` ruudustikku (väga kitsal ekraanil `≤ 380px` ühte tulpa).
   * Sektsioonide päisenupud, MCP seadistusväljade read (`.mcp-input-row`), modaalaknad ja kasutajaprofiili tegevused kohanduvad täislaiusele ning sisendväljad kasutavad mobiilil `1rem` (`16px`) tekstisuurust iOS Safari automaatse sissesuumimise vältimiseks.
 
@@ -350,6 +351,7 @@ erDiagram
 | Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
 | `GET` | `/api/diagnostics` | Tagastab süsteemi ülevaate: `total_sources`, `total_unread`, `total_read_later`, `last_polled_at`, `is_refreshing`, `database` (`"Turso"` või `"SQLite"`), `keyword_filters_count` ning `recent_articles` (viimased 10 uudist). |
+| `GET` | `/api/admin/users` | Ainult administraatorile (`@admin_required`, tavakasutajale `403`). Tagastab kõigi registreeritud kontode koondnumbrid (`total_users`, `admin_count`, `regular_users_count`, `mcp_active_count`, `total_sources_all`, `total_unread_all`) ning kasutajate loendi (`users`: `id`, `username`, `email`, `is_admin`, `is_current_user`, `has_mcp_token`, `created_at` Tallinna ajas, `sources_count`, `unread_count` toored lugemata artiklid enne märksõnafiltreid, `read_later_count`, `keyword_filters_count`, `last_polled_at`) ilma parooliräside ja API võtmeteta, kasutades indeksipõhiseid alampäringuid. |
 
 ### 7.3. Allikad ja Tellimused
 | Meetod | Otspunkt | Kirjeldus |
@@ -525,7 +527,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Loo `init_db()` funktsioon tabelite (`users`, `sources` veeruga `tags`, `articles`, `keyword_filters`, `password_resets`, `deleted_articles`) ja indeksite initsialiseerimiseks.
    - Implementeeri sessioonipõhine autentimine, paroolide räsimine PBKDF2 abil ja parooli taastamine tokeniga.
    - Implementeeri taustalõim `background_scheduler()` allikate perioodiliseks pärimiseks `ThreadPoolExecutor` abil, puhastades loetud artikleid iga allika kohta maksimaalselt 250 viimase loetud looni ja lugemata artikleid kuni 1000 looni (`prune_unread_articles`) ning ignoreerides tabelis `deleted_articles` olevaid kirjeid.
-   - Registreeri REST API otspunktid (sh `/api/diagnostics`, `/api/filters/keywords/export`, `/api/filters/keywords/import`, `/api/articles/read-later`).
+   - Registreeri REST API otspunktid (sh `/api/diagnostics`, `/api/admin/users`, `/api/filters/keywords/export`, `/api/filters/keywords/import`, `/api/articles/read-later`).
    - Registreeri MCP serveri blueprint (`app.register_blueprint(mcp_bp)`).
 4. **Model Context Protocol (MCP) Server (`mcp_server.py`):**
    - Loo Streamable HTTP JSON-RPC 2.0 otspunkt (`/mcp`, toetatud protokollid `2025-03-26` ja `2024-11-05`).
@@ -533,7 +535,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Implementeeri 19 MCP tööriista (lugemine, otsing, salvestamine, mass-loetuks märkimine, allikate isehaldus ja redigeerimine, diagnostika, eelvaade ja märksõnafiltrite isehaldus).
    - Implementeeri staatilised ressursid (`lugeja://...`), dünaamilised ressursimallid (`resourceTemplates`) ja 5 valmisprompti (`daily_briefing`, `topic_digest`, `clean_feed_inbox`, `curate_tags`, `fact_check_digest`).
 5. **Kasutajaliides (Control Plane Frontend):**
-   - Loo `templates/index.html` Jinja2 mall Material Design 3 halduslaua struktuuriga (diagnostika, allikate tabel, märksõnade must nimekiri, loe hiljem tabel, MCP hub koos reaalajas ping testiga ja modaalaknad).
+   - Loo `templates/index.html` Jinja2 mall Material Design 3 halduslaua struktuuriga (diagnostika, administraatori registreeritud kontode ülevaade, allikate tabel, märksõnade must nimekiri, loe hiljem tabel, MCP hub koos reaalajas ping testiga ja modaalaknad).
    - Loo `static/css/style.css` M3 disainisüsteemi tokenite, tonaalsete pindade, tabelite, märkide, koodiplokkide, modaalide ning täielikult responsiivse mobiilivaatega (`≤ 768px` CSS Grid mobiilikaardid tabelite asemel).
    - Loo `static/js/app.js` halduslaua loogikaga: andmete pärimine, allikate ja filtrite CRUD (sh SPA/JS hoiatused ja leitud RSS-voo kiirvalik), OPML eksport/import, märksõnade eksport/import, reaalajas JSON-RPC ping test ja reaalajas sünkroonimine.
 6. **PWA ja Offline Tugi:**

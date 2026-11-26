@@ -3,14 +3,14 @@
  * Tagab PWA funktsionaalsuse, välkkiire laadimise ja võrguühenduseta (offline) toe.
  */
 
-const CACHE_NAME = 'lugeja-shell-v59';
+const CACHE_NAME = 'lugeja-shell-v60';
 const DATA_CACHE_NAME = 'lugeja-data';
 
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
-  '/static/css/style.css?v=59',
-  '/static/js/app.js?v=59',
+  '/static/css/style.css?v=60',
+  '/static/js/app.js?v=60',
   '/static/css/style.css',
   '/static/js/app.js',
   '/static/favicon.svg',
@@ -88,6 +88,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/.well-known/') ||
     url.pathname.startsWith('/api/auth/') ||
     url.pathname.startsWith('/api/user/') ||
+    url.pathname.startsWith('/api/admin/') ||
     url.pathname.startsWith('/api/diagnostics') ||
     url.pathname.includes('/refresh') ||
     url.pathname.includes('/export')
