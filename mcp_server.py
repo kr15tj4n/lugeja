@@ -5,6 +5,7 @@ Spetsifikatsioon: 2025-03-26 / 2024-11-05 ühilduvusega
 """
 
 import os
+import re
 import json
 import secrets
 import time
@@ -13,6 +14,7 @@ import hashlib
 import html
 import threading
 import traceback
+from datetime import datetime, timedelta
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse, unquote
 from flask import Blueprint, request, jsonify, Response, redirect, session
 import parser
@@ -81,13 +83,76 @@ def add_mcp_cors_headers(response):
     return response
 
 # ==============================================================================
+# Täisteksti Vahemälu ja Teemade Klasterdamise Abifunktsioonid
+# ==============================================================================
+
+_fulltext_cache = {}  # url -> {'data': dict, 'cached_at': float}
+_fulltext_cache_lock = threading.Lock()
+_FULLTEXT_CACHE_TTL = 900  # 15 minutit
+_FULLTEXT_CACHE_MAX = 100
+
+def cluster_articles(articles: list[dict], threshold: float = 0.35) -> list[dict]:
+    """
+    Grupeerib sarnaste pealkirjadega artiklid klastritesse.
+    Kasutab sõnatüvede ja oluliste sõnade Jaccard-sarnasust (toetab eesti ja inglise keelt).
+    """
+    if not articles:
+        return []
+
+    STOP_WORDS = {
+        'ja', 'ning', 'ega', 'ehk', 'või', 'aga', 'kuid', 'ent', 'vaid', 'et', 'kui',
+        'on', 'oli', 'ole', 'pole', 'olla', 'olid', 'oleks', 'ära', 'ka', 'kõik', 'nii',
+        'mis', 'kes', 'mille', 'kelle', 'mida', 'keda', 'millest', 'kellest', 'selle', 'tema',
+        'the', 'a', 'an', 'and', 'or', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'is', 'are'
+    }
+
+    def extract_prefixes(title: str) -> set[str]:
+        words = re.findall(r'\b\w{3,}\b', title.lower())
+        prefixes = set()
+        for w in words:
+            if w not in STOP_WORDS:
+                pref = w[:5] if len(w) >= 5 else w[:4]
+                prefixes.add(pref)
+        return prefixes
+
+    clusters = []
+    for art in articles:
+        prefixes = extract_prefixes(art.get('title', ''))
+        best_cluster = None
+        best_sim = 0.0
+
+        if prefixes:
+            for cluster in clusters:
+                cluster_prefixes = cluster['prefixes']
+                intersection = prefixes & cluster_prefixes
+                union = prefixes | cluster_prefixes
+                sim = len(intersection) / len(union) if union else 0.0
+                if sim > best_sim and sim >= threshold:
+                    best_sim = sim
+                    best_cluster = cluster
+
+        if best_cluster:
+            best_cluster['related'].append(art)
+            best_cluster['all_articles'].append(art)
+            best_cluster['prefixes'].update(prefixes)
+        else:
+            clusters.append({
+                'main_article': art,
+                'related': [],
+                'all_articles': [art],
+                'prefixes': set(prefixes)
+            })
+
+    return clusters
+
+# ==============================================================================
 # Tööriistade (Tools) Skeemid ja Annotatsioonid (Auto-approval / Hints)
 # ==============================================================================
 
 TOOLS = [
     {
         "name": "get_unread_news",
-        "description": "Tagastab viimased lugemata uudised kasutaja tellitud allikatest koos lehitsemise ja allikapõhise tasakaalustamisega. Kasutaja märksõnafiltrid rakendatakse automaatselt.",
+        "description": "Tagastab viimased lugemata uudised kasutaja tellitud allikatest koos lehitsemise, allikapõhise tasakaalustamise, ajalise filtreerimise ja teemade klastrite toega. Kasutaja märksõnafiltrid rakendatakse automaatselt.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -105,6 +170,10 @@ TOOLS = [
                     "type": "integer",
                     "description": "Valikuline piirang artiklite arvule allika kohta (nt 5 või 10), tagades tasakaalustatud valiku kõigist tellitud allikatest ilma, et üksik aktiivne allikas hõivaks kogu limiidi."
                 },
+                "hours_ago": {
+                    "type": "integer",
+                    "description": "Valikuline ajaline piirang tundides: tagastab ainult viimase N tunni jooksul avaldatud uudised (nt 12, 24 või 48)."
+                },
                 "tag": {
                     "type": "string",
                     "description": "Valikuline sildi filter (nt 'uudised', 'tehnoloogia', 'ai')."
@@ -112,6 +181,17 @@ TOOLS = [
                 "source_id": {
                     "type": "integer",
                     "description": "Valikuline konkreetse uudisallika ID."
+                },
+                "format": {
+                    "type": "string",
+                    "enum": ["markdown", "json"],
+                    "description": "Väljundi vorming: 'markdown' (vaikimisi, loetav tekst) või 'json' (masintöödeldav JSON massiiv konteksti säästmiseks).",
+                    "default": "markdown"
+                },
+                "cluster_topics": {
+                    "type": "boolean",
+                    "description": "Kui true, tuvastab ja grupeerib samateemalised uudised (kui mitu väljaannet kajastavad sama sündmust) kokku ühiste teemaplokkidena.",
+                    "default": False
                 }
             }
         },
@@ -142,6 +222,12 @@ TOOLS = [
                     "type": "boolean",
                     "description": "Kas otsida ainult lugemata artiklite hulgast (vaikimisi false).",
                     "default": False
+                },
+                "format": {
+                    "type": "string",
+                    "enum": ["markdown", "json"],
+                    "description": "Väljundi vorming: 'markdown' (vaikimisi) või 'json' (masintöödeldav JSON massiiv).",
+                    "default": "markdown"
                 }
             },
             "required": ["query"]
@@ -167,6 +253,16 @@ TOOLS = [
                 "url": {
                     "type": "string",
                     "description": "Artikli täielik veebiaadress (kui article_id puudub)."
+                },
+                "max_chars": {
+                    "type": "integer",
+                    "description": "Maksimaalne tagastatavate tähemärkide arv (vaikimisi 8000, 0 = piiramatu). Väldib kontekstiakna ületäitumist.",
+                    "default": 8000
+                },
+                "lead_only": {
+                    "type": "boolean",
+                    "description": "Kui true, tagastab ainult artikli sissejuhatuse / esimesed lõigud kiireks tutvumiseks.",
+                    "default": False
                 }
             }
         },
@@ -438,6 +534,103 @@ TOOLS = [
             "idempotentHint": True,
             "openWorldHint": True
         }
+    },
+    {
+        "name": "mark_all_as_read",
+        "description": "Märgib korraga loetuks kõik või valitud kriteeriumitele (sildi, allika või vanuse järgi) vastavad lugemata artiklid.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tag": {
+                    "type": "string",
+                    "description": "Valikuline sildi kitsendus (nt 'tehnoloogia'). Märgib loetuks vaid selle sildiga allikate uudised."
+                },
+                "source_id": {
+                    "type": "integer",
+                    "description": "Valikuline konkreetse uudisallika ID."
+                },
+                "older_than_hours": {
+                    "type": "integer",
+                    "description": "Valikuline vanusepiirang tundides. Märgib loetuks ainult artiklid, mis on vanemad kui antud tundide arv (nt 24 või 48)."
+                }
+            }
+        },
+        "annotations": {
+            "title": "Kõigi või filtreeritud uudiste märkimine loetuks",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "update_source",
+        "description": "Uuendab olemasoleva uudisallika nime, silte või veebiaadressi ilma allikat ja artiklite ajalugu kustutamata.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_id": {
+                    "type": "integer",
+                    "description": "Muudetava allika ID."
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Valikuline uus allika nimi."
+                },
+                "tags": {
+                    "type": "string",
+                    "description": "Valikulised uued sildid komadega eraldatult (nt 'uudised, tehnoloogia')."
+                },
+                "url": {
+                    "type": "string",
+                    "description": "Valikuline uus voo aadress (kui allika URL on muutunud)."
+                }
+            },
+            "required": ["source_id"]
+        },
+        "annotations": {
+            "title": "Uudisallika muutmine",
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "get_system_status",
+        "description": "Tagastab süsteemi ja allikate tervisekontrolli ülevaate: allikate koguarv, lugemata uudised, 'Loe hiljem' maht, viimase sünkroonimise aeg ja mittetöötavad/tühjad uudisallikad.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {}
+        },
+        "annotations": {
+            "title": "Süsteemi ja allikate tervisekontroll",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False
+        }
+    },
+    {
+        "name": "preview_source",
+        "description": "Testib ja eelvaatab uudisvoogu või veebilehte enne selle tellimist ilma andmebaasi salvestamata. Tagastab voo nime, tüübi (RSS/JSON/HTML), leitud artiklite arvu ja kuni 3 näidispealkirja.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "Testitava veebilehe või voo URL."
+                }
+            },
+            "required": ["url"]
+        },
+        "annotations": {
+            "title": "Allika eelvaade ja testimine",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True
+        }
     }
 ]
 
@@ -465,6 +658,33 @@ RESOURCES = [
         "name": "Aktiivsed märksõnafiltrid",
         "description": "Kasutaja aktiivne pealkirjade märksõnade must nimekiri.",
         "mimeType": "text/plain"
+    },
+    {
+        "uri": "lugeja://status",
+        "name": "Süsteemi ja allikate tervis",
+        "description": "Ülevaade allikatest, lugemata uudiste mahust ja mittetöötavatest voogudest.",
+        "mimeType": "text/plain"
+    }
+]
+
+RESOURCE_TEMPLATES = [
+    {
+        "uriTemplate": "lugeja://tags/{tag}/unread",
+        "name": "Lugemata uudised sildi järgi",
+        "description": "Tagastab konkreetse sildiga (nt 'tehnoloogia' või 'uudised') lugemata artiklid.",
+        "mimeType": "text/plain"
+    },
+    {
+        "uriTemplate": "lugeja://sources/{source_id}/articles",
+        "name": "Allika viimased uudised",
+        "description": "Tagastab konkreetse uudisallika (ID järgi) viimased artiklid.",
+        "mimeType": "text/plain"
+    },
+    {
+        "uriTemplate": "lugeja://articles/{article_id}/content",
+        "name": "Artikli puhas täistekst",
+        "description": "Tagastab konkreetse artikli (ID järgi) puhta loetava täisteksti.",
+        "mimeType": "text/plain"
     }
 ]
 
@@ -477,6 +697,11 @@ PROMPTS = [
                 "name": "tag",
                 "description": "Valikuline sildi kitsendus (nt 'uudised', 'tehnoloogia', 'ai')",
                 "required": False
+            },
+            {
+                "name": "hours_ago",
+                "description": "Valikuline ajaline piirang tundides (vaikimisi viimased 24h)",
+                "required": False
             }
         ]
     },
@@ -487,6 +712,27 @@ PROMPTS = [
             {
                 "name": "topic",
                 "description": "Uudisteema märksõna (nt 'tehisintellekt', 'julgeolek', 'majandus')",
+                "required": True
+            }
+        ]
+    },
+    {
+        "name": "clean_feed_inbox",
+        "description": "Analüüsib viimaseid uudiseid, tuvastab müra, kollase meedia ja klikisööda mustreid ning soovitab uusi märksõnafiltreid.",
+        "arguments": []
+    },
+    {
+        "name": "curate_tags",
+        "description": "Vaatab üle kõik kasutaja tellitud allikad ja soovitab optimaalseid, loogilisi silte allikate organiseerimiseks.",
+        "arguments": []
+    },
+    {
+        "name": "fact_check_digest",
+        "description": "Võtab kindla uudissündmuse ja võrdleb erinevate väljaannete kajastusi (faktilised erinevused, toon, rõhuasetused).",
+        "arguments": [
+            {
+                "name": "event_topic",
+                "description": "Võrreldav uudissündmus või teema (nt 'valitsuse pressikonverents')",
                 "required": True
             }
         ]
@@ -596,6 +842,19 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             else:
                 limit_per_source = None
 
+            raw_hours = args.get('hours_ago')
+            hours_ago = None
+            if raw_hours is not None and not isinstance(raw_hours, bool):
+                try:
+                    hours_ago = max(1, int(raw_hours))
+                except (ValueError, TypeError):
+                    hours_ago = None
+
+            output_format = (args.get('format') or 'markdown').strip().lower()
+            if output_format not in ('markdown', 'json'):
+                output_format = 'markdown'
+
+            cluster_topics = bool(args.get('cluster_topics', False))
             tag = (args.get('tag') or '').strip().lower()
             raw_source_id = args.get('source_id')
             source_id = None
@@ -620,6 +879,11 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                 if source_id is not None:
                     where_clauses.append("a.source_id = ?")
                     params.append(source_id)
+
+                if hours_ago is not None:
+                    cutoff = (datetime.now(lugeja.TALLINN_TZ) - timedelta(hours=hours_ago)).strftime('%Y-%m-%d %H:%M:%S')
+                    where_clauses.append("a.published_at >= ?")
+                    params.append(cutoff)
 
                 if kw_conditions:
                     where_clauses.extend(kw_conditions)
@@ -678,6 +942,37 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             articles = [dict(r) for r in rows]
             articles = lugeja.filter_articles_by_keywords(articles, user_keywords)
 
+            # JSON väljund
+            if output_format == "json":
+                next_off = (offset + len(rows)) if (len(rows) == limit and (offset + len(rows)) < total_unread) else None
+                if cluster_topics:
+                    clusters = cluster_articles(articles)
+                    res_obj = {
+                        "total_unread": total_unread,
+                        "displayed": len(articles),
+                        "offset": offset,
+                        "next_offset": next_off,
+                        "clusters_count": len(clusters),
+                        "clusters": [
+                            {
+                                "main_title": c['main_article']['title'],
+                                "articles_count": len(c['all_articles']),
+                                "articles": c['all_articles']
+                            }
+                            for c in clusters
+                        ]
+                    }
+                else:
+                    res_obj = {
+                        "total_unread": total_unread,
+                        "displayed": len(articles),
+                        "offset": offset,
+                        "next_offset": next_off,
+                        "articles": articles
+                    }
+                return json.dumps(res_obj, ensure_ascii=False, indent=2), False
+
+            # Markdown väljund
             if total_unread == 0:
                 return "Lugemata artikleid ei leitud.", False
 
@@ -694,20 +989,38 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             start_num = offset + 1
             end_num = offset + len(articles)
             per_src_note = f", kuni {limit_per_source} artiklit allika kohta" if limit_per_source else ""
-            result_lines = [
-                f"Leitud {len(articles)} lugemata artiklit (kuvatud {start_num}–{end_num}{per_src_note}; andmebaasis kokku {total_unread} lugemata artiklit):"
-            ]
+            hours_note = f", viimased {hours_ago}h" if hours_ago else ""
 
-            for art in articles:
-                tag_str = f" [{art.get('source_tags')}]" if art.get('source_tags') else ""
-                result_lines.append(
-                    f"- [ID: {art['id']}] {art['title']}\n"
-                    f"  Allikas: {art['source_name']}{tag_str} | Aeg: {art['published_at']}\n"
-                    f"  Link: {art['url']}"
-                )
+            if cluster_topics:
+                clusters = cluster_articles(articles)
+                result_lines = [
+                    f"Leitud {len(articles)} lugemata artiklit {len(clusters)} teemaplokis (kuvatud {start_num}–{end_num}{per_src_note}{hours_note}; andmebaasis kokku {total_unread} lugemata artiklit):"
+                ]
+                for idx, c in enumerate(clusters, 1):
+                    main_art = c['main_article']
+                    tag_str = f" [{main_art.get('source_tags')}]" if main_art.get('source_tags') else ""
+                    result_lines.append(
+                        f"### Teema {idx}: {main_art['title']}\n"
+                        f"- [ID: {main_art['id']}] {main_art['source_name']}{tag_str} | Aeg: {main_art['published_at']}\n"
+                        f"  Link: {main_art['url']}"
+                    )
+                    for rel in c['related']:
+                        rel_tag = f" [{rel.get('source_tags')}]" if rel.get('source_tags') else ""
+                        result_lines.append(
+                            f"  ↳ Seotud kajastus: [ID: {rel['id']}] {rel['source_name']}{rel_tag}: \"{rel['title']}\" ({rel['url']})"
+                        )
+            else:
+                result_lines = [
+                    f"Leitud {len(articles)} lugemata artiklit (kuvatud {start_num}–{end_num}{per_src_note}{hours_note}; andmebaasis kokku {total_unread} lugemata artiklit):"
+                ]
+                for art in articles:
+                    tag_str = f" [{art.get('source_tags')}]" if art.get('source_tags') else ""
+                    result_lines.append(
+                        f"- [ID: {art['id']}] {art['title']}\n"
+                        f"  Allikas: {art['source_name']}{tag_str} | Aeg: {art['published_at']}\n"
+                        f"  Link: {art['url']}"
+                    )
 
-            # Järgmise lehe soovitus AINULT siis, kui SQL tagastas täismahus lehe (len(rows) == limit)
-            # ja järgmine SQL nihe peab tuginema SQL ridade arvule (offset + len(rows)), mitte Pythoni jäänukil!
             if len(rows) == limit and (offset + len(rows)) < total_unread:
                 next_offset = offset + len(rows)
                 result_lines.append(
@@ -721,8 +1034,16 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             if not query:
                 return "Viga: Otsingusõna on kohustuslik.", True
 
-            limit = min(max(int(args.get('limit', 10)), 1), 30)
+            try:
+                raw_lim = args.get('limit')
+                limit = min(max(int(raw_lim if raw_lim is not None else 10), 1), 30)
+            except (ValueError, TypeError):
+                limit = 10
+
             unread_only = bool(args.get('unread_only', False))
+            output_format = (args.get('format') or 'markdown').strip().lower()
+            if output_format not in ('markdown', 'json'):
+                output_format = 'markdown'
 
             conn = lugeja.get_db_connection()
             try:
@@ -758,6 +1079,13 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
 
             articles = [dict(r) for r in rows]
             articles = lugeja.filter_articles_by_keywords(articles, user_keywords)[:limit]
+
+            if output_format == "json":
+                return json.dumps({
+                    "query": query,
+                    "count": len(articles),
+                    "articles": articles
+                }, ensure_ascii=False, indent=2), False
 
             if not articles:
                 return f"Päringule '{query}' vastavaid artikleid ei leitud.", False
@@ -803,15 +1131,63 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             if not url:
                 return "Viga: Määra kas 'article_id' või 'url'.", True
 
-            extracted = parser.extract_article_content(url)
+            # Vahemälu kontroll
+            with _fulltext_cache_lock:
+                cached = _fulltext_cache.get(url)
+                if cached and (time.time() - cached.get('cached_at', 0) < _FULLTEXT_CACHE_TTL):
+                    extracted = cached['data']
+                else:
+                    extracted = None
+
+            if extracted is None:
+                extracted = parser.extract_article_content(url)
+                if extracted['success']:
+                    with _fulltext_cache_lock:
+                        now = time.time()
+                        # Eemalda aegunud vahemälukirjed
+                        expired = [k for k, v in list(_fulltext_cache.items()) if now - v.get('cached_at', 0) >= _FULLTEXT_CACHE_TTL]
+                        for k in expired:
+                            _fulltext_cache.pop(k, None)
+                        if len(_fulltext_cache) >= _FULLTEXT_CACHE_MAX:
+                            oldest_k = min(_fulltext_cache.keys(), key=lambda k: _fulltext_cache[k].get('cached_at', 0))
+                            _fulltext_cache.pop(oldest_k, None)
+                        _fulltext_cache[url] = {'data': extracted, 'cached_at': now}
+
             if not extracted['success']:
                 return f"Sisu hankimine ebaõnnestus: {extracted['error']}", True
 
-            res = f"# {extracted['title']}\n\n**Allika link:** {extracted['url']}\n\n---\n\n{extracted['text']}"
+            raw_text = extracted.get('text', '').strip()
+            lead_only = bool(args.get('lead_only', False))
+            raw_max_chars = args.get('max_chars')
+            if raw_max_chars is not None and not isinstance(raw_max_chars, bool):
+                try:
+                    max_chars = max(0, int(raw_max_chars))
+                except (ValueError, TypeError):
+                    max_chars = 8000
+            else:
+                max_chars = 8000
+
+            if lead_only:
+                paragraphs = [p.strip() for p in raw_text.split('\n\n') if p.strip()]
+                body_text = "\n\n".join(paragraphs[:3]) if paragraphs else raw_text
+                truncated_note = " *(ainult sissejuhatus / juhtlõigud)*"
+            else:
+                body_text = raw_text
+                truncated_note = ""
+
+            if max_chars > 0 and len(body_text) > max_chars:
+                body_text = body_text[:max_chars] + f"\n\n... [Tekst lühendatud mahupiirangu ({max_chars} tähemärki) tõttu]"
+
+            res = f"# {extracted['title']}{truncated_note}\n\n**Allika link:** {extracted['url']}\n\n---\n\n{body_text}"
             return res, False
 
         elif tool_name == "get_read_later":
-            limit = min(max(int(args.get('limit', 20)), 1), 50)
+            try:
+                raw_lim = args.get('limit')
+                limit = min(max(int(raw_lim if raw_lim is not None else 20), 1), 50)
+            except (ValueError, TypeError):
+                limit = 20
+
             conn = lugeja.get_db_connection()
             try:
                 cursor = conn.cursor()
@@ -891,6 +1267,11 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             if not article_id:
                 return "Viga: 'article_id' on kohustuslik.", True
 
+            try:
+                aid = int(article_id)
+            except (ValueError, TypeError):
+                return f"Vigane artikli ID: {article_id}", True
+
             conn = lugeja.get_db_connection()
             try:
                 cursor = conn.cursor()
@@ -898,7 +1279,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
                     UPDATE articles
                     SET is_read_later = 1
                     WHERE id = ? AND source_id IN (SELECT id FROM sources WHERE user_id = ?)
-                """, (int(article_id), user_id))
+                """, (aid, user_id))
                 affected = cursor.rowcount if (hasattr(cursor, 'rowcount') and cursor.rowcount != -1) else 1
                 conn.commit()
             finally:
@@ -1095,23 +1476,28 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             if not source_id:
                 return "Viga: 'source_id' on kohustuslik.", True
 
+            try:
+                sid = int(source_id)
+            except (ValueError, TypeError):
+                return f"Vigane allika ID: {source_id}", True
+
             conn = lugeja.get_db_connection()
             try:
                 cursor = conn.cursor()
-                cursor.execute("SELECT id, name FROM sources WHERE id = ? AND user_id = ?", (int(source_id), user_id))
+                cursor.execute("SELECT id, name FROM sources WHERE id = ? AND user_id = ?", (sid, user_id))
                 source = cursor.fetchone()
                 if not source:
-                    return f"Allikat ID-ga {source_id} ei leitud sinu kontolt.", True
+                    return f"Allikat ID-ga {sid} ei leitud sinu kontolt.", True
 
                 src_name = source['name']
-                cursor.execute("DELETE FROM deleted_articles WHERE source_id = ?", (int(source_id),))
-                cursor.execute("DELETE FROM articles WHERE source_id = ?", (int(source_id),))
-                cursor.execute("DELETE FROM sources WHERE id = ? AND user_id = ?", (int(source_id), user_id))
+                cursor.execute("DELETE FROM deleted_articles WHERE source_id = ?", (sid,))
+                cursor.execute("DELETE FROM articles WHERE source_id = ?", (sid,))
+                cursor.execute("DELETE FROM sources WHERE id = ? AND user_id = ?", (sid, user_id))
                 conn.commit()
             finally:
                 conn.close()
 
-            return f"Allikas '{src_name}' (ID: {source_id}) ja sellega seotud artiklid on edukalt kustutatud.", False
+            return f"Allikas '{src_name}' (ID: {sid}) ja sellega seotud artiklid on edukalt kustutatud.", False
 
         elif tool_name == "add_keyword_filter":
             keyword = (args.get('keyword') or '').strip()
@@ -1150,7 +1536,7 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             try:
                 cursor = conn.cursor()
                 cursor.execute("SELECT keyword FROM keyword_filters WHERE user_id = ?", (user_id,))
-                existing = {str(r['keyword']).strip().casefold() for r in cursor.fetchall()}
+                existing = {(str(r['keyword']) if hasattr(r, 'keys') else str(r[0])).strip().casefold() for r in cursor.fetchall()}
 
                 for item in raw_kws:
                     kw = str(item).strip()
@@ -1226,6 +1612,289 @@ def execute_tool(tool_name: str, args: dict, user: dict) -> tuple[str, bool]:
             new_count = lugeja.refresh_all_sources(user_id=user_id)
             return f"Uudistevoog värskendatud! Lisati {new_count} uut artiklit.", False
 
+        elif tool_name == "mark_all_as_read":
+            tag = (args.get('tag') or '').strip().lower()
+            raw_source_id = args.get('source_id')
+            source_id = None
+            if raw_source_id is not None and not isinstance(raw_source_id, bool):
+                try:
+                    source_id = int(raw_source_id)
+                except (ValueError, TypeError):
+                    source_id = None
+
+            raw_older = args.get('older_than_hours')
+            older_than_hours = None
+            if raw_older is not None and not isinstance(raw_older, bool):
+                try:
+                    older_than_hours = max(1, int(raw_older))
+                except (ValueError, TypeError):
+                    older_than_hours = None
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                where_clauses = ["is_read = 0"]
+                params = []
+
+                if source_id is not None:
+                    where_clauses.append("source_id = ? AND source_id IN (SELECT id FROM sources WHERE user_id = ?)")
+                    params.extend([source_id, user_id])
+                if tag:
+                    clean_tag = tag.replace(' ', '')
+                    where_clauses.append("""
+                        source_id IN (
+                            SELECT id FROM sources
+                            WHERE user_id = ? AND instr(',' || replace(tags, ' ', '') || ',', ',' || ? || ',') > 0
+                        )
+                    """)
+                    params.extend([user_id, clean_tag])
+                if source_id is None and not tag:
+                    where_clauses.append("source_id IN (SELECT id FROM sources WHERE user_id = ?)")
+                    params.append(user_id)
+
+                if older_than_hours is not None:
+                    cutoff = (datetime.now(lugeja.TALLINN_TZ) - timedelta(hours=older_than_hours)).strftime('%Y-%m-%d %H:%M:%S')
+                    where_clauses.append("published_at <= ?")
+                    params.append(cutoff)
+
+                where_sql = " AND ".join(where_clauses)
+
+                # 1. Leiame ainult need allikad, kus on reaalselt uuendatavaid artikleid
+                cursor.execute(f"SELECT DISTINCT source_id FROM articles WHERE {where_sql}", params)
+                source_rows = cursor.fetchall()
+                affected_sources = [
+                    r['source_id'] if (isinstance(r, dict) or hasattr(r, '__getitem__')) else r[0]
+                    for r in source_rows
+                ]
+
+                # 2. Uuendame artiklid loetuks
+                cursor.execute(f"UPDATE articles SET is_read = 1 WHERE {where_sql}", params)
+                raw_affected = getattr(cursor, 'rowcount', None)
+                affected = raw_affected if (raw_affected is not None and raw_affected >= 0) else len(affected_sources)
+
+                # 3. Kärbime AINULT reaalselt puudutatud allikaid (säästab Turso pilves tarbetuid HTTPS päringuid)
+                for sid in affected_sources:
+                    lugeja.prune_unread_articles(cursor, sid, max_unread=500, max_read=25)
+
+                conn.commit()
+            finally:
+                conn.close()
+
+            details = []
+            if tag:
+                details.append(f"sildiga '{tag}'")
+            if source_id:
+                details.append(f"allikast ID {source_id}")
+            if older_than_hours:
+                details.append(f"vanemad kui {older_than_hours}h")
+            scope_str = (" (" + ", ".join(details) + ")") if details else ""
+            return f"Edukalt märgitud loetuks {affected} artiklit{scope_str}.", False
+
+        elif tool_name == "update_source":
+            source_id = args.get('source_id')
+            if not source_id:
+                return "Viga: 'source_id' on kohustuslik.", True
+
+            try:
+                sid = int(source_id)
+            except (ValueError, TypeError):
+                return f"Vigane allika ID: {source_id}", True
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, name, url, is_rss, logo_url, tags FROM sources WHERE id = ? AND user_id = ?", (sid, user_id))
+                row = cursor.fetchone()
+                if not row:
+                    return f"Allikat ID-ga {sid} ei leitud sinu kontolt.", True
+                current_src = dict(row)
+            finally:
+                conn.close()
+
+            new_name = (args.get('name') or '').strip() or current_src['name']
+            new_tags = lugeja.clean_tags(args.get('tags')) if 'tags' in args and args['tags'] is not None else current_src['tags']
+            new_url = (args.get('url') or '').strip()
+
+            url_changed = False
+            final_url = current_src['url']
+            final_logo = current_src['logo_url']
+            is_rss = current_src['is_rss']
+
+            if new_url and new_url != current_src['url']:
+                if not new_url.startswith(('http://', 'https://')):
+                    new_url = 'https://' + new_url
+                if not parser.is_safe_url(new_url):
+                    return "Viga: Lubamatu või sisevõrgu veebiaadress.", True
+
+                conn = lugeja.get_db_connection()
+                try:
+                    cursor = conn.cursor()
+                    cursor.execute("SELECT id FROM sources WHERE user_id = ? AND url = ? AND id != ?", (user_id, new_url, sid))
+                    if cursor.fetchone():
+                        return "See veebiaadress on juba teise allika poolt kasutusel.", True
+                finally:
+                    conn.close()
+
+                try:
+                    meta = parser.discover_source(new_url)
+                    final_url = meta.get('url') or new_url
+                    is_rss = 1 if meta.get('is_rss') else 0
+                    if meta.get('logo_url'):
+                        sanitized_logo = parser.sanitize_image_url(meta['logo_url'], final_url)
+                        if sanitized_logo:
+                            final_logo = sanitized_logo
+                except Exception:
+                    final_url = new_url
+                url_changed = True
+
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    UPDATE sources
+                    SET name = ?, url = ?, is_rss = ?, logo_url = ?, tags = ?
+                    WHERE id = ? AND user_id = ?
+                """, (new_name, final_url, is_rss, final_logo, new_tags, sid, user_id))
+                conn.commit()
+            except Exception as e:
+                err_str = str(e).lower()
+                if 'unique' in err_str or 'already exists' in err_str:
+                    return f"Allika aadress '{final_url}' on juba teise tellimuse poolt kasutusel.", True
+                return f"Viga allika uuendamisel: {str(e)}", True
+            finally:
+                conn.close()
+
+            if url_changed:
+                threading.Thread(
+                    target=lugeja.refresh_all_sources,
+                    args=(sid, True, user_id),
+                    daemon=True
+                ).start()
+
+            tags_info = f" | Sildid: [{new_tags}]" if new_tags else " | Sildid puuduvad"
+            url_info = f" | Uus URL: {final_url}" if url_changed else ""
+            return f"Uudisallikas '{new_name}' (ID: {sid}) edukalt uuendatud!{tags_info}{url_info}", False
+
+        elif tool_name == "get_system_status":
+            conn = lugeja.get_db_connection()
+            try:
+                cursor = conn.cursor()
+                user_keywords = lugeja.get_user_keyword_filters(cursor, user_id)
+                kw_conditions, kw_params = lugeja.build_keyword_sql_conditions(user_keywords, table_prefix='a.')
+                join_kw_clause = (" AND " + " AND ".join(kw_conditions)) if kw_conditions else ""
+
+                cursor.execute("SELECT COUNT(*) FROM sources WHERE user_id = ?", (user_id,))
+                total_sources = cursor.fetchone()[0] or 0
+
+                cursor.execute("SELECT MAX(last_polled_at) FROM sources WHERE user_id = ?", (user_id,))
+                lp_row = cursor.fetchone()
+                last_polled_at = lp_row[0] if lp_row and lp_row[0] else "Pole veel sünkroonitud"
+
+                unread_sql = f"""
+                    SELECT COUNT(a.id)
+                    FROM articles a
+                    JOIN sources s ON a.source_id = s.id
+                    WHERE s.user_id = ? AND a.is_read = 0{join_kw_clause}
+                """
+                cursor.execute(unread_sql, [user_id] + list(kw_params))
+                total_unread = cursor.fetchone()[0] or 0
+
+                rl_sql = f"""
+                    SELECT COUNT(a.id)
+                    FROM articles a
+                    JOIN sources s ON a.source_id = s.id
+                    WHERE s.user_id = ? AND a.is_read_later = 1{join_kw_clause}
+                """
+                cursor.execute(rl_sql, [user_id] + list(kw_params))
+                total_read_later = cursor.fetchone()[0] or 0
+
+                cursor.execute("""
+                    SELECT s.id, s.name, s.url, s.tags, s.last_polled_at, COUNT(a.id) as art_count
+                    FROM sources s
+                    LEFT JOIN articles a ON s.id = a.source_id
+                    WHERE s.user_id = ?
+                    GROUP BY s.id
+                    HAVING art_count = 0
+                """, (user_id,))
+                empty_sources = [dict(r) for r in cursor.fetchall()]
+            finally:
+                conn.close()
+
+            is_refreshing = (user_id in lugeja.active_user_refreshes) or lugeja.global_is_refreshing
+            db_engine = "Turso (libSQL pilv)" if lugeja.IS_TURSO else "Kohalik SQLite (WAL)"
+
+            lines = [
+                "📊 Lugeja Süsteemi ja Konto Staatus:",
+                f"- Tellitud allikaid: {total_sources} tk",
+                f"- Lugemata uudiseid (filtrid arvestatud): {total_unread} tk",
+                f"- 'Loe hiljem' salvestatud: {total_read_later} tk",
+                f"- Aktiivseid pealkirjade märksõnafiltreid: {len(user_keywords)} tk",
+                f"- Viimane sünkroonimine: {last_polled_at}",
+                f"- Sünkroonimise olek: {'Aktiivne (taustal uuendatakse)' if is_refreshing else 'Ootel / valmis'}",
+                f"- Andmebaasi mootor: {db_engine}"
+            ]
+
+            if empty_sources:
+                lines.append(f"\n⚠️ Tähelepanu — {len(empty_sources)} allikal pole ühtegi artiklit (võivad olla aegunud või vajada voo aadressi muutmist):")
+                for es in empty_sources:
+                    t_str = f" [{es.get('tags')}]" if es.get('tags') else ""
+                    lines.append(f"  • [ID: {es['id']}] {es['name']}{t_str} — {es['url']}")
+
+            return "\n".join(lines), False
+
+        elif tool_name == "preview_source":
+            url = (args.get('url') or '').strip()
+            if not url:
+                return "Viga: 'url' on kohustuslik.", True
+
+            if not url.startswith(('http://', 'https://')):
+                url = 'https://' + url
+
+            if not parser.is_safe_url(url):
+                return "Viga: Lubamatu või sisevõrgu veebiaadress.", True
+
+            try:
+                meta = parser.discover_source(url)
+            except Exception as disc_err:
+                meta = {
+                    'name': url,
+                    'url': url,
+                    'is_rss': False,
+                    'articles_count': 0,
+                    'is_dynamic_js': False,
+                    'fetch_error': str(disc_err),
+                    'suggested_rss_url': None
+                }
+
+            articles = []
+            try:
+                articles = parser.fetch_articles(meta.get('url') or url, meta.get('is_rss', False))
+            except Exception:
+                pass
+
+            feed_type = "Struktureeritud voog (RSS/Atom või JSON)" if meta.get('is_rss') else "Veebileht (HTML kraapimine)"
+            lines = [
+                f"🔍 Uudisallika eelvaade: '{meta.get('name') or url}'",
+                f"- Tüüp: {feed_type}",
+                f"- Kanooniline URL: {meta.get('url') or url}",
+                f"- Leitud artiklite koguarv: {len(articles)} tk"
+            ]
+
+            if meta.get('is_dynamic_js'):
+                lines.append("- ⚠️ Hoiatus: Tuvastati kliendipoolne JavaScript / SPA kest, tavaline HTML kraapimine ei pruugi artikleid leida.")
+            if meta.get('suggested_rss_url'):
+                lines.append(f"- 💡 Soovitus: Lehelt leiti toimiv alternatiivne uudisvoog: {meta['suggested_rss_url']}")
+
+            if articles:
+                lines.append("\nViimased näidisartiklid:")
+                for art in articles[:3]:
+                    pub_str = f" ({art['published_at']})" if art.get('published_at') else ""
+                    lines.append(f"  • {art['title']}{pub_str}\n    {art['url']}")
+            else:
+                lines.append("\nArtikleid ei õnnestunud eelvaates leida.")
+
+            return "\n".join(lines), False
+
         return f"Tundmatu tööriist '{tool_name}'.", True
 
     except Exception as e:
@@ -1281,8 +1950,8 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
                 },
                 "instructions": (
                     "Lugeja on personaalne uudiste koondaja. Kasuta tööriistu kasutaja lugemata uudiste pärimiseks, "
-                    "otsinguks ja artiklite täisteksti kraapimiseks. Ära kunagi kasuta tööriistu mark_as_read ega "
-                    "save_read_later automaatselt, välja arvatud juhul, kui kasutaja seda otseselt ja selgesõnaliselt palub."
+                    "otsinguks ja artiklite täisteksti kraapimiseks. Ära kunagi kasuta tööriistu mark_as_read, "
+                    "mark_all_as_read ega save_read_later automaatselt, välja arvatud juhul, kui kasutaja seda otseselt ja selgesõnaliselt palub."
                 )
             }
         }
@@ -1341,9 +2010,23 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
             }
         }
 
+    # 5b. resources/templates/list
+    elif method == "resources/templates/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "resourceTemplates": RESOURCE_TEMPLATES
+            }
+        }
+
     # 6. resources/read
     elif method == "resources/read":
-        uri = params.get('uri')
+        uri = (params.get('uri') or '').strip()
+        tag_m = re.match(r"^lugeja://tags/([^/]+)/unread$", uri)
+        src_m = re.match(r"^lugeja://sources/(\d+)/articles$", uri)
+        art_m = re.match(r"^lugeja://articles/(\d+)/content$", uri)
+
         if uri == "lugeja://feed/unread":
             text, _ = execute_tool("get_unread_news", {"limit": 20}, user)
         elif uri == "lugeja://feed/read-later":
@@ -1352,6 +2035,17 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
             text, _ = execute_tool("list_sources", {}, user)
         elif uri == "lugeja://filters":
             text, _ = execute_tool("list_keyword_filters", {}, user)
+        elif uri == "lugeja://status":
+            text, _ = execute_tool("get_system_status", {}, user)
+        elif tag_m:
+            matched_tag = unquote(tag_m.group(1))
+            text, _ = execute_tool("get_unread_news", {"tag": matched_tag, "limit": 30}, user)
+        elif src_m:
+            matched_sid = int(src_m.group(1))
+            text, _ = execute_tool("get_unread_news", {"source_id": matched_sid, "limit": 30}, user)
+        elif art_m:
+            matched_aid = int(art_m.group(1))
+            text, _ = execute_tool("read_article_fulltext", {"article_id": matched_aid}, user)
         else:
             return {
                 "jsonrpc": "2.0",
@@ -1389,12 +2083,14 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
         p_args = params.get('arguments') or {}
         if name == "daily_briefing":
             tag_filter = f" sildiga '{p_args.get('tag')}'" if p_args.get('tag') else ""
+            hours = p_args.get('hours_ago')
+            hours_filter = f" viimase {hours} tunni jooksul" if hours else ""
             prompt_text = (
-                f"Palun koosta mulle tänahommikune uudiste ülevaade Lugejast{tag_filter}.\n"
-                f"1. Kasuta tööriista 'get_unread_news', et leida viimased olulised uudised (kui lugemata uudiseid on palju, kasuta suuremat limiiti nt limit=50..100 ning tasakaalustatud pildi saamiseks limit_per_source=5..10).\n"
+                f"Palun koosta mulle tänahommikune uudiste ülevaade Lugejast{tag_filter}{hours_filter}.\n"
+                f"1. Kasuta tööriista 'get_unread_news' (kui uudiseid on palju, kasuta cluster_topics=True või suuremat limiiti nt limit=50..100 ning tasakaalustatud pildi saamiseks limit_per_source=5..10).\n"
                 f"2. Vajadusel loe täpsemat sisu tööriistaga 'read_article_fulltext'.\n"
                 f"3. Eemalda klikisööt ja kollane meedia, too välja 3-5 peamist teemat ja lühikokkuvõtted.\n"
-                f"4. Küsi, kas soovid need artiklid loetuks märkida."
+                f"4. Küsi, kas soovid need artiklid loetuks märkida (nt tööriistaga 'mark_all_as_read')."
             )
             return {
                 "jsonrpc": "2.0",
@@ -1427,6 +2123,60 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
                             "role": "user",
                             "content": {"type": "text", "text": prompt_text}
                         }
+                    ]
+                }
+            }
+        elif name == "clean_feed_inbox":
+            prompt_text = (
+                "Palun analüüsi minu viimaseid lugemata uudiseid ja aita puhastada uudistevoogu:\n"
+                "1. Kasuta tööriista 'get_unread_news' (nt limit=50, cluster_topics=True), et saada ülevaade värsketest artiklitest.\n"
+                "2. Tuvasta klikisööt, kollane meedia, tühiteemad või korduvad reklaamartiklid.\n"
+                "3. Too välja leitud müramustrid ning paku kasutajale 3-7 konkreetset märksõna musta nimekirja lisamiseks.\n"
+                "4. Küsi kasutajalt kinnitust enne 'add_keyword_filters' tööriista käivitamist."
+            )
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "description": "Uudistevoo müra analüüs ja filtrite soovitused",
+                    "messages": [
+                        {"role": "user", "content": {"type": "text", "text": prompt_text}}
+                    ]
+                }
+            }
+        elif name == "curate_tags":
+            prompt_text = (
+                "Vaata üle kõik minu tellitud uudisallikad ja aita neid loogiliselt sildistada:\n"
+                "1. Kasuta tööriista 'list_sources', et näha kõiki tellitud uudisallikaid ja nende praeguseid silte.\n"
+                "2. Tuvasta allikad, millel sildid puuduvad või on ebaühtlased.\n"
+                "3. Tee ettepanek selgeks sildistussüsteemiks (nt 'uudised', 'tehnoloogia', 'majandus', 'kohalik', 'arvamus').\n"
+                "4. Kasutaja nõusolekul rakenda uued sildid tööriistaga 'update_source'."
+            )
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "description": "Allikate auditeerimine ja siltide korrastamine",
+                    "messages": [
+                        {"role": "user", "content": {"type": "text", "text": prompt_text}}
+                    ]
+                }
+            }
+        elif name == "fact_check_digest":
+            event_topic = p_args.get('event_topic', '')
+            prompt_text = (
+                f"Võta uudissündmus '{event_topic}' ja analüüsi, kuidas erinevad väljaanded seda kajastavad:\n"
+                f"1. Otsi selle teemaga seotud artikleid tööriistaga 'search_news' päringuga '{event_topic}'.\n"
+                f"2. Vali mitme erineva väljaande artiklid ja loe nende sisu tööriistaga 'read_article_fulltext'.\n"
+                f"3. Koosta võrdlev analüüs: millistes faktides allikad ühtivad, kus esineb lahknevusi ning millised on erinevad rõhuasetused ja toonid."
+            )
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "description": f"Sündmuse '{event_topic}' võrdlev analüüs",
+                    "messages": [
+                        {"role": "user", "content": {"type": "text", "text": prompt_text}}
                     ]
                 }
             }
@@ -1528,6 +2278,7 @@ def mcp_endpoint():
 
     resp.headers['Access-Control-Allow-Origin'] = '*'
     resp.headers['Content-Type'] = 'application/json'
+    resp.headers['MCP-Protocol-Version'] = MCP_PROTOCOL_VERSION
     return resp
 
 # ==============================================================================

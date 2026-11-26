@@ -6,7 +6,7 @@
 
 ## 1. Projekti Visioon ja Arhitektuurilised Põhimõtted
 
-* **Projekti eesmärk:** Kiire, minimalistlik ja kaasaegne MCP-keskne uudisteteenus (*headless news feed engine*) koos Material Design 3 haldusliidesega (*Control Plane*) RSS/Atom ja JSON voogude (sh Reddit `.json` ja JSON Feed v1/v1.1) ning veebiuudiste lehtede kogumiseks, filtreerimiseks ning AI agentidele vahendamiseks mitmele kasutajale.
+* **Projekti eesmärk:** MCP-keskne uudisteteenus (*headless news feed engine*) koos Material Design 3 haldusliidesega (*Control Plane*) RSS/Atom ja JSON voogude (sh Reddit `.json` ja JSON Feed v1/v1.1) ning veebiuudiste lehtede kogumiseks, filtreerimiseks ning AI agentidele vahendamiseks mitmele kasutajale.
 * **Põhilised arhitektuuripõhimõtted:**
   * **MCP-First Headless Arhitektuur:** Uudiste lugemine, analüüs ja süsteemne tarbimine on delegeeritud tehisintellekti agentidele (nt Google Gemini, Claude, Cursor, Antigravity) läbi Model Context Protocol (MCP) liidese. Veebirakendus toimib puhta halduslauana (*Control Plane Dashboard*).
   * **Control Plane Halduslaud:** Administreerimisliides allikate tellimiseks, siltide lisamiseks, märksõnade musta nimekirja haldamiseks ja import/ekspordiks, "Loe hiljem" nimekirja jälgimiseks, MCP ligipääsuvõtmete konfigureerimiseks ning süsteemi diagnostikaks.
@@ -17,7 +17,7 @@
   * **Kahetasandiline Unicode-kindel Märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise. Toetatud on musta nimekirja eksport ja import (.txt / .json).
   * **Deterministlik Ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
   * **Range Turvalisus ja Mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
-  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 Server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis pakub 15 spetsialiseeritud tööriista (sh suurendatud mahuga lehitsemine ja allikapõhine tasakaalustus `get_unread_news`), 4 ressurssi ja valmisprompte koos JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni toega.
+  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 Server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis pakub 19 spetsialiseeritud tööriista (sh teemade klasterdamine, lehitsemine, allikapõhine tasakaalustus `get_unread_news`, täielik allikate ja filtrite isehaldus, süsteemi tervis ja eelvaade), 5 ressurssi, 3 ressursimalli ja 5 valmisprompti koos JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni toega.
 
 ---
 
@@ -39,7 +39,7 @@
 | **Frontend UI** | Vanilla CSS | CSS3 / M3 Tokens | Material Design 3 disainisüsteem, responsiivne paigutus |
 | **Frontend Loogika** | Vanilla JavaScript | ES2022+ | Ilma väliste teekideta, Fetch API, sünkroonimine, reaalajas ping test |
 | **PWA & Offline** | Service Worker | Cache API | Võrguühenduseta tugi, App Shell vahemälu strateegiad |
-| **MCP Protokoll** | Streamable HTTP | `2025-03-26` (JSON-RPC 2.0) | Tehisintellekti agentide liides 15 tööriistaga uudiste pärimiseks, otsinguks, analüüsiks ja halduseks |
+| **MCP Protokoll** | Streamable HTTP | `2025-03-26` (JSON-RPC 2.0) | Tehisintellekti agentide liides 19 tööriistaga uudiste pärimiseks, otsinguks, klasterdamiseks, analüüsiks ja halduseks |
 
 ---
 
@@ -49,11 +49,11 @@
 Lugeja/
 ├── lugeja.py           # Flask backend server, autentimine, andmebaasikiht, taustalõim ja REST API otspunktid
 ├── parser.py           # RSS/Atom ja JSON voogude parsimine, HTML kraapimine (BS4), SPA/JS diagnostika, SSRF kaitse ja ajavööndi teisendus
-├── mcp_server.py       # MCP Streamable HTTP JSON-RPC 2.0 server (15 tööriista, ressursid, promptid, OAuth 2.1)
+├── mcp_server.py       # MCP Streamable HTTP JSON-RPC 2.0 server (19 tööriista, ressursid ja mallid, promptid, OAuth 2.1)
 ├── lugeja.db           # Kohalik SQLite andmebaas (vaikimisi, kui Turso pole seadistatud)
 ├── railway.toml        # Railway pilveplatvormi konfiguratsioon (Nixpacks, Gunicorn käivitus ja tervisekontroll)
 ├── requirements.txt    # Pythoni sõltuvuste loetelu
-├── README.md           # Inimestele suunatud lühike ülevaade ja kiirkäivitus (strictly <80 lines)
+├── README.md           # Inimestele suunatud ülevaade, AI klientide seadistus ja praktilised kasutusnäited
 ├── AGENTS.md           # Käesolev projekti arhitektuurijuhend ja agendi blueprint
 ├── static/             # Kliendipoolsed staatilised veebifailid
 │   ├── css/
@@ -71,7 +71,7 @@ Lugeja/
 ### Peamised Koodi Sisenemispunktid
 - **Veebirakenduse käivitamine:** `lugeja.py` (`app = Flask(...)`, `if __name__ == '__main__': app.run(...)`)
 - **Voogude ja Kraapimise Mootor:** `parser.py` (`fetch_articles(source_url, ...)`, `discover_source(url)`, `detect_dynamic_js_shell(...)`, `find_domain_rss_suggestion(...)` ja `extract_article_content(url)`)
-- **MCP Server:** `mcp_server.py` (`/mcp` otspunkt, `TOOLS` (15 tk), `RESOURCES`, `PROMPTS`, JSON-RPC käitleja)
+- **MCP Server:** `mcp_server.py` (`/mcp` otspunkt, `TOOLS` (19 tk), `RESOURCES` (5 tk), `RESOURCE_TEMPLATES` (3 tk), `PROMPTS` (5 tk), JSON-RPC käitleja)
 - **Andmebaasi Ühenduste Haldus:** `lugeja.py` (`get_db_connection()`, `TursoHttpClient`, `TursoCursor`, `LibsqlRow`)
 - **Taustalõime Scheduler:** `lugeja.py` (`background_scheduler()`, `refresh_all_sources(..., user_id=...)`)
 
@@ -396,19 +396,19 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 | `GET` | `/api/user/mcp-token` | Tagastab sisselogitud kasutaja kehtiva MCP ligipääsutokeni ja otspunkti aadressi. |
 | `POST` | `/api/user/mcp-token` | Genereerib ja salvestab kasutajale uue unikaalse MCP ligipääsutokeni (`lugeja_mcp_...`). |
 
-### 8.2. MCP Tööriistad (15 Tööriista) ja Annotatsioonid
+### 8.2. MCP Tööriistad (19 Tööriista) ja Annotatsioonid
 
 Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), mis võimaldavad AI klientidel (nt Gemini, Claude, Cursor) lugemistoiminguid turvaliselt käivitada ilma liigsete dialoogideta:
 
-#### Uudiste Lugemine ja Otsing
-1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid koos lehitsemise ja allikapõhise tasakaalustamisega.
-   - Parameetrid: `limit` (vaikimisi 30, max 200), `offset` (vaikimisi 0), `limit_per_source` (valikuline piirang allika kohta, max 50), `tag` (valikuline filtri silt), `source_id` (valikuline allika ID).
+#### Uudiste Lugemine, Otsing ja Analüüs
+1. **`get_unread_news`**: Tagastab kasutaja viimased lugemata artiklid koos lehitsemise, allikapõhise tasakaalustamise, ajalise filtreerimise ja teemade klastrite toega.
+   - Parameetrid: `limit` (vaikimisi 30, max 200), `offset` (vaikimisi 0), `limit_per_source` (valikuline piirang allika kohta, max 50), `hours_ago` (valikuline ajaline piirang tundides, nt 12 või 24), `tag` (valikuline filtri silt), `source_id` (valikuline allika ID), `format` (`"markdown"` või `"json"`), `cluster_topics` (boolean, vaikimisi `false`).
    - Vihjed: `readOnlyHint: true`.
 2. **`search_news`**: Otsib artikleid pealkirja või allika nime järgi.
-   - Parameetrid: `query` (otsingusõna), `limit` (vaikimisi 10, max 30), `unread_only` (ainult lugemata, vaikimisi `false`).
+   - Parameetrid: `query` (otsingusõna), `limit` (vaikimisi 10, max 30), `unread_only` (ainult lugemata, vaikimisi `false`), `format` (`"markdown"` või `"json"`).
    - Vihjed: `readOnlyHint: true`.
-3. **`read_article_fulltext`**: Tõmbab turvaliselt veebist artikli puhta täisteksti, eemaldades reklaamid ja küpsisebännerid.
-   - Parameetrid: `url` (artikli URL) või `article_id` (artikli ID).
+3. **`read_article_fulltext`**: Tõmbab turvaliselt veebist artikli puhta täisteksti (koos 15-minutilise vahemäluga), eemaldades reklaamid ja küpsisebännerid.
+   - Parameetrid: `url` (artikli URL) või `article_id` (artikli ID), `max_chars` (vaikimisi 8000, 0 = piiramatu), `lead_only` (valikuline juhtlõikude režiim).
    - Vihjed: `readOnlyHint: true`.
 4. **`get_read_later`**: Tagastab kasutaja "Loe hiljem" nimekirja kuuluvad artiklid.
    - Parameetrid: `limit` (vaikimisi 20, max 50).
@@ -418,50 +418,70 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
 5. **`mark_as_read`**: Märgib artiklite massiivi loetuks.
    - Parameetrid: `article_ids` (täisarvude massiiv `[id1, id2, ...]`).
    - Vihjed: `readOnlyHint: false`, `idempotentHint: true`.
-6. **`save_read_later`**: Lisab artikli kasutaja "Loe hiljem" nimekirja.
+6. **`mark_all_as_read`**: Märgib korraga loetuks kõik või valitud kriteeriumitele (sildi, allika või vanuse järgi) vastavad lugemata artiklid.
+   - Parameetrid: `tag` (valikuline sildi kitsendus), `source_id` (valikuline allika ID), `older_than_hours` (valikuline vanusepiirang tundides).
+   - Vihjed: `readOnlyHint: false`, `idempotentHint: true`.
+7. **`save_read_later`**: Lisab artikli kasutaja "Loe hiljem" nimekirja.
    - Parameetrid: `article_id` (täisarv).
    - Vihjed: `readOnlyHint: false`, `idempotentHint: true`.
-7. **`remove_read_later`**: Eemaldab artikli "Loe hiljem" nimekirjast ja kustutab selle andmebaasist (salvestades URL-i tabelisse `deleted_articles`).
+8. **`remove_read_later`**: Eemaldab artikli "Loe hiljem" nimekirjast ja kustutab selle andmebaasist (salvestades URL-i tabelisse `deleted_articles`).
    - Parameetrid: `article_id` (üksik ID) või `article_ids` (massiiv).
    - Vihjed: `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: true`.
-8. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise.
+9. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise.
    - Parameetrid: puuduvad.
    - Vihjed: `readOnlyHint: false`.
 
-#### Allikate Autonoomne Isehaldus
-9. **`list_sources`**: Tagastab tellitud uudisallikad koos siltide ja lugemata uudiste arvuga.
-   - Parameetrid: `tag` (valikuline filtri silt).
-   - Vihjed: `readOnlyHint: true`.
-10. **`add_source`**: Tellib kasutajale uue uudisallika (RSS/Atom voog, JSON-voog nagu Reddit `.json` või JSON Feed v1/v1.1, või HTML lehekülg). Kui leht osutub tühjaks või kliendipoolse JavaScriptiga SPA kestaks, tagastab selgitava veateate ja võimaliku domeeni RSS-voo soovituse.
+#### Allikate Autonoomne Isehaldus ja Diagnostika
+10. **`list_sources`**: Tagastab tellitud uudisallikad koos siltide ja lugemata uudiste arvuga.
+    - Parameetrid: `tag` (valikuline filtri silt).
+    - Vihjed: `readOnlyHint: true`.
+11. **`add_source`**: Tellib kasutajale uue uudisallika (RSS/Atom voog, JSON-voog nagu Reddit `.json` või JSON Feed v1/v1.1, või HTML lehekülg). Kui leht osutub tühjaks või kliendipoolse JavaScriptiga SPA kestaks, tagastab selgitava veateate ja võimaliku domeeni RSS-voo soovituse.
     - Parameetrid: `url` (allika veebiaadress), `name` (valikuline nimi), `tags` (valikuline komaga eraldatud siltide string, nt "uudised, tehnoloogia"), `force` (valikuline boolean sundlisamiseks).
     - Vihjed: `readOnlyHint: false`.
-11. **`remove_source`**: Kustutab uudisallika ja kõik sellega seotud artiklid.
+12. **`update_source`**: Uuendab olemasoleva uudisallika nime, silte või veebiaadressi ilma allikat ja artiklite ajalugu kustutamata.
+    - Parameetrid: `source_id` (allika ID), `name` (valikuline uus nimi), `tags` (valikulised uued sildid), `url` (valikuline uus voo aadress).
+    - Vihjed: `readOnlyHint: false`, `idempotentHint: true`.
+13. **`remove_source`**: Kustutab uudisallika ja kõik sellega seotud artiklid.
     - Parameetrid: `source_id` (allika ID).
     - Vihjed: `readOnlyHint: false`, `destructiveHint: true`.
-
-#### Märksõnafiltrite Autonoomne Isehaldus
-12. **`list_keyword_filters`**: Tagastab sisselogitud kasutaja aktiivsed pealkirjade märksõnafiltrid.
+14. **`preview_source`**: Testib ja eelvaatab uudisvoogu või veebilehte enne selle tellimist ilma andmebaasi salvestamata. Tagastab voo nime, tüübi (RSS/JSON/HTML), leitud artiklite arvu ja kuni 3 näidispealkirja.
+    - Parameetrid: `url` (testitav URL).
+    - Vihjed: `readOnlyHint: true`, `openWorldHint: true`.
+15. **`get_system_status`**: Tagastab süsteemi ja allikate tervisekontrolli ülevaate: allikate koguarv, lugemata uudised, 'Loe hiljem' maht, viimase sünkroonimise aeg ja mittetöötavad/tühjad uudisallikad.
     - Parameetrid: puuduvad.
     - Vihjed: `readOnlyHint: true`.
-13. **`add_keyword_filter`**: Lisab uue ignoreeritava märksõna pealkirjade musta nimekirja.
+
+#### Märksõnafiltrite Autonoomne Isehaldus
+16. **`list_keyword_filters`**: Tagastab sisselogitud kasutaja aktiivsed pealkirjade märksõnafiltrid.
+    - Parameetrid: puuduvad.
+    - Vihjed: `readOnlyHint: true`.
+17. **`add_keyword_filter`**: Lisab uue ignoreeritava märksõna pealkirjade musta nimekirja.
     - Parameetrid: `keyword` (sõna või fraas, max 80 märki).
     - Vihjed: `readOnlyHint: false`, `idempotentHint: true`.
-14. **`add_keyword_filters`**: Lisab mitu ignoreeritavat märksõna korraga.
+18. **`add_keyword_filters`**: Lisab mitu ignoreeritavat märksõna korraga.
     - Parameetrid: `keywords` (stringide massiiv, nt `["reklaam", "kollane", "kõmuleht"]`).
     - Vihjed: `readOnlyHint: false`, `idempotentHint: true`.
-15. **`remove_keyword_filter`**: Eemaldab märksõnafiltri ID või märksõna teksti järgi.
+19. **`remove_keyword_filter`**: Eemaldab märksõnafiltri ID või märksõna teksti järgi.
     - Parameetrid: `filter_id` (valikuline filtri ID) või `keyword` (valikuline märksõna tekst).
     - Vihjed: `readOnlyHint: false`, `destructiveHint: true`.
 
-### 8.3. MCP Ressursid ja Valmispromptid
-* **Ressursid:**
+### 8.3. MCP Ressursid, Ressursimallid ja Valmispromptid
+* **Staatilised Ressursid (`resources`):**
   * `lugeja://feed/unread` – viimased lugemata uudised reaalajas tekstina.
   * `lugeja://feed/read-later` – hiljem lugemiseks salvestatud artiklid.
   * `lugeja://sources` – tellitud allikad koos siltide ja lugemata loenduritega.
   * `lugeja://filters` – aktiivsete pealkirjade ignoreerimise märksõnafiltrite loetelu.
-* **Valmispromptid:**
-  * `daily_briefing` – päevakokkuvõte koos allikate süvaanalüüsiga (aktsepteerib valikulist argumenti `tag`; soovitab suurema uudistemahu korral `limit=50..100` ning `limit_per_source=5..10`).
-  * `topic_digest` – teemapõhine uudiste analüüs ja allikate võrdlus (kohustuslik argument `topic`).
+  * `lugeja://status` – süsteemi ja allikate tervisekontrolli ülevaade.
+* **Dünaamilised Ressursimallid (`resourceTemplates`):**
+  * `lugeja://tags/{tag}/unread` – kindla sildiga lugemata artiklid.
+  * `lugeja://sources/{source_id}/articles` – konkreetse uudisallika viimased artiklid.
+  * `lugeja://articles/{article_id}/content` – konkreetse artikli puhas täistekst.
+* **Valmispromptid (`prompts`):**
+  * `daily_briefing` – päevakokkuvõte koos allikate süvaanalüüsiga (aktsepteerib argumente `tag` ja `hours_ago`).
+  * `topic_digest` – teemapõhine uudiste analüüs ja allikate võrdlus (argument `topic`).
+  * `clean_feed_inbox` – uudistevoo müra ja klikisööda analüüs ning uute märksõnafiltrite soovitused.
+  * `curate_tags` – tellitud allikate auditeerimine ja loogilise sildistussüsteemi soovitused.
+  * `fact_check_digest` – uudissündmuse kajastuste võrdlemine mitme väljaande vahel (argument `event_topic`).
 
 ### 8.4. Kliendi Konfiguratsiooni Näidis (Claude Desktop / Cursor / Antigravity)
 ```json
@@ -501,8 +521,8 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
 4. **Model Context Protocol (MCP) Server (`mcp_server.py`):**
    - Loo Streamable HTTP JSON-RPC 2.0 otspunkt (`/mcp`, toetatud protokollid `2025-03-26` ja `2024-11-05`).
    - Implementeeri Bearer tokeni ja OAuth 2.1 autentimine.
-   - Implementeeri 15 MCP tööriista (lugemine, otsing, salvestamine, allikate isehaldus, märksõnafiltrite isehaldus).
-   - Implementeeri ressursid (`lugeja://...`) ja valmispromptid (`daily_briefing`, `topic_digest`).
+   - Implementeeri 19 MCP tööriista (lugemine, otsing, salvestamine, mass-loetuks märkimine, allikate isehaldus ja redigeerimine, diagnostika, eelvaade ja märksõnafiltrite isehaldus).
+   - Implementeeri staatilised ressursid (`lugeja://...`), dünaamilised ressursimallid (`resourceTemplates`) ja 5 valmisprompti (`daily_briefing`, `topic_digest`, `clean_feed_inbox`, `curate_tags`, `fact_check_digest`).
 5. **Kasutajaliides (Control Plane Frontend):**
    - Loo `templates/index.html` Jinja2 mall Material Design 3 halduslaua struktuuriga (diagnostika, allikate tabel, märksõnade must nimekiri, loe hiljem tabel, MCP hub koos reaalajas ping testiga ja modaalaknad).
    - Loo `static/css/style.css` M3 disainisüsteemi tokenite, tonaalsete pindade, tabelite, märkide, koodiplokkide, modaalide ning täielikult responsiivse mobiilivaatega (`≤ 768px` CSS Grid mobiilikaardid tabelite asemel).
@@ -560,7 +580,7 @@ Railway tuvastab repositooriumi juures oleva `railway.toml` faili:
 ## 11. Agendi Piirangud ja Kokkulepped (Agent Boundaries)
 
 * **Dokumentatsiooni Sünkroonsus:** Iga kord, kui lisatakse või muudetakse andmemudeleid, REST API otspunkte, keskkonnamuutujaid või arhitektuurilisi mustreid, **tuleb koheselt uuendada nii `README.md` kui ka `AGENTS.md`**.
-* **`README.md` Piirangud:** `README.md` peab jääma lühikeseks, inimestele suunatuks (eesmärk ~40–70 rida, rangelt alla 80 rea) ega tohi sisaldada koodisisest lekkeinfot (muutujate nimesid, DOM ID-sid, tehnilisi siseklasse). Kõik detailid kuuluvad eranditult faili `AGENTS.md`.
+* **`README.md` Eesmärk:** `README.md` on suunatud inimestele ja AI klientide kasutajatele (ülevaade, MCP seadistusnäited Cursorile/Claude'ile/Antigravityle, praktilised kasutuspromptid) ega tohi sisaldada koodisisest lekkeinfot (muutujate nimesid, DOM ID-sid, tehnilisi siseklasse). Tehniline arhitektuur ja koodi sise-eeskirjad kuuluvad eranditult faili `AGENTS.md`.
 * **Sõltuvuste Poliitika:** Ära lisa uusi kolmandate osapoolte teeke ilma otsese põhjenduseta. Eelista alati standardteeke (`sqlite3`, `zoneinfo`, `secrets`, `threading`).
 * **Koodistiil ja Ligipääsetavus:** Säilita puhas Vanilla JavaScript ja Vanilla CSS ilma väliste raamistiketa. CSS klassid peavad järgima M3 disainikeelt.
 * **Turvalisus:** Ära kunagi salvesta ega avalikusta paroole, API võtmeid ega tootmissaladusi dokumentatsioonis või repositooriumi failides.
