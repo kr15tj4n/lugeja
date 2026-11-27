@@ -26,7 +26,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnRefresh = document.getElementById('btnRefresh');
   const refreshIcon = document.getElementById('refreshIcon');
   const btnUserMenu = document.getElementById('btnUserMenu');
-  const userAvatarInitial = document.getElementById('userAvatarInitial');
 
   // Metrikate elemendid
   const metricSourcesCount = document.getElementById('metricSourcesCount');
@@ -214,6 +213,72 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function setupCollapsibleSection({
+    sectionEl,
+    headerEl,
+    toggleBtnEl,
+    storageKey,
+    defaultCollapsed = false,
+    ignoreSelector = null,
+    expandTitle = 'Ava vaade',
+    collapseTitle = 'Peida vaade'
+  }) {
+    if (!sectionEl) {
+      return { setCollapsed: () => {}, toggle: () => {} };
+    }
+
+    function setCollapsed(collapsed, save = true) {
+      if (collapsed) {
+        sectionEl.classList.add('is-collapsed');
+        if (toggleBtnEl) {
+          toggleBtnEl.setAttribute('aria-expanded', 'false');
+          toggleBtnEl.setAttribute('title', expandTitle);
+        }
+      } else {
+        sectionEl.classList.remove('is-collapsed');
+        if (toggleBtnEl) {
+          toggleBtnEl.setAttribute('aria-expanded', 'true');
+          toggleBtnEl.setAttribute('title', collapseTitle);
+        }
+      }
+      if (save && storageKey) {
+        try {
+          localStorage.setItem(storageKey, collapsed ? 'true' : 'false');
+        } catch (e) { }
+      }
+    }
+
+    function toggle() {
+      setCollapsed(!sectionEl.classList.contains('is-collapsed'), true);
+    }
+
+    if (headerEl) {
+      headerEl.addEventListener('click', (e) => {
+        if (e.target.closest('a')) return;
+        const clickedBtn = e.target.closest('button');
+        if (clickedBtn && clickedBtn !== toggleBtnEl) return;
+        if (ignoreSelector && e.target.closest(ignoreSelector)) return;
+        toggle();
+      });
+    }
+    if (toggleBtnEl && (!headerEl || !headerEl.contains(toggleBtnEl))) {
+      toggleBtnEl.addEventListener('click', toggle);
+    }
+
+    let initialCollapsed = defaultCollapsed;
+    if (storageKey) {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved === 'true' || saved === 'false') {
+          initialCollapsed = (saved === 'true');
+        }
+      } catch (e) { }
+    }
+    setCollapsed(initialCollapsed, false);
+
+    return { setCollapsed, toggle };
+  }
+
   // Sulge modaal taustale vajutades
   document.querySelectorAll('.modal-backdrop').forEach(modal => {
     modal.addEventListener('click', (e) => {
@@ -252,6 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
       console.warn('Viga autentimise kontrollil:', e);
     }
     currentUser = null;
+    if (btnUserMenu) btnUserMenu.title = 'Kasutajakonto';
     showAuthOverlay(systemHasUsers ? 'login' : 'register');
     return false;
   }
@@ -318,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateUserUI() {
     if (!currentUser) return;
     const initial = (currentUser.username || 'K').charAt(0).toUpperCase();
-    if (userAvatarInitial) userAvatarInitial.textContent = initial;
+    if (btnUserMenu) btnUserMenu.title = `Kasutajakonto (${currentUser.username})`;
     if (userProfileAvatarInitial) userProfileAvatarInitial.textContent = initial;
     if (userProfileUsername) userProfileUsername.textContent = currentUser.username;
     if (userProfileRoleBadge) {
@@ -498,6 +564,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) { }
     clearUserDataCache();
     resetAdminUsersUI();
+    if (btnUserMenu) btnUserMenu.title = 'Kasutajakonto';
     currentUser = null;
     showToast('Oled välja logitud.');
     showAuthOverlay('login');
@@ -576,6 +643,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         clearUserDataCache();
         resetAdminUsersUI();
+        if (btnUserMenu) btnUserMenu.title = 'Kasutajakonto';
         closeModal(deleteAccountModal);
         closeModal(userProfileModal);
         currentUser = null;
@@ -878,35 +946,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function setAdminUsersCollapsed(collapsed, save = true) {
-    if (!sectionAdminUsers) return;
-    if (collapsed) {
-      sectionAdminUsers.classList.add('is-collapsed');
-      if (btnToggleAdminUsers) {
-        btnToggleAdminUsers.setAttribute('aria-expanded', 'false');
-        btnToggleAdminUsers.setAttribute('title', 'Ava ülevaade');
-      }
-    } else {
-      sectionAdminUsers.classList.remove('is-collapsed');
-      if (btnToggleAdminUsers) {
-        btnToggleAdminUsers.setAttribute('aria-expanded', 'true');
-        btnToggleAdminUsers.setAttribute('title', 'Peida ülevaade');
-      }
-    }
-    if (save) {
-      try {
-        localStorage.setItem('lugeja_admin_users_collapsed', collapsed ? 'true' : 'false');
-      } catch (e) { }
-    }
-  }
-
-  if (adminUsersHeader) {
-    adminUsersHeader.addEventListener('click', (e) => {
-      if (e.target.closest('#btnRefreshAdminUsers') || e.target.closest('a')) return;
-      const isCollapsed = sectionAdminUsers?.classList.contains('is-collapsed');
-      setAdminUsersCollapsed(!isCollapsed, true);
-    });
-  }
+  setupCollapsibleSection({
+    sectionEl: sectionAdminUsers,
+    headerEl: adminUsersHeader,
+    toggleBtnEl: btnToggleAdminUsers,
+    storageKey: 'lugeja_admin_users_collapsed',
+    defaultCollapsed: false,
+    ignoreSelector: '#btnRefreshAdminUsers',
+    expandTitle: 'Ava ülevaade',
+    collapseTitle: 'Peida ülevaade'
+  });
 
   if (btnRefreshAdminUsers) {
     btnRefreshAdminUsers.addEventListener('click', (e) => {
@@ -917,17 +966,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (adminUsersSearchInput) {
     adminUsersSearchInput.addEventListener('input', renderAdminUsersTable);
-  }
-
-  try {
-    const savedAdminState = localStorage.getItem('lugeja_admin_users_collapsed');
-    if (savedAdminState !== null) {
-      setAdminUsersCollapsed(savedAdminState === 'true', false);
-    } else {
-      setAdminUsersCollapsed(false, false);
-    }
-  } catch (e) {
-    setAdminUsersCollapsed(false, false);
   }
 
   // 1. Diagnostika
@@ -1612,66 +1650,65 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 4.1 Loe hiljem kaardi kokkuvoltimine (Collapsible card)
+  // 4.1 Juhtpaneeli kaartide kokkuvoltimine (Collapsible cards)
   const sectionReadLater = document.getElementById('sectionReadLater');
-  const readLaterHeader = document.getElementById('readLaterHeader');
-  const btnToggleReadLater = document.getElementById('btnToggleReadLater');
   const metricCardReadLater = document.getElementById('metricCardReadLater');
 
-  function setReadLaterCollapsed(collapsed, save = true) {
-    if (!sectionReadLater) return;
-    if (collapsed) {
-      sectionReadLater.classList.add('is-collapsed');
-      if (btnToggleReadLater) {
-        btnToggleReadLater.setAttribute('aria-expanded', 'false');
-        btnToggleReadLater.setAttribute('title', "Ava nimekiri");
-      }
-    } else {
-      sectionReadLater.classList.remove('is-collapsed');
-      if (btnToggleReadLater) {
-        btnToggleReadLater.setAttribute('aria-expanded', 'true');
-        btnToggleReadLater.setAttribute('title', "Peida nimekiri");
-      }
-    }
-    if (save) {
-      try {
-        localStorage.setItem('lugeja_read_later_collapsed', collapsed ? 'true' : 'false');
-      } catch (e) {
-        // Ignore localStorage error
-      }
-    }
-  }
+  setupCollapsibleSection({
+    sectionEl: document.getElementById('sectionSources'),
+    headerEl: document.getElementById('sourcesHeader'),
+    toggleBtnEl: document.getElementById('btnToggleSources'),
+    storageKey: 'lugeja_sources_collapsed',
+    defaultCollapsed: false,
+    expandTitle: 'Ava allikad',
+    collapseTitle: 'Peida allikad'
+  });
 
-  function toggleReadLater() {
-    if (!sectionReadLater) return;
-    const isCollapsed = sectionReadLater.classList.contains('is-collapsed');
-    setReadLaterCollapsed(!isCollapsed, true);
-  }
+  setupCollapsibleSection({
+    sectionEl: document.getElementById('sectionKeywords'),
+    headerEl: document.getElementById('keywordsHeader'),
+    toggleBtnEl: document.getElementById('btnToggleKeywords'),
+    storageKey: 'lugeja_keywords_collapsed',
+    defaultCollapsed: false,
+    expandTitle: 'Ava märksõnafilter',
+    collapseTitle: 'Peida märksõnafilter'
+  });
 
-  if (readLaterHeader) {
-    readLaterHeader.addEventListener('click', (e) => {
-      if (e.target.closest('a')) return;
-      toggleReadLater();
-    });
-  }
+  const readLaterCollapsible = setupCollapsibleSection({
+    sectionEl: sectionReadLater,
+    headerEl: document.getElementById('readLaterHeader'),
+    toggleBtnEl: document.getElementById('btnToggleReadLater'),
+    storageKey: 'lugeja_read_later_collapsed',
+    defaultCollapsed: true,
+    expandTitle: 'Ava nimekiri',
+    collapseTitle: 'Peida nimekiri'
+  });
+
+  setupCollapsibleSection({
+    sectionEl: document.getElementById('sectionMcp'),
+    headerEl: document.getElementById('mcpHeader'),
+    toggleBtnEl: document.getElementById('btnToggleMcp'),
+    storageKey: 'lugeja_mcp_collapsed',
+    defaultCollapsed: false,
+    expandTitle: 'Ava MCP seadistus',
+    collapseTitle: 'Peida MCP seadistus'
+  });
+
+  setupCollapsibleSection({
+    sectionEl: document.getElementById('sectionRecent'),
+    headerEl: document.getElementById('recentHeader'),
+    toggleBtnEl: document.getElementById('btnToggleRecent'),
+    storageKey: 'lugeja_recent_collapsed',
+    defaultCollapsed: false,
+    expandTitle: 'Ava viimased uudised',
+    collapseTitle: 'Peida viimased uudised'
+  });
 
   if (metricCardReadLater) {
     metricCardReadLater.addEventListener('click', () => {
-      setReadLaterCollapsed(false, true);
+      readLaterCollapsible.setCollapsed(false, true);
       sectionReadLater?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-  }
-
-  // Initsialiseeri salvestatud olek (vaikimisi peidetud)
-  try {
-    const savedState = localStorage.getItem('lugeja_read_later_collapsed');
-    if (savedState !== null) {
-      setReadLaterCollapsed(savedState === 'true', false);
-    } else {
-      setReadLaterCollapsed(true, false);
-    }
-  } catch (e) {
-    setReadLaterCollapsed(true, false);
   }
 
   // 5. MCP Seadistus & Kopeerimine

@@ -23,7 +23,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='61') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='62') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -49,7 +49,7 @@
         </svg>
       </button>
 
-      <button class="btn btn-secondary btn-icon-only btn-user-avatar" id="btnUserMenu" title="Kasutajakonto" aria-label="Kasutajakonto"><span class="user-avatar-initial" id="userAvatarInitial">{% if user_initial %}{{ user_initial }}{% else %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>{% endif %}</span></button>
+      <button type="button" class="btn btn-secondary btn-icon-only btn-user-avatar" id="btnUserMenu" title="{% if user %}Kasutajakonto ({{ user.username }}){% else %}Kasutajakonto{% endif %}" aria-label="Kasutajakonto"><span class="user-avatar-initial"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></span></button>
     </div>
   </header>
 
@@ -133,7 +133,7 @@
             <span class="btn-admin-refresh-text">Värskenda</span>
           </button>
           <button type="button" class="btn btn-secondary btn-icon-sm collapse-toggle-btn" id="btnToggleAdminUsers" aria-expanded="true" aria-controls="adminUsersContent" aria-label="Ava või peida registreeritud kontode ülevaade" title="Peida ülevaade">
-            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
@@ -191,108 +191,130 @@
     </section>
 
     <!-- 2. Allikate Haldus -->
-    <section class="dashboard-section" id="sectionSources">
-      <div class="section-header">
+    <section class="dashboard-section collapsible-section" id="sectionSources">
+      <div class="section-header collapsible-header" id="sourcesHeader" title="Klõpsa allikate vaate avamiseks või peitmiseks">
         <div class="section-title-wrap">
           <h2 class="section-title">Allikad</h2>
           <span class="section-badge" id="sourcesTableBadge">0</span>
         </div>
-        <div class="section-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="btnExportOpml" title="Ekspordi OPML fail">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
+        <div class="collapsible-toggle-wrap">
+          <button type="button" class="btn btn-secondary btn-icon-sm collapse-toggle-btn" id="btnToggleSources" aria-expanded="true" aria-controls="sourcesContent" aria-label="Ava või peida allikate vaade" title="Peida allikad">
+            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
-            <span>Ekspordi OPML</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnImportOpml" title="Impordi OPML fail">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>Impordi OPML</span>
-          </button>
-          <button type="button" class="btn btn-primary btn-sm" id="btnOpenAddSource">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            <span>Lisa allikas</span>
           </button>
         </div>
       </div>
 
-      <!-- Filtri otsinguriba -->
-      <div class="table-search-bar">
-        <input type="text" class="form-input form-input-sm" id="sourcesSearchInput" placeholder="Otsi allika nime, URL-i või sildi järgi...">
-      </div>
+      <div class="collapsible-content" id="sourcesContent">
+        <div class="section-content-toolbar">
+          <!-- Filtri otsinguriba -->
+          <div class="table-search-bar section-toolbar-grow">
+            <input type="text" class="form-input form-input-sm" id="sourcesSearchInput" placeholder="Otsi allika nime, URL-i või sildi järgi..." aria-label="Otsi allikaid">
+          </div>
+          <div class="section-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnExportOpml" title="Ekspordi OPML fail">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Ekspordi OPML</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnImportOpml" title="Impordi OPML fail">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Impordi OPML</span>
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnOpenAddSource">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Lisa allikas</span>
+            </button>
+          </div>
+        </div>
 
-      <div class="table-responsive">
-        <table class="data-table" id="sourcesTable">
-          <thead>
-            <tr>
-              <th style="width: 44px;"></th>
-              <th>Allika nimi</th>
-              <th>Veebiaadress / RSS / JSON voog</th>
-              <th>Sildid</th>
-              <th style="text-align: center;">Lugemata</th>
-              <th>Viimati uuendatud</th>
-              <th style="text-align: right;">Tegevused</th>
-            </tr>
-          </thead>
-          <tbody id="sourcesTableBody">
-            <tr class="table-empty-row">
-              <td colspan="7" class="table-loading-cell">Laadin allikaid...</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-responsive">
+          <table class="data-table" id="sourcesTable">
+            <thead>
+              <tr>
+                <th style="width: 44px;"></th>
+                <th>Allika nimi</th>
+                <th>Veebiaadress / RSS / JSON voog</th>
+                <th>Sildid</th>
+                <th style="text-align: center;">Lugemata</th>
+                <th>Viimati uuendatud</th>
+                <th style="text-align: right;">Tegevused</th>
+              </tr>
+            </thead>
+            <tbody id="sourcesTableBody">
+              <tr class="table-empty-row">
+                <td colspan="7" class="table-loading-cell">Laadin allikaid...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
     <!-- 3. Märksõnade Must Nimekiri (Filtreerimine) -->
-    <section class="dashboard-section" id="sectionKeywords">
-      <div class="section-header">
+    <section class="dashboard-section collapsible-section" id="sectionKeywords">
+      <div class="section-header collapsible-header" id="keywordsHeader" title="Klõpsa märksõnafiltri avamiseks või peitmiseks">
         <div class="section-title-wrap">
           <h2 class="section-title">Pealkirjade märksõnafilter</h2>
           <span class="section-badge" id="keywordsCountBadge">0</span>
         </div>
-        <div class="section-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="btnExportKeywords" title="Ekspordi märksõnad tekstifailina">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
+        <div class="collapsible-toggle-wrap">
+          <button type="button" class="btn btn-secondary btn-icon-sm collapse-toggle-btn" id="btnToggleKeywords" aria-expanded="true" aria-controls="keywordsContent" aria-label="Ava või peida pealkirjade märksõnafilter" title="Peida märksõnafilter">
+            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
-            <span>Ekspordi (.txt)</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnOpenImportKeywords" title="Impordi märksõnad failist või tekstist">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>Impordi (.txt/.json)</span>
           </button>
         </div>
       </div>
 
-      <p class="section-desc">Märksõnu sisaldavad uudised peidetakse automaatselt nii AI päringute kui ka uudistevoo eest (Unicode-kindel tõstutundetu filter).</p>
+      <div class="collapsible-content" id="keywordsContent">
+        <div class="section-content-toolbar">
+          <p class="section-desc">Märksõnu sisaldavad uudised peidetakse automaatselt nii AI päringute kui ka uudistevoo eest (Unicode-kindel tõstutundetu filter).</p>
+          <div class="section-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnExportKeywords" title="Ekspordi märksõnad tekstifailina">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Ekspordi (.txt)</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnOpenImportKeywords" title="Impordi märksõnad failist või tekstist">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Impordi (.txt/.json)</span>
+            </button>
+          </div>
+        </div>
 
-      <form class="keyword-inline-form" id="keywordInlineForm">
-        <input type="text" class="form-input" id="keywordInput" placeholder="Märksõna mida ignoreerida (kuni 80 märki)..." maxlength="80" autocomplete="off">
-        <button type="submit" class="btn btn-primary" id="btnSubmitKeyword">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          <span>Lisa märksõna</span>
-        </button>
-      </form>
+        <form class="keyword-inline-form" id="keywordInlineForm">
+          <input type="text" class="form-input" id="keywordInput" placeholder="Märksõna mida ignoreerida (kuni 80 märki)..." maxlength="80" autocomplete="off">
+          <button type="submit" class="btn btn-primary" id="btnSubmitKeyword">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Lisa märksõna</span>
+          </button>
+        </form>
 
-      <div class="keyword-chips-container" id="keywordChipsContainer">
-        <!-- Märksõnade kiibid renderdatakse siia -->
+        <div class="keyword-chips-container" id="keywordChipsContainer">
+          <!-- Märksõnade kiibid renderdatakse siia -->
+        </div>
       </div>
     </section>
 
@@ -305,7 +327,7 @@
         </div>
         <div class="collapsible-toggle-wrap">
           <button type="button" class="btn btn-secondary btn-icon-sm collapse-toggle-btn" id="btnToggleReadLater" aria-expanded="false" aria-controls="readLaterContent" aria-label="Ava või peida 'Loe hiljem' nimekiri" title="Ava või peida nimekiri">
-            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
@@ -335,74 +357,84 @@
     </section>
 
     <!-- 5. MCP Server & AI Kliendid Seadistus -->
-    <section class="dashboard-section" id="sectionMcp">
-      <div class="section-header">
+    <section class="dashboard-section collapsible-section" id="sectionMcp">
+      <div class="section-header collapsible-header" id="mcpHeader" title="Klõpsa MCP seadistuse avamiseks või peitmiseks">
         <div class="section-title-wrap">
           <h2 class="section-title">Model Context Protocol (MCP) Seadistus</h2>
         </div>
-        <div class="section-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="btnPingMcp">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+        <div class="collapsible-toggle-wrap">
+          <button type="button" class="btn btn-secondary btn-icon-sm collapse-toggle-btn" id="btnToggleMcp" aria-expanded="true" aria-controls="mcpContent" aria-label="Ava või peida MCP seadistus" title="Peida MCP seadistus">
+            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
-            <span id="btnPingMcpText">Kontrolli MCP ühendust (Ping)</span>
           </button>
         </div>
       </div>
 
-      <p class="section-desc">Ühenda Lugeja oma lemmik-tehisintellekti agendiga (Google Gemini, Claude Desktop, Cursor, Antigravity või mis tahes MCP klient).</p>
-
-      <div class="mcp-grid">
-        <div class="mcp-card">
-          <div class="mcp-field-group">
-            <label class="form-label" for="mcpServerUrl">Server URL (Streamable HTTP)</label>
-            <div class="mcp-input-row">
-              <input type="text" class="form-input" id="mcpServerUrl" readonly value="">
-              <button type="button" class="btn btn-secondary btn-copy" data-target="mcpServerUrl">Kopeeri</button>
-            </div>
-          </div>
-
-          <div class="mcp-field-group">
-            <label class="form-label" for="mcpClientId">OAuth Client ID</label>
-            <div class="mcp-input-row">
-              <input type="text" class="form-input" id="mcpClientId" readonly value="{% if user %}{{ user.username }}{% endif %}">
-              <button type="button" class="btn btn-secondary btn-copy" data-target="mcpClientId">Kopeeri</button>
-            </div>
-          </div>
-
-          <div class="mcp-field-group">
-            <label class="form-label" for="mcpApiKey">API Token / Client Secret</label>
-            <div class="mcp-input-row">
-              <input type="password" class="form-input" id="mcpApiKey" readonly value="">
-              <button type="button" class="btn btn-secondary" id="btnToggleApiKey">Kuva</button>
-              <button type="button" class="btn btn-secondary btn-copy" data-target="mcpApiKey">Kopeeri</button>
-            </div>
-          </div>
-
-          <div class="mcp-field-group">
-            <label class="form-label" for="mcpTokenUrl">OAuth Token URL</label>
-            <div class="mcp-input-row">
-              <input type="text" class="form-input" id="mcpTokenUrl" readonly value="">
-              <button type="button" class="btn btn-secondary btn-copy" data-target="mcpTokenUrl">Kopeeri</button>
-            </div>
-          </div>
-
-          <div style="margin-top: 1rem;">
-            <button type="button" class="btn btn-secondary btn-sm" id="btnRegenerateToken">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+      <div class="collapsible-content" id="mcpContent">
+        <div class="section-content-toolbar">
+          <p class="section-desc">Ühenda Lugeja oma lemmik-tehisintellekti agendiga (Google Gemini, Claude Desktop, Cursor, Antigravity või mis tahes MCP klient).</p>
+          <div class="section-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnPingMcp">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
               </svg>
-              <span>Genereeri uus võti</span>
+              <span id="btnPingMcpText">Kontrolli MCP ühendust (Ping)</span>
             </button>
           </div>
         </div>
 
-        <div class="mcp-card">
-          <div class="mcp-client-header">
-            <span class="mcp-client-title">Claude Desktop Seadistus</span>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnCopyClaudeSnippet">Kopeeri JSON</button>
+        <div class="mcp-grid">
+          <div class="mcp-card">
+            <div class="mcp-field-group">
+              <label class="form-label" for="mcpServerUrl">Server URL (Streamable HTTP)</label>
+              <div class="mcp-input-row">
+                <input type="text" class="form-input" id="mcpServerUrl" readonly value="">
+                <button type="button" class="btn btn-secondary btn-copy" data-target="mcpServerUrl">Kopeeri</button>
+              </div>
+            </div>
+
+            <div class="mcp-field-group">
+              <label class="form-label" for="mcpClientId">OAuth Client ID</label>
+              <div class="mcp-input-row">
+                <input type="text" class="form-input" id="mcpClientId" readonly value="{% if user %}{{ user.username }}{% endif %}">
+                <button type="button" class="btn btn-secondary btn-copy" data-target="mcpClientId">Kopeeri</button>
+              </div>
+            </div>
+
+            <div class="mcp-field-group">
+              <label class="form-label" for="mcpApiKey">API Token / Client Secret</label>
+              <div class="mcp-input-row">
+                <input type="password" class="form-input" id="mcpApiKey" readonly value="">
+                <button type="button" class="btn btn-secondary" id="btnToggleApiKey">Kuva</button>
+                <button type="button" class="btn btn-secondary btn-copy" data-target="mcpApiKey">Kopeeri</button>
+              </div>
+            </div>
+
+            <div class="mcp-field-group">
+              <label class="form-label" for="mcpTokenUrl">OAuth Token URL</label>
+              <div class="mcp-input-row">
+                <input type="text" class="form-input" id="mcpTokenUrl" readonly value="">
+                <button type="button" class="btn btn-secondary btn-copy" data-target="mcpTokenUrl">Kopeeri</button>
+              </div>
+            </div>
+
+            <div style="margin-top: 1rem;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnRegenerateToken">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+                </svg>
+                <span>Genereeri uus võti</span>
+              </button>
+            </div>
           </div>
-          <pre class="code-snippet" id="claudeSnippet"><code>{
+
+          <div class="mcp-card">
+            <div class="mcp-client-header">
+              <span class="mcp-client-title">Claude Desktop Seadistus</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyClaudeSnippet">Kopeeri JSON</button>
+            </div>
+            <pre class="code-snippet" id="claudeSnippet"><code>{
   "mcpServers": {
     "lugeja": {
       "url": "http://localhost:5000/mcp",
@@ -412,24 +444,25 @@
     }
   }
 }</code></pre>
-          <div class="mcp-tools-list">
-            <span class="mcp-tools-label">Saadaval olevad MCP tööriistad:</span>
-            <div class="mcp-tool-pills">
-              <span class="mcp-tool-pill">get_unread_news</span>
-              <span class="mcp-tool-pill">search_news</span>
-              <span class="mcp-tool-pill">read_article_fulltext</span>
-              <span class="mcp-tool-pill">get_read_later</span>
-              <span class="mcp-tool-pill">mark_as_read</span>
-              <span class="mcp-tool-pill">save_read_later</span>
-              <span class="mcp-tool-pill">remove_read_later</span>
-              <span class="mcp-tool-pill">list_sources</span>
-              <span class="mcp-tool-pill">add_source</span>
-              <span class="mcp-tool-pill">remove_source</span>
-              <span class="mcp-tool-pill">add_keyword_filter</span>
-              <span class="mcp-tool-pill">add_keyword_filters</span>
-              <span class="mcp-tool-pill">remove_keyword_filter</span>
-              <span class="mcp-tool-pill">list_keyword_filters</span>
-              <span class="mcp-tool-pill">refresh_feeds</span>
+            <div class="mcp-tools-list">
+              <span class="mcp-tools-label">Saadaval olevad MCP tööriistad:</span>
+              <div class="mcp-tool-pills">
+                <span class="mcp-tool-pill">get_unread_news</span>
+                <span class="mcp-tool-pill">search_news</span>
+                <span class="mcp-tool-pill">read_article_fulltext</span>
+                <span class="mcp-tool-pill">get_read_later</span>
+                <span class="mcp-tool-pill">mark_as_read</span>
+                <span class="mcp-tool-pill">save_read_later</span>
+                <span class="mcp-tool-pill">remove_read_later</span>
+                <span class="mcp-tool-pill">list_sources</span>
+                <span class="mcp-tool-pill">add_source</span>
+                <span class="mcp-tool-pill">remove_source</span>
+                <span class="mcp-tool-pill">add_keyword_filter</span>
+                <span class="mcp-tool-pill">add_keyword_filters</span>
+                <span class="mcp-tool-pill">remove_keyword_filter</span>
+                <span class="mcp-tool-pill">list_keyword_filters</span>
+                <span class="mcp-tool-pill">refresh_feeds</span>
+              </div>
             </div>
           </div>
         </div>
@@ -437,32 +470,41 @@
     </section>
 
     <!-- 6. Viimased Uudised (Live Feed Preview) -->
-    <section class="dashboard-section" id="sectionRecent">
-      <div class="section-header">
+    <section class="dashboard-section collapsible-section" id="sectionRecent">
+      <div class="section-header collapsible-header" id="recentHeader" title="Klõpsa viimaste uudiste avamiseks või peitmiseks">
         <div class="section-title-wrap">
           <h2 class="section-title">Viimased sünkroonitud uudised</h2>
           <span class="section-badge" id="recentArticlesBadge">0</span>
         </div>
+        <div class="collapsible-toggle-wrap">
+          <button type="button" class="btn btn-secondary btn-icon-sm collapse-toggle-btn" id="btnToggleRecent" aria-expanded="true" aria-controls="recentContent" aria-label="Ava või peida viimased sünkroonitud uudised" title="Peida viimased uudised">
+            <svg class="collapse-arrow-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+        </div>
       </div>
-      <p class="section-desc">Diagnostiline ülevaade viimastest andmebaasi salvestatud uudistest.</p>
+      <div class="collapsible-content" id="recentContent">
+        <p class="section-desc">Diagnostiline ülevaade viimastest andmebaasi salvestatud uudistest.</p>
 
-      <div class="table-responsive">
-        <table class="data-table" id="recentArticlesTable">
-          <thead>
-            <tr>
-              <th>Pealkiri</th>
-              <th>Allikas</th>
-              <th>Sildid</th>
-              <th>Aeg</th>
-              <th style="text-align: center;">Staatus</th>
-            </tr>
-          </thead>
-          <tbody id="recentArticlesTableBody">
-            <tr class="table-empty-row">
-              <td colspan="5" class="table-loading-cell">Laadin viimaseid artikleid...</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-responsive">
+          <table class="data-table" id="recentArticlesTable">
+            <thead>
+              <tr>
+                <th>Pealkiri</th>
+                <th>Allikas</th>
+                <th>Sildid</th>
+                <th>Aeg</th>
+                <th style="text-align: center;">Staatus</th>
+              </tr>
+            </thead>
+            <tbody id="recentArticlesTableBody">
+              <tr class="table-empty-row">
+                <td colspan="5" class="table-loading-cell">Laadin viimaseid artikleid...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -898,7 +940,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='61') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='62') }}"></script>
 </body>
 
 </html>
