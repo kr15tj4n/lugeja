@@ -12,7 +12,7 @@
 
 ## Põhiomadused
 
-- **MCP-keskne uudistemootor**: Standardne Streamable HTTP Model Context Protocol (MCP) JSON-RPC 2.0 server (19 spetsialiseeritud tööriista, sh teemade klastrid, lehitsemine, allikapõhine tasakaalustus, ressursimallid, promptid ja OAuth 2.1 tugi).
+- **MCP-keskne uudistemootor**: Standardne Streamable HTTP Model Context Protocol (MCP) JSON-RPC 2.0 server (19 spetsialiseeritud tööriista, sh teemade klastrid, lehitsemine, allikapõhine tasakaalustus ja OAuth 2.1 tugi).
 - **Agentide isehaldav võimekus**: AI agendid (Gemini, Claude, Cursor, Antigravity) saavad uudiste lugemise, klasterdamise ja analüüsi kõrval ise hallata ja redigeerida allikaid ning märksõnafiltreid.
 - **Material Design 3 Control Plane (PWA)**: Mobiilisõbralik tume smaragdroheline halduslaud kokkuvolditavate haldussektsioonidega allikate, siltide, märksõnafiltrite, "Loe hiljem" nimekirja, MCP võtmete, diagnostika ning administraatori registreeritud kontode ülevaate ja halduse jaoks nii arvutis kui ka telefonis.
 - **Dünaamilised sildid (tags)**: Paindlik mitme sildiga allikate rühmitamine ja filtreerimine jäikade kategooriate asemel.
@@ -59,7 +59,7 @@ Google Gemini ja teised brauseripõhised MCP kliendid toetavad automaatset OAuth
 
 ## Kuidas AI Kliendiga Lugejat Kasutada (Näited ja Promptid)
 
-Lugeja MCP server annab AI agentidele 19 spetsialiseeritud tööriista, reaalajas ressursid ja valmispromptid. Siin on levinumad kasutusstsenaariumid:
+Lugeja MCP server annab AI agentidele 19 spetsialiseeritud tööriista. Siin on levinumad kasutusstsenaariumid:
 
 ### 1. Hommikune uudiste ülevaade ja teemade klasterdamine
 
@@ -140,7 +140,7 @@ Tõmbab turvaliselt veebist artikli puhta täisteksti (eemaldades reklaamid, kü
 * **Kasutaja prompt:** *"Loe artikli ID 412 täistekst ja too välja peamised faktid."*
 
 #### `refresh_feeds`
-Käivitab kõigi tellitud uudisvoogude sünkroonimise ja kraapimise taustalõimes.
+Sünkroonib ja värskendab kõigi tellitud uudisvoogude artiklid ning tagastab lisandunud uute uudiste arvu.
 * **Parameetrid:** Puuduvad (`{}`).
 * **Kasutaja prompt:** *"Uuenda mu uudisvooge kohe, et näha värskeimaid uudiseid."*
 
@@ -175,7 +175,7 @@ Salvestab artikli "Loe hiljem" nimekirja, tagades selle püsiva säilimise andme
 * **Kasutaja prompt:** *"Salvesta artikkel ID-ga 412 hilisemaks lugemiseks."*
 
 #### `remove_read_later`
-Eemaldab artikli "Loe hiljem" nimekirjast ja kustutab selle andmebaasist lõplikult (salvestades URL-i 30-päevasesse `deleted_articles` filtrisse, et RSS seda tagasi ei tõmbaks).
+Eemaldab artikli "Loe hiljem" nimekirjast ja kustutab selle andmebaasist lõplikult (salvestades lingi 30-päevasesse kustutatud artiklite filtrisse, et RSS seda tagasi ei tõmbaks).
 * **Parameetrid:**
   - `article_id` *(int, valikuline)*: Eemaldatava artikli ID.
   - `article_ids` *(massiiv täisarvudest, valikuline)*: Mitme artikli ID-d korraga eemaldamiseks.
@@ -186,7 +186,7 @@ Eemaldab artikli "Loe hiljem" nimekirjast ja kustutab selle andmebaasist lõplik
 ### 3. Uudisallikate Autonoomne Haldus ja Eelvaade
 
 #### `list_sources`
-Tagastab tellitud uudisallikate loendi koos nende ID-de, siltide, viimase uuenduse aja ja lugemata uudiste arvuga.
+Tagastab tellitud uudisallikate loendi koos nende ID-de, siltide ja lugemata uudiste arvuga.
 * **Parameetrid:**
   - `tag` *(string, valikuline)*: Filtreerib kindla sildiga allikaid (nt `"tehnoloogia"`).
 * **Kasutaja prompt:** *"Näita minu tellitud tehnoloogiaallikaid ja nende lugemata uudiste arvu."*
@@ -226,7 +226,7 @@ Kustutab uudisallika ja kõik sellega seotud artiklid kasutaja profiilist.
 ### 4. Pealkirjade Märksõnafiltrid (Must Nimekiri)
 
 #### `list_keyword_filters`
-Tagastab kasutaja aktiivsed märksõnafiltrid koos ID-de ja lisamise ajatemplitega.
+Tagastab kasutaja aktiivsed märksõnafiltrid koos nende ID-dega.
 * **Parameetrid:** Puuduvad (`{}`).
 * **Kasutaja prompt:** *"Näita minu aktiivset märksõnade musta nimekirja."*
 
@@ -260,27 +260,8 @@ Tagastab süsteemi ja tellitud allikate tervisekontrolli ülevaate: tellimuste k
 
 ---
 
-## Ressursside ja Valmispromptide Kasutamine
-
-Kui sinu AI klient toetab MCP ressursse ja prompte (nt Cursor ja Claude):
-
-### Reaalajas Ressursid (`@` viited)
-- `@lugeja://feed/unread` — viimased lugemata uudised otse vestluse konteksti.
-- `@lugeja://tags/tehnoloogia/unread` — kindla sildiga uudisvoog.
-- `@lugeja://sources` — tellitud uudisallikate nimekiri koos siltidega.
-- `@lugeja://status` — süsteemi diagnostika ja allikate tervis.
-
-### Sisseehitatud MCP Promptid
-- `/daily_briefing` — hommikune uudiste analüüs ja kokkuvõte.
-- `/topic_digest` — süvaanalüüs konkreetsel märksõnal.
-- `/clean_feed_inbox` — müra analüüs ja uute musta nimekirja filtrite leidmine.
-- `/curate_tags` — allikate sildistussüsteemi korrastamine.
-- `/fact_check_digest` — ühe uudissündmuse kajastuste fakti- ja toonivõrdlus.
-
----
-
 ## Tehniline Dokumentatsioon ja Arhitektuur
 
 Täielik arhitektuuri spetsifikatsioon, andmemudelid, REST API otspunktid, kõigi 19 MCP tööriista skeemid, Turso pilveühenduse üksikasjad ja juhised arendajatele asuvad failis:
 
-👉 **[AGENTS.md](AGENTS.md)**
+**[AGENTS.md](AGENTS.md)**

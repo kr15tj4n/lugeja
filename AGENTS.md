@@ -17,7 +17,7 @@
   * **Kahetasandiline Unicode-kindel Märksõnafilter:** Uudiste peitmine toimub nii andmebaasis SQL tasemel kui ka Pythoni mälus `casefold()` meetodiga, tagades eesti täpitähtede (`ä, ö, ü, õ, š, ž`) korrektse tõstutundetu filtreerimise. Toetatud on musta nimekirja eksport ja import (.txt / .json).
   * **Deterministlik Ajavöönd:** Kõik avaldamisajad konverteeritakse serveris deterministlikult ajavööndisse `Europe/Tallinn` (ZoneInfo), välistades pilveserveri (UTC) ja lokaalse aja nihkeid.
   * **Range Turvalisus ja Mälukaitse:** Sisseehitatud SSRF kaitse DNS tasemel, 8 MB vastuste piirang voogedastusega, XXE kaitse `defusedxml` abil ning paroolide räsimine PBKDF2/scrypt abil.
-  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 Server:** Sisseehitatud kaasaegne Streamable HTTP server (`/mcp`, spetsifikatsioon `2025-03-26`), mis pakub 19 spetsialiseeritud tööriista (sh teemade klasterdamine, lehitsemine, allikapõhine tasakaalustus `get_unread_news`, täielik allikate ja filtrite isehaldus, süsteemi tervis ja eelvaade), 5 ressurssi, 3 ressursimalli ja 5 valmisprompti koos JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni toega.
+  * **Pilvepõhine Model Context Protocol (MCP) ja OAuth 2.1 Server:** Sisseehitatud kaasaegne Streamable HTTP tööriistapõhine server (`/mcp`, spetsifikatsioon `2025-03-26`), mis pakub 19 spetsialiseeritud tööriista (sh teemade klasterdamine, lehitsemine, allikapõhine tasakaalustus `get_unread_news`, täielik allikate ja filtrite isehaldus, süsteemi tervis ja eelvaade) koos JSON-RPC 2.0, standardse OAuth 2.1 (PKCE) ja Bearer tokeni toega. Töövoo-promptid ja koondvaated lahendatakse AI kliendis (nt skillide või vestluse kaudu).
 
 ---
 
@@ -49,7 +49,7 @@
 Lugeja/
 ├── lugeja.py           # Flask backend server, autentimine, andmebaasikiht, taustalõim ja REST API otspunktid
 ├── parser.py           # RSS/Atom ja JSON voogude parsimine, HTML kraapimine (BS4), SPA/JS diagnostika, SSRF kaitse ja ajavööndi teisendus
-├── mcp_server.py       # MCP Streamable HTTP JSON-RPC 2.0 server (19 tööriista, ressursid ja mallid, promptid, OAuth 2.1)
+├── mcp_server.py       # MCP Streamable HTTP JSON-RPC 2.0 server (19 tööriista, OAuth 2.1)
 ├── lugeja.db           # Kohalik SQLite andmebaas (vaikimisi, kui Turso pole seadistatud)
 ├── railway.toml        # Railway pilveplatvormi konfiguratsioon (Nixpacks, Gunicorn käivitus ja tervisekontroll)
 ├── requirements.txt    # Pythoni sõltuvuste loetelu
@@ -71,7 +71,7 @@ Lugeja/
 ### Peamised Koodi Sisenemispunktid
 - **Veebirakenduse käivitamine:** `lugeja.py` (`app = Flask(...)`, `if __name__ == '__main__': app.run(...)`)
 - **Voogude ja Kraapimise Mootor:** `parser.py` (`fetch_articles(source_url, ...)`, `discover_source(url)`, `detect_dynamic_js_shell(...)`, `find_domain_rss_suggestion(...)` ja `extract_article_content(url)`)
-- **MCP Server:** `mcp_server.py` (`/mcp` otspunkt, `TOOLS` (19 tk), `RESOURCES` (5 tk), `RESOURCE_TEMPLATES` (3 tk), `PROMPTS` (5 tk), JSON-RPC käitleja)
+- **MCP Server:** `mcp_server.py` (`/mcp` otspunkt, `TOOLS` (19 tk), JSON-RPC käitleja)
 - **Andmebaasi Ühenduste Haldus:** `lugeja.py` (`get_db_connection()`, `TursoHttpClient`, `TursoCursor`, `LibsqlRow`)
 - **Taustalõime Scheduler:** `lugeja.py` (`background_scheduler()`, `refresh_all_sources(..., user_id=...)`)
 
@@ -397,7 +397,7 @@ Lugeja sisaldab pilvepõhist Streamable HTTP MCP serverit (`/mcp`), mis vastab a
 | Meetod | Otspunkt | Kirjeldus |
 |---|---|---|
 | `GET, OPTIONS` | `/mcp` | MCP teenuse staatus, transpordikiht, toetatud versioonid ja metaandmed. |
-| `POST` | `/mcp` | MCP Streamable HTTP JSON-RPC 2.0 otspunkt (`initialize`, `tools/list`, `tools/call`, `resources/list`, `prompts/list`, `ping`). Nõuab Bearer tokenit. Puudumisel tagastab 401 koos `WWW-Authenticate: Bearer realm="Lugeja MCP", resource_metadata="..."`. |
+| `POST` | `/mcp` | MCP Streamable HTTP JSON-RPC 2.0 otspunkt (`initialize`, `tools/list`, `tools/call`, `ping`). Nõuab Bearer tokenit. Puudumisel tagastab 401 koos `WWW-Authenticate: Bearer realm="Lugeja MCP", resource_metadata="..."`. |
 | `GET, OPTIONS` | `/.well-known/oauth-authorization-server` | RFC 8414 OAuth 2.0 / 2.1 serveri metaandmete avastamine (Google Gemini poolt avastatav). |
 | `GET, OPTIONS` | `/.well-known/openid-configuration` | OpenID Connect / OAuth metaandmete ühilduvusotspunkt. |
 | `GET, OPTIONS` | `/.well-known/oauth-protected-resource` | RFC 9207 OAuth Protected Resource Metadata (toetab ka `/.well-known/oauth-protected-resource/mcp` alamteed). |
@@ -439,7 +439,7 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
 8. **`remove_read_later`**: Eemaldab artikli "Loe hiljem" nimekirjast ja kustutab selle andmebaasist (salvestades URL-i tabelisse `deleted_articles`).
    - Parameetrid: `article_id` (üksik ID) või `article_ids` (massiiv).
    - Vihjed: `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: true`.
-9. **`refresh_feeds`**: Käivitab taustal kõigi kasutaja allikate uudistevoo sünkroonimise.
+9. **`refresh_feeds`**: Sünkroonib kõigi kasutaja allikate uudisvood (`refresh_all_sources`) ja tagastab lisandunud uute artiklite arvu.
    - Parameetrid: puuduvad.
    - Vihjed: `readOnlyHint: false`.
 
@@ -477,25 +477,7 @@ Kõik tööriistad sisaldavad ametlikke MCP käitumisvihjeid (`annotations`: `re
     - Parameetrid: `filter_id` (valikuline filtri ID) või `keyword` (valikuline märksõna tekst).
     - Vihjed: `readOnlyHint: false`, `destructiveHint: true`.
 
-### 8.3. MCP Ressursid, Ressursimallid ja Valmispromptid
-* **Staatilised Ressursid (`resources`):**
-  * `lugeja://feed/unread` – viimased lugemata uudised reaalajas tekstina.
-  * `lugeja://feed/read-later` – hiljem lugemiseks salvestatud artiklid.
-  * `lugeja://sources` – tellitud allikad koos siltide ja lugemata loenduritega.
-  * `lugeja://filters` – aktiivsete pealkirjade ignoreerimise märksõnafiltrite loetelu.
-  * `lugeja://status` – süsteemi ja allikate tervisekontrolli ülevaade.
-* **Dünaamilised Ressursimallid (`resourceTemplates`):**
-  * `lugeja://tags/{tag}/unread` – kindla sildiga lugemata artiklid.
-  * `lugeja://sources/{source_id}/articles` – konkreetse uudisallika viimased artiklid.
-  * `lugeja://articles/{article_id}/content` – konkreetse artikli puhas täistekst.
-* **Valmispromptid (`prompts`):**
-  * `daily_briefing` – päevakokkuvõte koos allikate süvaanalüüsiga (aktsepteerib argumente `tag` ja `hours_ago`).
-  * `topic_digest` – teemapõhine uudiste analüüs ja allikate võrdlus (argument `topic`).
-  * `clean_feed_inbox` – uudistevoo müra ja klikisööda analüüs ning uute märksõnafiltrite soovitused.
-  * `curate_tags` – tellitud allikate auditeerimine ja loogilise sildistussüsteemi soovitused.
-  * `fact_check_digest` – uudissündmuse kajastuste võrdlemine mitme väljaande vahel (argument `event_topic`).
-
-### 8.4. Kliendi Konfiguratsiooni Näidis (Claude Desktop / Cursor / Antigravity)
+### 8.3. Kliendi Konfiguratsiooni Näidis (Claude Desktop / Cursor / Antigravity)
 ```json
 {
   "mcpServers": {
@@ -534,7 +516,6 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Loo Streamable HTTP JSON-RPC 2.0 otspunkt (`/mcp`, toetatud protokollid `2025-03-26` ja `2024-11-05`).
    - Implementeeri Bearer tokeni ja OAuth 2.1 autentimine.
    - Implementeeri 19 MCP tööriista (lugemine, otsing, salvestamine, mass-loetuks märkimine, allikate isehaldus ja redigeerimine, diagnostika, eelvaade ja märksõnafiltrite isehaldus).
-   - Implementeeri staatilised ressursid (`lugeja://...`), dünaamilised ressursimallid (`resourceTemplates`) ja 5 valmisprompti (`daily_briefing`, `topic_digest`, `clean_feed_inbox`, `curate_tags`, `fact_check_digest`).
 5. **Kasutajaliides (Control Plane Frontend):**
    - Loo `templates/index.html` Jinja2 mall Material Design 3 halduslaua struktuuriga (diagnostika, administraatori registreeritud kontode ülevaade, allikate tabel, märksõnade must nimekiri, loe hiljem tabel, MCP hub koos reaalajas ping testiga ja modaalaknad).
    - Loo `static/css/style.css` M3 disainisüsteemi tokenite, tonaalsete pindade, tabelite, märkide, koodiplokkide, modaalide ning täielikult responsiivse mobiilivaatega (`≤ 768px` CSS Grid mobiilikaardid tabelite asemel).
