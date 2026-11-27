@@ -18,6 +18,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let isRefreshing = false;
   let refreshPollTimer = null;
   let pendingDeleteSourceId = null;
+  let pendingAdminDeleteUserId = null;
+  let pendingAdminDeleteUsername = '';
+  let isDeletingAdminUser = false;
 
   // DOM elemendid
   const btnRefresh = document.getElementById('btnRefresh');
@@ -138,6 +141,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnCancelDeleteAccount = document.getElementById('btnCancelDeleteAccount');
   const btnConfirmDeleteAccount = document.getElementById('btnConfirmDeleteAccount');
 
+  const adminDeleteUserModal = document.getElementById('adminDeleteUserModal');
+  const adminDeleteUserName = document.getElementById('adminDeleteUserName');
+  const btnCloseAdminDeleteUserModal = document.getElementById('btnCloseAdminDeleteUserModal');
+  const btnCancelAdminDeleteUser = document.getElementById('btnCancelAdminDeleteUser');
+  const btnConfirmAdminDeleteUser = document.getElementById('btnConfirmAdminDeleteUser');
+
   // Autentimine
   const authOverlay = document.getElementById('authOverlay');
   const tabLogin = document.getElementById('tabLogin');
@@ -209,7 +218,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.modal-backdrop').forEach(modal => {
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
-        closeModal(modal);
+        if (modal === adminDeleteUserModal) {
+          closeAdminDeleteUserModal();
+        } else {
+          closeModal(modal);
+        }
       }
     });
   });
@@ -600,9 +613,19 @@ document.addEventListener('DOMContentLoaded', () => {
     return (currentUser && currentUser.is_admin) ? loadAdminUsers() : Promise.resolve();
   }
 
+  function closeAdminDeleteUserModal({ force = false } = {}) {
+    if (isDeletingAdminUser && !force) return;
+    pendingAdminDeleteUserId = null;
+    pendingAdminDeleteUsername = '';
+    if (adminDeleteUserName) adminDeleteUserName.textContent = '';
+    closeModal(adminDeleteUserModal);
+  }
+
   function resetAdminUsersUI() {
     adminUsersRequestSeq += 1;
     adminUsersData = [];
+    isDeletingAdminUser = false;
+    closeAdminDeleteUserModal({ force: true });
     if (sectionAdminUsers) sectionAdminUsers.style.display = 'none';
     if (btnRefreshAdminUsers) btnRefreshAdminUsers.disabled = false;
     if (adminUsersRefreshIcon) adminUsersRefreshIcon.classList.remove('spin-animation');
@@ -613,7 +636,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (adminStatTotalSources) adminStatTotalSources.textContent = '0';
     if (adminUsersSearchInput) adminUsersSearchInput.value = '';
     if (adminUsersTableBody) {
-      adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="7" class="table-loading-cell">Laadin registreeritud kontosid...</td></tr>';
+      adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="8" class="table-loading-cell">Laadin registreeritud kontosid...</td></tr>';
     }
   }
 
@@ -639,7 +662,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (!res.ok) {
         if (adminUsersData.length === 0 && adminUsersTableBody) {
-          adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="7" class="table-loading-cell">Kontode ülevaate laadimine ebaõnnestus.</td></tr>';
+          adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="8" class="table-loading-cell">Kontode ülevaate laadimine ebaõnnestus.</td></tr>';
         }
         if (showFeedback) showToast('Kontode ülevaate laadimine ebaõnnestus.', 'error');
         return;
@@ -665,7 +688,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       console.warn('Viga admin kasutajate laadimisel:', err);
       if (adminUsersData.length === 0 && adminUsersTableBody) {
-        adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="7" class="table-loading-cell">Ühenduse viga kontode ülevaate laadimisel.</td></tr>';
+        adminUsersTableBody.innerHTML = '<tr class="table-empty-row"><td colspan="8" class="table-loading-cell">Ühenduse viga kontode ülevaate laadimisel.</td></tr>';
       }
       if (showFeedback) showToast('Ühenduse viga kontode laadimisel.', 'error');
     } finally {
@@ -701,7 +724,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ? 'Ühtegi registreeritud kontot ei leitud.'
         : 'Otsingule vastavaid kontosid ei leitud.';
       adminUsersTableBody.innerHTML = `
-        <tr class="table-empty-row"><td colspan="7" class="table-loading-cell">${emptyMsg}</td></tr>
+        <tr class="table-empty-row"><td colspan="8" class="table-loading-cell">${emptyMsg}</td></tr>
       `;
       return;
     }
@@ -733,6 +756,13 @@ document.addEventListener('DOMContentLoaded', () => {
         ? ` title="Loe hiljem: ${u.read_later_count}"`
         : '';
 
+      const canDelete = !u.is_admin && !u.is_current_user;
+      const actionHtml = canDelete
+        ? `<button type="button" class="btn btn-danger btn-icon-sm btn-admin-delete-user" data-id="${u.id}" data-username="${escapeHtml(u.username)}" title="Kustuta kasutajakonto" aria-label="Kustuta kasutaja ${escapeHtml(u.username)}">
+             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+           </button>`
+        : '<span class="admin-protected-label" title="Administraatori kontot ei saa kustutada">Kaitstud</span>';
+
       return `
         <tr>
           <td class="cell-admin-user">
@@ -758,9 +788,94 @@ document.addEventListener('DOMContentLoaded', () => {
             <span>${escapeHtml(createdStr)}</span>
             ${lastPolledSub}
           </td>
+          <td class="cell-admin-actions" style="text-align: right; white-space: nowrap;">${actionHtml}</td>
         </tr>
       `;
     }).join('');
+  }
+
+  function openAdminDeleteUserModal(userId, username) {
+    if (isDeletingAdminUser) return;
+    pendingAdminDeleteUserId = userId;
+    pendingAdminDeleteUsername = username || '';
+    if (adminDeleteUserName) adminDeleteUserName.textContent = pendingAdminDeleteUsername;
+    openModal(adminDeleteUserModal);
+  }
+
+  if (adminUsersTableBody) {
+    adminUsersTableBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-admin-delete-user');
+      if (!btn) return;
+      const userId = parseInt(btn.dataset.id, 10);
+      const username = btn.dataset.username || '';
+      if (!Number.isFinite(userId)) return;
+      openAdminDeleteUserModal(userId, username);
+    });
+  }
+
+  if (btnCloseAdminDeleteUserModal) {
+    btnCloseAdminDeleteUserModal.addEventListener('click', () => closeAdminDeleteUserModal());
+  }
+  if (btnCancelAdminDeleteUser) {
+    btnCancelAdminDeleteUser.addEventListener('click', () => closeAdminDeleteUserModal());
+  }
+
+  if (btnConfirmAdminDeleteUser) {
+    btnConfirmAdminDeleteUser.addEventListener('click', async () => {
+      if (!pendingAdminDeleteUserId || isDeletingAdminUser || btnConfirmAdminDeleteUser.disabled) return;
+      if (!currentUser || !currentUser.is_admin) {
+        resetAdminUsersUI();
+        return;
+      }
+      const targetId = pendingAdminDeleteUserId;
+      const targetName = pendingAdminDeleteUsername;
+      const reqSeq = adminUsersRequestSeq;
+      const expectedUserId = currentUser.id;
+      const origBtnHtml = btnConfirmAdminDeleteUser.dataset.origHtml || btnConfirmAdminDeleteUser.innerHTML;
+      btnConfirmAdminDeleteUser.dataset.origHtml = origBtnHtml;
+      isDeletingAdminUser = true;
+      btnConfirmAdminDeleteUser.disabled = true;
+      btnConfirmAdminDeleteUser.innerHTML = `
+        <svg class="spin-animation" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="2" x2="12" y2="6"></line>
+          <line x1="12" y1="18" x2="12" y2="22"></line>
+          <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+          <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+          <line x1="2" y1="12" x2="6" y2="12"></line>
+          <line x1="18" y1="12" x2="22" y2="12"></line>
+          <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+          <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+        </svg>
+        <span>Kustutan...</span>
+      `;
+
+      try {
+        const res = await fetch(`/api/admin/users/${targetId}`, { method: 'DELETE' });
+        if (reqSeq !== adminUsersRequestSeq || !currentUser || !currentUser.is_admin || currentUser.id !== expectedUserId) {
+          return;
+        }
+        const data = await res.json();
+        if (reqSeq !== adminUsersRequestSeq || !currentUser || !currentUser.is_admin || currentUser.id !== expectedUserId) {
+          return;
+        }
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Kasutaja kustutamine ebaõnnestus.', 'error');
+          return;
+        }
+        closeAdminDeleteUserModal({ force: true });
+        showToast(data.message || `Kasutaja '${targetName}' edukalt kustutatud!`);
+        await loadAdminUsers();
+      } catch (err) {
+        if (reqSeq !== adminUsersRequestSeq || !currentUser || !currentUser.is_admin || currentUser.id !== expectedUserId) {
+          return;
+        }
+        showToast('Ühenduse viga kasutaja kustutamisel.', 'error');
+      } finally {
+        isDeletingAdminUser = false;
+        btnConfirmAdminDeleteUser.disabled = false;
+        btnConfirmAdminDeleteUser.innerHTML = origBtnHtml;
+      }
+    });
   }
 
   function setAdminUsersCollapsed(collapsed, save = true) {

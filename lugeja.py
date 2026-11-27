@@ -431,31 +431,61 @@ class TursoHttpClient:
 
     def execute_transaction(self, statements_and_params):
         """
-        Käivitab mitu SQL-lauset ühes aatomilises Turso pipeline transaktsioonis (BEGIN ... COMMIT).
+        Käivitab mitu SQL-lauset ühes aatomilises Turso Hrana v2 batch-transaktsioonis
+        (BEGIN ... COMMIT, vea korral automaatne ROLLBACK) ja tagastab iga lause affected_row_count loendi.
         statements_and_params on loend (sql, params) paaridest.
         """
         if not statements_and_params:
-            return
-        requests = [{"type": "execute", "stmt": {"sql": "BEGIN"}}]
-        for sql, params in statements_and_params:
+            return []
+        steps = [{"stmt": {"sql": "BEGIN"}}]
+        for idx, (sql, params) in enumerate(statements_and_params, start=1):
             args = []
             if params is not None:
                 if isinstance(params, (list, tuple)):
                     args = [self._to_arg(p) for p in params]
                 else:
                     args = [self._to_arg(params)]
-            requests.append({"type": "execute", "stmt": {"sql": sql, "args": args}})
-        requests.append({"type": "execute", "stmt": {"sql": "COMMIT"}})
-        requests.append({"type": "close"})
+            steps.append({
+                "condition": {"type": "ok", "step": idx - 1},
+                "stmt": {"sql": sql, "args": args}
+            })
+        last_stmt_idx = len(statements_and_params)
+        steps.append({
+            "condition": {"type": "ok", "step": last_stmt_idx},
+            "stmt": {"sql": "COMMIT"}
+        })
+        steps.append({
+            "condition": {"type": "not", "cond": {"type": "ok", "step": last_stmt_idx}},
+            "stmt": {"sql": "ROLLBACK"}
+        })
 
-        resp = self.session.post(self.endpoint, json={"requests": requests}, timeout=max(self.timeout, 25))
+        resp = self.session.post(
+            self.endpoint,
+            json={"requests": [{"type": "batch", "batch": {"steps": steps}}, {"type": "close"}]},
+            timeout=max(self.timeout, 25)
+        )
         if resp.status_code != 200:
             raise Exception(f"Turso transaktsiooni HTTP viga ({resp.status_code}): {resp.text}")
         data = resp.json()
-        for res in data.get('results', []):
-            if res.get('type') == 'error':
-                err_msg = (res.get('error') or {}).get('message', 'Tundmatu Turso transaktsiooni viga')
+        results = data.get('results') or []
+        if not results:
+            return []
+        res0 = results[0]
+        if res0.get('type') == 'error':
+            err_msg = (res0.get('error') or {}).get('message', 'Tundmatu Turso transaktsiooni viga')
+            raise sqlite3.OperationalError(err_msg)
+
+        batch_res = (res0.get('response') or {}).get('result') or {}
+        for err in (batch_res.get('step_errors') or []):
+            if err:
+                err_msg = err.get('message', 'Tundmatu Turso transaktsiooni viga')
                 raise sqlite3.OperationalError(err_msg)
+
+        step_results = batch_res.get('step_results') or []
+        return [
+            int(sr.get('affected_row_count', 0)) if sr else 0
+            for sr in step_results[1:1 + last_stmt_idx]
+        ]
 
     def commit(self):
         pass
@@ -1243,18 +1273,31 @@ def refresh_all_sources(specific_source_id=None, is_new_source=False, user_id=No
             except Exception as src_err:
                 print(f"Viga allika andmete ettevalmistamisel ({s['name']}): {src_err}")
 
-        # Salvestame kõikide allikate uued artiklid andmebaasi
+        # Salvestame kõikide allikate uued artiklid andmebaasi (kontrollides, et allikas pole vahepeal kustutatud)
         if all_rows_to_insert:
             from collections import defaultdict
             rows_by_source = defaultdict(list)
             for r in all_rows_to_insert:
                 rows_by_source[r[0]].append(r)
 
+            existing_source_ids = set(rows_by_source.keys())
+            try:
+                cand_ids = [int(sid) for sid in rows_by_source.keys()]
+                if cand_ids:
+                    placeholders = ','.join(['?'] * len(cand_ids))
+                    cursor.execute(f"SELECT id FROM sources WHERE id IN ({placeholders})", cand_ids)
+                    existing_source_ids = {int(r[0]) for r in cursor.fetchall()}
+            except Exception as chk_err:
+                print(f"Hoiatus allikate olemasolu kontrollimisel: {chk_err}")
+
             insert_sql = """
                 INSERT OR IGNORE INTO articles (source_id, title, url, image_url, published_at, is_read)
                 VALUES (?, ?, ?, ?, ?, 0)
             """
             for s_id, s_rows in rows_by_source.items():
+                if s_id not in existing_source_ids:
+                    sources_with_new_articles.discard(s_id)
+                    continue
                 if IS_TURSO:
                     cursor.executemany(insert_sql, s_rows)
                     added = cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
@@ -1783,6 +1826,41 @@ def auth_logout():
     session.clear()
     return jsonify({'success': True})
 
+def _delete_non_admin_user_in_db(conn, cursor, target_user_id: int) -> int:
+    """
+    Kustutab tavakasutaja (COALESCE(is_admin, 0) = 0) ja kõik tema seotud read aatomilises tehingus.
+    Tagastab `users` tabelist tegelikult kustutatud ridade arvu (0 või 1).
+    """
+    non_admin_source_subq = (
+        "SELECT s.id FROM sources s JOIN users u ON s.user_id = u.id "
+        "WHERE u.id = ? AND COALESCE(u.is_admin, 0) = 0"
+    )
+    non_admin_user_subq = "SELECT id FROM users WHERE id = ? AND COALESCE(is_admin, 0) = 0"
+    statements = [
+        (f"DELETE FROM deleted_articles WHERE source_id IN ({non_admin_source_subq})", (target_user_id,)),
+        (f"DELETE FROM articles WHERE source_id IN ({non_admin_source_subq})", (target_user_id,)),
+        (f"DELETE FROM sources WHERE user_id IN ({non_admin_user_subq})", (target_user_id,)),
+        (f"DELETE FROM password_resets WHERE user_id IN ({non_admin_user_subq})", (target_user_id,)),
+        (f"DELETE FROM keyword_filters WHERE user_id IN ({non_admin_user_subq})", (target_user_id,)),
+        ("DELETE FROM users WHERE id = ? AND COALESCE(is_admin, 0) = 0", (target_user_id,))
+    ]
+    if hasattr(conn, 'execute_transaction'):
+        affected_counts = conn.execute_transaction(statements)
+        return int(affected_counts[-1]) if affected_counts else 0
+    try:
+        for sql, params in statements:
+            cursor.execute(sql, params)
+        deleted_users = int(cursor.rowcount) if cursor.rowcount and cursor.rowcount > 0 else 0
+        conn.commit()
+        return deleted_users
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+
+
 @app.route('/api/auth/delete-account', methods=['POST'])
 @login_required
 def auth_delete_account(current_user):
@@ -1794,23 +1872,7 @@ def auth_delete_account(current_user):
     try:
         cursor = conn.cursor()
         try:
-            if hasattr(conn, 'execute_transaction'):
-                conn.execute_transaction([
-                    ("DELETE FROM deleted_articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
-                    ("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,)),
-                    ("DELETE FROM sources WHERE user_id = ?", (user_id,)),
-                    ("DELETE FROM password_resets WHERE user_id = ?", (user_id,)),
-                    ("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,)),
-                    ("DELETE FROM users WHERE id = ?", (user_id,))
-                ])
-            else:
-                cursor.execute("DELETE FROM deleted_articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,))
-                cursor.execute("DELETE FROM articles WHERE source_id IN (SELECT id FROM sources WHERE user_id = ?)", (user_id,))
-                cursor.execute("DELETE FROM sources WHERE user_id = ?", (user_id,))
-                cursor.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
-                cursor.execute("DELETE FROM keyword_filters WHERE user_id = ?", (user_id,))
-                cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
-                conn.commit()
+            _delete_non_admin_user_in_db(conn, cursor, user_id)
         except Exception as e:
             app.logger.error(f"Konto kustutamisel tekkis viga: {e}", exc_info=True)
             return jsonify({'error': 'Konto kustutamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
@@ -1818,7 +1880,14 @@ def auth_delete_account(current_user):
         conn.close()
 
     session.clear()
+    with refresh_lock:
+        active_user_refreshes.discard(user_id)
     user_refresh_results.pop(user_id, None)
+    try:
+        import mcp_server
+        mcp_server.revoke_user_oauth_codes(user_id)
+    except Exception:
+        pass
 
     # Kontrollime järelejäänud kasutajate arvu
     conn2 = get_db_connection()
@@ -2295,6 +2364,54 @@ def get_admin_users(current_user):
         'total_sources_all': total_sources_all,
         'total_unread_all': total_unread_all,
         'users': users_list
+    })
+
+
+@app.route('/api/admin/users/<int:target_user_id>', methods=['DELETE'])
+@admin_required
+def admin_delete_user(current_user, target_user_id):
+    """Kustutab administraatori poolt valitud tavakasutaja konto ja kõik sellega seotud andmed."""
+    if target_user_id == current_user['id']:
+        return jsonify({'error': 'Enda (administraatori) kontot ei saa kustutada!'}), 403
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, username, is_admin FROM users WHERE id = ?", (target_user_id,))
+        target = cursor.fetchone()
+        if not target:
+            return jsonify({'error': 'Kasutajat ei leitud!'}), 404
+
+        if bool(target['is_admin']):
+            return jsonify({'error': 'Administraatori kontot ei saa kustutada!'}), 403
+
+        target_username = target['username']
+
+        try:
+            deleted_users = _delete_non_admin_user_in_db(conn, cursor, target_user_id)
+        except Exception as e:
+            app.logger.error(f"Kasutaja kustutamisel tekkis viga (target_user_id={target_user_id}): {e}", exc_info=True)
+            return jsonify({'error': 'Kasutaja kustutamisel tekkis viga. Palun proovi hiljem uuesti.'}), 500
+    finally:
+        conn.close()
+
+    if deleted_users == 0:
+        return jsonify({'error': 'Kasutajat ei leitud või konto on kaitstud!'}), 404
+
+    with refresh_lock:
+        active_user_refreshes.discard(target_user_id)
+    user_refresh_results.pop(target_user_id, None)
+    try:
+        import mcp_server
+        mcp_server.revoke_user_oauth_codes(target_user_id)
+    except Exception:
+        pass
+
+    return jsonify({
+        'success': True,
+        'deleted_user_id': target_user_id,
+        'deleted_username': target_username,
+        'message': f"Kasutaja '{target_username}' ja kõik sellega seotud andmed on kustutatud."
     })
 
 # ==============================================================================

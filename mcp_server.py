@@ -789,17 +789,18 @@ def authenticate_mcp_request(req):
     finally:
         conn.close()
 
-def generate_user_mcp_token(user_id: int, rotate: bool = False) -> str:
-    """Tagastab või genereerib kasutajale unikaalse MCP ligipääsutokeni."""
+def generate_user_mcp_token(user_id: int, rotate: bool = False) -> str | None:
+    """Tagastab või genereerib kasutajale unikaalse MCP ligipääsutokeni (None, kui kasutajat ei eksisteeri)."""
     import lugeja
     conn = lugeja.get_db_connection()
     try:
         cursor = conn.cursor()
-        if not rotate:
-            cursor.execute("SELECT api_token FROM users WHERE id = ?", (user_id,))
-            row = cursor.fetchone()
-            if row and row['api_token']:
-                return row['api_token']
+        cursor.execute("SELECT id, api_token FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        if not rotate and row['api_token']:
+            return row['api_token']
         new_token = "lugeja_mcp_" + secrets.token_hex(20)
         cursor.execute("UPDATE users SET api_token = ? WHERE id = ?", (new_token, user_id))
         conn.commit()
@@ -2289,6 +2290,13 @@ _oauth_lock = threading.Lock()
 _oauth_codes = {}    # code -> {'user_id': int, 'code_challenge': str, 'code_challenge_method': str, 'expires_at': float, 'redirect_uri': str}
 _oauth_clients = {}  # client_id -> {'client_name': str, 'client_secret': str, 'redirect_uris': list}
 
+def revoke_user_oauth_codes(user_id: int):
+    """Tühistab kõik antud kasutajale kuuluvad ootel OAuth 2.1 autoriseerimiskoodid."""
+    with _oauth_lock:
+        for code in [k for k, v in list(_oauth_codes.items()) if v.get('user_id') == user_id]:
+            _oauth_codes.pop(code, None)
+
+
 def _cleanup_oauth_storage():
     """Eemaldab aegunud autoriseerimiskoodid ja piirab registreeritud klientide mälu lõimekindlalt."""
     now = time.time()
@@ -2807,6 +2815,11 @@ def oauth_token():
 
         user_id = entry['user_id']
         token = generate_user_mcp_token(user_id, rotate=False)
+        if not token:
+            resp = jsonify({"error": "invalid_grant", "error_description": "Kasutajakontot ei leitud"})
+            resp.status_code = 400
+            resp.headers['Access-Control-Allow-Origin'] = '*'
+            return resp
 
         resp = jsonify({
             "access_token": token,

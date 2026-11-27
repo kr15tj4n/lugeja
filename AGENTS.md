@@ -60,7 +60,7 @@ Lugeja/
 │   │   └── style.css   # Control Plane M3 disainisüsteem, responsiivsed mobiilikaardid, tabelid, märgid ja kiibid
 │   ├── js/
 │   │   └── app.js      # Control Plane loogika, REST API sünkro, allika hoiatused, MCP ping test, OPML ja filtrite I/O
-│   ├── icons/          # PWA ja mobiilirakenduse ikoonid (192px, 512px, maskable, apple)
+│   ├── icons/          # PWA ja mobiilirakenduse ikoonid (icon.svg, 192px, 512px, maskable, apple)
 │   ├── manifest.json   # Web App Manifest konfiguratsioon
 │   ├── sw.js           # Service Worker võrguühenduseta toe ja vahemälu halduseks
 │   └── favicon.svg     # Lugeja ametlik smaragdroheline SVG logoikoon
@@ -116,7 +116,7 @@ gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 4 --timeout 120 --ac
 * **Halduslaua Sektsioonid (`index.html`):**
   1. **Päis (Header):** Brändi logo, "MCP Juhtpaneel" staatusmärk, reaalajas pöörleva ikooniga taustauuenduse nupp ning kasutaja avatarimenüü (väljalogimine asub kasutajaprofiili modaalis).
   2. **Diagnostika Kaardid (Overview KPIs):** Allikate koguarv, tehisintellektile kättesaadavate lugemata artiklite arv, "Loe hiljem" salvestatud lugude arv ning viimase voo uuenduse aeg koos aktiivse andmebaasi mootoriga (Turso või SQLite WAL).
-  3. **Administraatori Kontode Ülevaade (Admin Users Overview — ainult adminile):** Kokkuvolditav (vaikimisi avatud, olek säilitatakse brauseri mälus) ja tertsiaarse merevaigukarva aktsendiga sektsioon (`#sectionAdminUsers`), mis kuvab Lugejasse registreeritud kontode koguarvu, administraatorite arvu, aktiivse MCP võtmega kontode arvu, allikate koguarvu üle kõigi kasutajate ning otsitava kasutajate tabeli (`#adminUsersTable`: kasutajanimi, roll, e-post, allikate arv, lugemata artiklid, märksõnafiltrid, MCP olek, liitumise ja viimase sünkroonimise aeg). Tavakasutajatele peidetud nii mallis kui kliendis ning kaitstud `@admin_required` dekoraatoriga.
+  3. **Administraatori Kontode Ülevaade (Admin Users Overview — ainult adminile):** Kokkuvolditav (vaikimisi avatud, olek säilitatakse brauseri mälus) ja tertsiaarse merevaigukarva aktsendiga sektsioon (`#sectionAdminUsers`), mis kuvab Lugejasse registreeritud kontode koguarvu, administraatorite arvu, aktiivse MCP võtmega kontode arvu, allikate koguarvu üle kõigi kasutajate ning otsitava kasutajate tabeli (`#adminUsersTable`: kasutajanimi, roll, e-post, allikate arv, lugemata artiklid, märksõnafiltrid, MCP olek, liitumise ja viimase sünkroonimise aeg ning tavakasutajate kustutamise tegevus kinnitusmodaaliga `#adminDeleteUserModal`; administraatori kontod on kustutamise eest kaitstud). Tavakasutajatele peidetud nii mallis kui kliendis ning kaitstud `@admin_required` dekoraatoriga.
   4. **Allikate Haldus (Sources Table):** Reaalajas otsinguriba, allika logo/favicon, nimi ja URL, sildid tonaalsete pill-märkidena, lugemata uudiste loendur, OPML 2.0 eksport (`lugeja_tellimused_YYYYMMDD_HHMMSS.opml`) ja import, allika lisamise nupp ning ridade tegevused (muutmine ja kustutamine modaalis).
   5. **Pealkirjade Märksõnafiltrid (Keyword Blacklist):** Ignoreeritavate märksõnade kiibid koos eemaldusnupuga, uue märksõna lisamise sisestusväli ning musta nimekirja eksport (`.txt`) ja import (`.txt` või `.json` modaalis).
   6. **"Loe hiljem" Artiklid (Read Later Table):** Noolega avatav ja peidetav kompaktne kaart artiklite pealkirjade, otselingi, allika nime, salvestamise aja ja eemaldamisnupuga (olek säilitatakse brauseri mälus).
@@ -352,6 +352,7 @@ erDiagram
 |---|---|---|
 | `GET` | `/api/diagnostics` | Tagastab süsteemi ülevaate: `total_sources`, `total_unread`, `total_read_later`, `last_polled_at`, `is_refreshing`, `database` (`"Turso"` või `"SQLite"`), `keyword_filters_count` ning `recent_articles` (viimased 10 uudist). |
 | `GET` | `/api/admin/users` | Ainult administraatorile (`@admin_required`, tavakasutajale `403`). Tagastab kõigi registreeritud kontode koondnumbrid (`total_users`, `admin_count`, `regular_users_count`, `mcp_active_count`, `total_sources_all`, `total_unread_all`) ning kasutajate loendi (`users`: `id`, `username`, `email`, `is_admin`, `is_current_user`, `has_mcp_token`, `created_at` Tallinna ajas, `sources_count`, `unread_count` toored lugemata artiklid enne märksõnafiltreid, `read_later_count`, `keyword_filters_count`, `last_polled_at`) ilma parooliräside ja API võtmeteta, kasutades indeksipõhiseid alampäringuid. |
+| `DELETE` | `/api/admin/users/<id>` | Ainult administraatorile (`@admin_required`). Kustutab valitud tavakasutaja konto ja kõik sellega seotud andmed (`deleted_articles`, `articles`, `sources`, `password_resets`, `keyword_filters`, `users`) ühes aatomilises tehingus. Enda ja kõigi administraatorite kontode kustutamine on blokeeritud (`403`). |
 
 ### 7.3. Allikad ja Tellimused
 | Meetod | Otspunkt | Kirjeldus |
