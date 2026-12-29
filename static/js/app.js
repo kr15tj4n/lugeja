@@ -207,12 +207,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function clearUserDataCache() {
-    if ('caches' in window) {
-      caches.delete('lugeja-data').catch(() => {});
-    }
-  }
-
   function setupCollapsibleSection({
     sectionEl,
     headerEl,
@@ -562,7 +556,6 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch (e) { }
-    clearUserDataCache();
     resetAdminUsersUI();
     if (btnUserMenu) btnUserMenu.title = 'Kasutajakonto';
     currentUser = null;
@@ -641,7 +634,6 @@ document.addEventListener('DOMContentLoaded', () => {
           showToast(data.error || 'Konto kustutamine ebaõnnestus.', 'error');
           return;
         }
-        clearUserDataCache();
         resetAdminUsersUI();
         if (btnUserMenu) btnUserMenu.title = 'Kasutajakonto';
         closeModal(deleteAccountModal);
@@ -1941,11 +1933,16 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) { }
   }, 45000);
 
-  // PWA Service Workeri registreerimine
+  // Ühekordne varasema PWA Service Workeri ja vahemälu puhastus korduvkülastajatele
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
-    });
+    navigator.serviceWorker.getRegistrations()
+      .then(regs => regs.forEach(reg => reg.unregister()))
+      .catch(() => {});
+  }
+  if ('caches' in window) {
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('lugeja-')).map(k => caches.delete(k))))
+      .catch(() => {});
   }
 
   // Initsialiseerimine

@@ -22,7 +22,7 @@ import parser
 mcp_bp = Blueprint('mcp', __name__)
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
-SUPPORTED_VERSIONS = ["2025-03-26", "2024-11-05"]
+SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
 # ==============================================================================
 # Täielik CORS Tugi (Browser & Web AI kliendid: Gemini, Claude, Inspector)
@@ -1827,8 +1827,24 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
 
     # 1. initialize
     if method == "initialize":
+        import lugeja
         client_version = params.get('protocolVersion', MCP_PROTOCOL_VERSION)
         chosen_version = client_version if client_version in SUPPORTED_VERSIONS else MCP_PROTOCOL_VERSION
+        base_url = lugeja.get_trusted_base_url().rstrip('/')
+
+        server_info = {
+            "name": "lugeja-mcp",
+            "version": "1.0.0"
+        }
+        if chosen_version != "2024-11-05":
+            server_info["title"] = "Lugeja"
+            server_info["icons"] = [
+                {
+                    "src": f"{base_url}/static/icon-192.png",
+                    "mimeType": "image/png",
+                    "sizes": ["192x192"]
+                }
+            ]
 
         return {
             "jsonrpc": "2.0",
@@ -1838,10 +1854,7 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
                 "capabilities": {
                     "tools": {"listChanged": False}
                 },
-                "serverInfo": {
-                    "name": "lugeja-mcp",
-                    "version": "1.0.0"
-                },
+                "serverInfo": server_info,
                 "instructions": (
                     "Lugeja on personaalne uudiste koondaja. Kasuta tööriistu kasutaja lugemata uudiste pärimiseks, "
                     "otsinguks ja artiklite täisteksti kraapimiseks. Ära kunagi kasuta tööriistu mark_as_read, "

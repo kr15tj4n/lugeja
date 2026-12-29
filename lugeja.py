@@ -993,7 +993,7 @@ def get_trusted_base_url():
                 is_trusted = True
 
     if is_trusted and raw_host:
-        proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'https').strip().lower()
+        proto = (request.headers.get('X-Forwarded-Proto') or request.scheme or 'https').split(',')[0].strip().lower()
         scheme = 'http' if raw_host in {'127.0.0.1', 'localhost'} else ('https' if proto == 'https' else 'http')
         return f"{scheme}://{request.host}".rstrip('/')
 
@@ -1424,19 +1424,14 @@ def reset_password_page():
             conn.close()
     return render_template('index.html', user=user, user_initial=user_initial, has_users=has_users, reset_token=reset_token)
 
-@app.route('/manifest.json')
-def manifest():
-    response = make_response(send_from_directory('static', 'manifest.json'))
-    response.headers['Content-Type'] = 'application/manifest+json'
-    return response
-
-@app.route('/sw.js')
-def service_worker():
-    response = make_response(send_from_directory('static', 'sw.js'))
-    response.headers['Content-Type'] = 'application/javascript'
-    response.headers['Service-Worker-Allowed'] = '/'
-    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
-    return response
+@app.route('/favicon.ico')
+def favicon():
+    return send_from_directory(
+        app.static_folder,
+        'favicon.ico',
+        mimetype='image/x-icon',
+        max_age=86400
+    )
 
 @app.after_request
 def add_security_headers(response):
@@ -1452,7 +1447,6 @@ def add_security_headers(response):
         "font-src 'self' https://fonts.gstatic.com; "
         "connect-src 'self'; "
         "script-src 'self' 'unsafe-inline'; "
-        "manifest-src 'self'; "
         "object-src 'none'; "
         "base-uri 'self';"
     )

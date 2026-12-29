@@ -38,7 +38,6 @@
 | **Keskkonnamuutujad**| Python-Dotenv | `>= 1.0.0` | Konfiguratsiooni laadimine `.env` failist |
 | **Frontend UI** | Vanilla CSS | CSS3 / M3 Tokens | Material Design 3 disainisüsteem, responsiivne paigutus |
 | **Frontend Loogika** | Vanilla JavaScript | ES2022+ | Ilma väliste teekideta, Fetch API, sünkroonimine, reaalajas ping test |
-| **PWA & Offline** | Service Worker | Cache API | Võrguühenduseta tugi, App Shell vahemälu strateegiad |
 | **MCP Protokoll** | Streamable HTTP | `2025-03-26` (JSON-RPC 2.0) | Tehisintellekti agentide liides 19 tööriistaga uudiste pärimiseks, otsinguks, klasterdamiseks, analüüsiks ja halduseks |
 
 ---
@@ -60,10 +59,8 @@ Lugeja/
 │   │   └── style.css   # Control Plane M3 disainisüsteem, responsiivsed mobiilikaardid, tabelid, märgid ja kiibid
 │   ├── js/
 │   │   └── app.js      # Control Plane loogika, REST API sünkro, allika hoiatused, MCP ping test, OPML ja filtrite I/O
-│   ├── icons/          # PWA ja mobiilirakenduse ikoonid (icon.svg, 192px, 512px, maskable, apple)
-│   ├── manifest.json   # Web App Manifest konfiguratsioon
-│   ├── sw.js           # Service Worker võrguühenduseta toe ja vahemälu halduseks
-│   └── favicon.svg     # Lugeja ametlik smaragdroheline SVG logoikoon
+│   ├── icon-192.png    # PNG logo ja ikoon MCP klientidele ning veebiliidesele (192x192)
+│   └── favicon.ico     # Lugeja ametlik mitme suurusega ICO favicon (16px, 32px, 48px)
 └── templates/
     └── index.html      # Jinja2 peamine HTML lehemall (Control Plane halduslaud, modaalid, autentimiskiht)
 ```
@@ -520,9 +517,7 @@ Kui seda projekti on vaja uuesti nullist luua tühjas repositooriumis, peab AI a
    - Loo `templates/index.html` Jinja2 mall Material Design 3 halduslaua struktuuriga (diagnostika, administraatori registreeritud kontode ülevaade, allikate tabel, märksõnade must nimekiri, loe hiljem tabel, MCP hub koos reaalajas ping testiga ja modaalaknad).
    - Loo `static/css/style.css` M3 disainisüsteemi tokenite, tonaalsete pindade, tabelite, märkide, koodiplokkide, modaalide ning täielikult responsiivse mobiilivaatega (`≤ 768px` CSS Grid mobiilikaardid tabelite asemel).
    - Loo `static/js/app.js` halduslaua loogikaga: andmete pärimine, allikate ja filtrite CRUD (sh SPA/JS hoiatused ja leitud RSS-voo kiirvalik), OPML eksport/import, märksõnade eksport/import, reaalajas JSON-RPC ping test ja reaalajas sünkroonimine.
-6. **PWA ja Offline Tugi:**
-   - Loo `static/manifest.json`, `static/icons/` ja `static/sw.js`.
-7. **Verifitseerimine:**
+6. **Verifitseerimine:**
    - Käivita `.venv/bin/python -m py_compile lugeja.py parser.py mcp_server.py`.
    - Käivita testserver ja veendu, et kõik REST API ja MCP JSON-RPC meetodid (sh `ping`, `tools/list`, `tools/call`) toimivad veatult.
 

@@ -8,10 +8,10 @@
   <meta name="description"
     content="Lugeja - Kaasaegne MCP-põhine uudistemootor ja tehisintellekti uudistevoo juhtpaneel.">
 
-  <!-- Favicon & PWA ikoonid -->
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
-  <link rel="manifest" href="/manifest.json">
+  <!-- Favicon & MCP/brauseri ikoonid -->
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
   <meta name="theme-color" content="#0F1511">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
@@ -23,7 +23,7 @@
     rel="stylesheet">
 
   <!-- Stiilid (Material Design 3) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='62') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='63') }}">
 
   <script>
     window.INITIAL_RESET_TOKEN = {{ reset_token|tojson if reset_token else 'null' }};
@@ -36,7 +36,7 @@
   <header class="top-bar">
     <div class="top-bar-left">
       <a href="/" class="app-brand">
-        <img src="{{ url_for('static', filename='favicon.svg') }}" alt="Lugeja Logo" class="brand-logo">
+        <img src="{{ url_for('static', filename='icon-192.png') }}" alt="Lugeja Logo" class="brand-logo">
         <span class="brand-title">Lugeja</span>
       </a>
       <span class="brand-badge">MCP Juhtpaneel</span>
@@ -822,7 +822,7 @@
   <div class="auth-overlay" id="authOverlay" style="{% if not user %}display: flex;{% else %}display: none;{% endif %}">
     <div class="auth-card">
       <div class="auth-brand">
-        <img src="{{ url_for('static', filename='favicon.svg') }}" alt="Lugeja Logo" class="auth-logo">
+        <img src="{{ url_for('static', filename='icon-192.png') }}" alt="Lugeja Logo" class="auth-logo">
         <h1 class="auth-title">Lugeja</h1>
       </div>
 
@@ -944,7 +944,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Rakenduse skript -->
-  <script src="{{ url_for('static', filename='js/app.js', v='62') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='63') }}"></script>
 </body>
 
 </html>

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="static/icons/icon.svg" alt="Lugeja logo" width="96" height="96">
+  <img src="static/icon-192.png" alt="Lugeja logo" width="96" height="96">
 </p>
 
 <h1 align="center">Lugeja</h1>
@@ -14,7 +14,7 @@
 
 - **MCP-keskne uudistemootor**: Standardne Streamable HTTP Model Context Protocol (MCP) JSON-RPC 2.0 server (19 spetsialiseeritud tööriista, sh teemade klastrid, lehitsemine, allikapõhine tasakaalustus ja OAuth 2.1 tugi).
 - **Agentide isehaldav võimekus**: AI agendid (Gemini, Claude, Cursor, Antigravity) saavad uudiste lugemise, klasterdamise ja analüüsi kõrval ise hallata ja redigeerida allikaid ning märksõnafiltreid.
-- **Material Design 3 Control Plane (PWA)**: Mobiilisõbralik tume smaragdroheline halduslaud kokkuvolditavate haldussektsioonidega allikate, siltide, märksõnafiltrite, "Loe hiljem" nimekirja, MCP võtmete, diagnostika ning administraatori registreeritud kontode ülevaate ja halduse jaoks nii arvutis kui ka telefonis.
+- **Material Design 3 Control Plane**: Mobiilisõbralik tume smaragdroheline halduslaud kokkuvolditavate haldussektsioonidega allikate, siltide, märksõnafiltrite, "Loe hiljem" nimekirja, MCP võtmete, diagnostika ning administraatori registreeritud kontode ülevaate ja halduse jaoks nii arvutis kui ka telefonis.
 - **Dünaamilised sildid (tags)**: Paindlik mitme sildiga allikate rühmitamine ja filtreerimine jäikade kategooriate asemel.
 - **Kahetasandiline märksõnafilter**: Ebasoovitavate uudiste peitmine Unicode-toega reeglitega koos musta nimekirja impordi ja ekspordiga (.txt / .json).
 - **Universaalne uudiste tugi**: Standardne RSS/Atom ja JSON-voogude tugi (sh Reddit .json ja JSON Feed v1/v1.1), automaatne veebikraapimine ning nutikas hoiatus koos voo soovitusega dünaamiliste lehtede puhul.
