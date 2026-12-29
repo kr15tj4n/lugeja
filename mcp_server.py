@@ -1840,7 +1840,7 @@ def handle_single_rpc(data: dict, user: dict) -> dict | None:
             server_info["title"] = "Lugeja"
             server_info["icons"] = [
                 {
-                    "src": f"{base_url}/static/icon-192.png",
+                    "src": f"{base_url}/icon.png",
                     "mimeType": "image/png",
                     "sizes": ["192x192"]
                 }

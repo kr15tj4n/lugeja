@@ -1433,6 +1433,17 @@ def favicon():
         max_age=86400
     )
 
+@app.route('/icon-192.png')
+@app.route('/icon.png')
+@app.route('/apple-touch-icon.png')
+def icon_png():
+    return send_from_directory(
+        app.static_folder,
+        'icon-192.png',
+        mimetype='image/png',
+        max_age=86400
+    )
+
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'

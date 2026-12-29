@@ -9,9 +9,9 @@
     content="Lugeja - Kaasaegne MCP-põhine uudistemootor ja tehisintellekti uudistevoo juhtpaneel.">
 
   <!-- Favicon & MCP/brauseri ikoonid -->
-  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="any">
-  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}">
-  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta name="theme-color" content="#0F1511">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
@@ -36,7 +36,7 @@
   <header class="top-bar">
     <div class="top-bar-left">
       <a href="/" class="app-brand">
-        <img src="{{ url_for('static', filename='icon-192.png') }}" alt="Lugeja Logo" class="brand-logo">
+        <img src="/icon.png" alt="Lugeja Logo" class="brand-logo">
         <span class="brand-title">Lugeja</span>
       </a>
       <span class="brand-badge">MCP Juhtpaneel</span>
@@ -822,7 +822,7 @@
   <div class="auth-overlay" id="authOverlay" style="{% if not user %}display: flex;{% else %}display: none;{% endif %}">
     <div class="auth-card">
       <div class="auth-brand">
-        <img src="{{ url_for('static', filename='icon-192.png') }}" alt="Lugeja Logo" class="auth-logo">
+        <img src="/icon.png" alt="Lugeja Logo" class="auth-logo">
         <h1 class="auth-title">Lugeja</h1>
       </div>
 
